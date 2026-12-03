@@ -15,7 +15,8 @@ def _thumbnail(pixels, cancelled):
     height, width = pixels.shape[:2]
     scale = min(1., 960 / max(height, width))
     w, h = max(1, round(width * scale)), max(1, round(height * scale))
-    if (w, h) == (width, height):
+    has_alpha = pixels.ndim == 3 and pixels.shape[2] in (2, 4)
+    if (w, h) == (width, height) and not has_alpha:
         return np.asarray(pixels)
     small = np.empty((h, w) + pixels.shape[2:], pixels.dtype.newbyteorder('='))
     # The native strip boundaries are rounded to the closest pixel edge.
@@ -25,8 +26,16 @@ def _thumbnail(pixels, cancelled):
         _check(cancelled)
         end = min(h, start + rows)
         block = pixels[round(start * height / h):round(end * height / h)]
-        small[start:end] = cv2.resize(np.ascontiguousarray(block, dtype=small.dtype),
-                                      (w, end - start), interpolation=cv2.INTER_AREA)
+        if has_alpha:
+            # Filter signal and coverage together so RGB hidden in holes cannot enter the sky model.
+            weighted = block.astype(np.float32)
+            weighted[..., :-1] *= weighted[..., -1:]
+            reduced = cv2.resize(weighted, (w, end - start), interpolation=cv2.INTER_AREA)
+            np.divide(reduced[..., :-1], reduced[..., -1:], out=reduced[..., :-1], where=reduced[..., -1:] > 0)
+            small[start:end] = np.rint(reduced)
+        else:
+            small[start:end] = cv2.resize(np.ascontiguousarray(block, dtype=small.dtype),
+                                          (w, end - start), interpolation=cv2.INTER_AREA)
     return small
 
 

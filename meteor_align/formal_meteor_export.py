@@ -152,11 +152,10 @@ def _signals(plan, size, storage, icc, adobe, block, progress, cancelled):
         if not regions:
             continue
         with tifffile.TiffFile(path) as tif:
-            source = tif.pages[0].asarray()
             source_icc, _ = meteor_profile(tif.pages[0], bool(plan.external_image))
         for polygon, boxes, clipped in regions:
             visible = False
-            for area, alpha, flux in _resample(polygon, source, model, source_icc, icc, adobe, size, cancelled,
+            for area, alpha, flux in _resample(polygon, path, model, source_icc, icc, adobe, size, cancelled,
                                               boxes=boxes):
                 if not alpha.any():
                     continue
@@ -175,7 +174,6 @@ def _signals(plan, size, storage, icc, adobe, block, progress, cancelled):
                         items[by,bx].append(entry)
             if not visible and not clipped:
                 raise ValueError("保留选区没有覆盖正式画布，请核对流星位置。")
-        del source
     if has_unclipped_sky and not has_signal:
         raise ValueError("选区内没有高于背景的轨迹信号，请检查选区。")
     return items

@@ -9,7 +9,7 @@ from .groups import normalize_groups, invalidate
 def image_size(path):
     with tifffile.TiffFile(path) as image:
         page=image.pages[0]
-        validate_page(page,False)
+        validate_page(page)
         return (page.shape[1],page.shape[0])
 
 

@@ -10,6 +10,7 @@ import numpy as np
 from PIL import ImageCms
 import tifffile
 
+from .detail_cache import read_window
 from .display_color import display_pixels, is_linear_srgb, tiff_color_options
 from .image_input import associated_alpha, normalize
 from .meteor_background import linear_to_srgb, srgb_to_linear
@@ -105,10 +106,14 @@ def _sky_signal(pixels, polygon, adobe):
     radius = 12
     ring = (cv2.dilate(mask, np.ones((2*radius+1, 2*radius+1), np.uint8)) >
             cv2.dilate(mask, np.ones((7, 7), np.uint8)))
+    coverage = None
+    if pixels.shape[-1] == 4:
+        coverage = pixels[..., 3].astype(np.float32) / 65535
+        ring &= coverage > 0
     y, x = np.nonzero(ring)
     if len(x) < 40:
         raise ValueError("选区外缺少可测量的天空，请调整边界。")
-    rgb = _linear(pixels, adobe)
+    rgb = _linear(pixels[..., :3], adobe)
     step = max(1, len(x) // 6000)
     x, y = x[::step], y[::step]
     samples = rgb[y, x]
@@ -124,6 +129,9 @@ def _sky_signal(pixels, polygon, adobe):
     yy, xx = np.ogrid[:mask.shape[0], :mask.shape[1]]
     sky = plane[0] + xx[..., None]*plane[1] + yy[..., None]*plane[2]
     signal = np.maximum(rgb - sky - noise, 0).astype(np.float32)
+    if coverage is not None:
+        signal[coverage == 0] = 0
+        mask = mask * coverage
     return signal, mask
 
 
@@ -303,12 +311,18 @@ def _resample(polygon, source, model, source_icc, base_icc, adobe, size, cancell
     if not boxes:
         return
     origin = np.maximum(0, np.floor(polygon.min(axis=0)).astype(int)-16)
-    end = np.minimum(source.shape[1::-1], np.ceil(polygon.max(axis=0)).astype(int)+17)
-    if read_crop is None:
-        crop = normalize(source[origin[1]:end[1], origin[0]:end[0], :3])
+    from_file = isinstance(source, (str, Path))
+    source_size = np.asarray(model['camera']['size'], dtype=np.intp) if from_file else source.shape[1::-1]
+    end = np.minimum(source_size, np.ceil(polygon.max(axis=0)).astype(int)+17)
+    if from_file:
+        crop = read_window(source, (*origin, *end))
+    elif read_crop is not None:
+        crop = read_crop((*origin, *end))
     else:
-        crop = read_crop((*origin, *end))[..., :3]
-    crop = _convert_samples(crop, source_icc, base_icc)
+        crop = normalize(source[origin[1]:end[1], origin[0]:end[0]])
+    if source_icc != base_icc:
+        rgb = _convert_samples(crop[..., :3], source_icc, base_icc)
+        crop = np.dstack((rgb, crop[..., 3])) if crop.shape[2] == 4 else rgb
     signal, mask = _sky_signal(crop, polygon-origin, adobe)
     anchor = polygon.mean(axis=0)
     center, dx, dy = forward(anchor+np.array([[0,0],[1,0],[0,1]]), model)
@@ -412,7 +426,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
             from .external_tiff import preview_rgba
             base = preview_rgba(reference, page, cancelled)
         else:
-            base = normalize(page.asarray(), associated=external and associated_alpha(page))
+            base = normalize(page.asarray(), associated=associated_alpha(page))
     transform = None
     if tuple(record["size"]) != base.shape[1::-1]:
         from .external_tiff import coordinates
@@ -453,7 +467,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
                 with tifffile.TiffFile(row["path"]) as tif:
                     page = tif.pages[0]
                     source_icc,_ = meteor_profile(page, external)
-                    source = page.asarray()
+                    source = row['path']
             visible = False
             before_mask = after_mask = False
             for area,alpha,flux in _resample(polygon,source,model,source_icc,base_icc,

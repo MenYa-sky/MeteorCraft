@@ -22,7 +22,7 @@ def solve_ground(project, graph, probabilities):
     items=project['sources'];indices={v['id']:i for i,v in enumerate(items)}
     shapes=set();equipment=set()
     for item in items:
-        with tifffile.TiffFile(item['path']) as image:shapes.add(tuple(image.pages[0].shape))
+        with tifffile.TiffFile(item['path']) as image:shapes.add(tuple(image.pages[0].shape[:2]))
         metadata=frame_metadata(item['path']);equipment.add((metadata.get('camera'),metadata.get('focal_mm')))
     if len(shapes)!=1 or len(equipment)!=1:
         raise ValueError('当前局部地景求解需同相机、同焦距、同尺寸素材；多镜头请先分别建立镜头模型')

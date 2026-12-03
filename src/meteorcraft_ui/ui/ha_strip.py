@@ -1,7 +1,7 @@
 """Single-row contact sheet for Hα emission previews."""
 from PyQt5.QtCore import QRect, QRectF, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PyQt5.QtWidgets import QAbstractItemView, QFrame, QListView, QListWidget, QStyle, QStyledItemDelegate
+from PyQt5.QtWidgets import QAbstractItemView, QFrame, QListView, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
 
 from .ha_thumbnails import ThumbnailLoader
 from .theme import TOKENS
@@ -81,7 +81,7 @@ class LayerCard(QStyledItemDelegate):
         font.setPixelSize(12)
         font.setWeight(QFont.DemiBold)
         painter.setFont(font)
-        painter.setPen(QColor(TOKENS["text_primary"]))
+        painter.setPen(QColor(TOKENS["text_primary" if enabled else "text_tertiary"]))
         name = painter.fontMetrics().elidedText(index.data(Qt.DisplayRole), Qt.ElideMiddle, footer.width())
         painter.drawText(footer, Qt.AlignVCenter | Qt.AlignLeft, name)
         line = footer.translated(0, 17)
@@ -89,9 +89,10 @@ class LayerCard(QStyledItemDelegate):
         font.setPixelSize(11)
         painter.setFont(font)
         status = index.data(STATUS)
-        painter.setPen(QColor(TOKENS["st_err" if status in ("处理失败", "文件已变化") else "text_secondary"]))
+        status_color = "st_err" if status in ("处理失败", "文件已变化") else "text_secondary"
+        painter.setPen(QColor(TOKENS[status_color if enabled else "text_tertiary"]))
         painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, status)
-        painter.setPen(QColor(TOKENS["text_secondary"]))
+        painter.setPen(QColor(TOKENS["text_secondary" if enabled else "text_tertiary"]))
         painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, "覆盖 " + index.data(COVERAGE))
         painter.setClipping(False)
         painter.setBrush(Qt.NoBrush)
@@ -117,7 +118,7 @@ class HaStrip(QListWidget):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setFixedHeight(CELL.height() + self.horizontalScrollBar().sizeHint().height() + 2)
-        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.setAcceptDrops(False)
         self.viewport().setAcceptDrops(False)
@@ -133,6 +134,27 @@ class HaStrip(QListWidget):
 
     def schedule(self):
         self._refresh.start(0)
+
+    def sync_layers(self, layers, current, status_of):
+        from pathlib import Path
+        from PyQt5.QtCore import QSignalBlocker
+
+        with QSignalBlocker(self):
+            while self.count() > len(layers):
+                self.takeItem(self.count() - 1)
+            for index, layer in enumerate(layers):
+                item = self.item(index) or QListWidgetItem(self)
+                item.setText(Path(layer["path"]).name)
+                item.setData(SOURCE, layer["path"])
+                item.setData(SIGNATURE, layer["signature"])
+                item.setData(STATUS, status_of(layer))
+                coverage = layer.get("coverage")
+                item.setData(COVERAGE, f"{coverage['ratio']:.1%}" if coverage else "—")
+                item.setCheckState(Qt.Checked if layer["include"] else Qt.Unchecked)
+            if layers and self.currentRow() != current:
+                self.setCurrentRow(current)
+                self.scrollToItem(self.currentItem())
+        self.schedule()
 
     def _visible_rows(self):
         left = self.horizontalScrollBar().value()

@@ -125,8 +125,8 @@ def inspect(project, segmentation_available, *, auto_srgb=False):
         try:
             with tifffile.TiffFile(item['path']) as image:
                 page = image.pages[0]
-                validate_page(page, False)
-                shape_set.add(page.shape)
+                validate_page(page)
+                shape_set.add(page.shape[:2])
             try:
                 _, encoding = image_info(item['path'])
                 encodings.add(encoding)

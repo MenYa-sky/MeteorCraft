@@ -15,7 +15,7 @@ class StarCatalogue:
     low_snr: np.ndarray
 
 
-def detect_stars(luminance, sky_mask=None, *, check=lambda: None):
+def detect_stars(luminance, sky_mask=None, *, check=lambda: None, coverage=None):
     """Run SEP at native precision in overlapping tiles. SEP edits only tile copies."""
     h, w = luminance.shape
     tile, halo = 768, 24
@@ -35,6 +35,11 @@ def detect_stars(luminance, sky_mask=None, *, check=lambda: None):
                 if excluded.all():
                     continue
             plane = np.array(luminance[y0:y1, x0:x1], dtype=np.float32, order='C', copy=True)
+            if coverage is not None:
+                holes = ~coverage[y0:y1, x0:x1]
+                excluded = holes if excluded is None else excluded | holes
+                if excluded.all():
+                    continue
             background = sep.Background(plane, mask=excluded)
             background.subfrom(plane)
             # A local RMS map tracks smooth gradients and structured sky noise.
@@ -210,7 +215,8 @@ class FaintStarMatcher:
     def _catalogue(self, index):
         if index not in self.catalogues:
             mask = self.masks[index] if self.masks is not None else None
-            catalog = detect_stars(self.originals.get_full_raw(index), mask, check=self.check)
+            plane, coverage = self.originals.get_full_raw(index, with_coverage=True)
+            catalog = detect_stars(plane, mask, check=self.check, coverage=coverage)
             self.catalogues[index] = catalog
             self.stats['faint_star_frames'] += 1
             self.stats['faint_star_detections'] += len(catalog.xy)

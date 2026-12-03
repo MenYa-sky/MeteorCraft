@@ -11,6 +11,7 @@ from PyQt5 import QtCore, QtGui
 
 from meteor_align import desktop_framing as framing
 from meteor_align.panorama_encoding import encode_panorama
+from meteor_align.image_input import associated_alpha, normalize
 from .application.reference_actions import generated_image, save_preview_ownership
 
 
@@ -131,8 +132,9 @@ class LocalComposition(QtCore.QObject):
             if framing.unpack(raw)[1]:
                 raise ValueError("请先恢复局部接片的原始预览。")
         with tifffile.TiffFile(BytesIO(pixels)) as tif:
-            self.pixels = tif.pages[0].asarray()
-            self.icc = tif.pages[0].tags[34675].value
+            page = tif.pages[0]
+            self.pixels = normalize(page.asarray(), associated=associated_alpha(page))
+            self.icc = page.tags[34675].value
         self.origin = original,raw,pixels,image,seams
         self.points = framing.outline(self.pixels[...,3])
         self.wrap = framing.stitch._composition_parts(raw)[-1]

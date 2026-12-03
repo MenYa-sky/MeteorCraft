@@ -126,10 +126,11 @@ class StitchWorker(QtCore.QThread):
     def run(self):
         from meteor_align import storage
         try:
-            from meteor_align.desktop_stitch import _validate_alignment, render_preview
+            from meteor_align.desktop_stitch import _validate_alignment, render_preview, straight_input_bytes
 
             attempt = storage.cache_dir("desktop-stitch") / uuid4().hex
-            budget = 100_000_000 + 16_000_000 * len(self.paths)
+            # Photometry and the initial framing preview can read originals concurrently.
+            budget = 100_000_000 + 16_000_000 * len(self.paths) + 2 * straight_input_bytes(self.paths)
             from contextlib import ExitStack
             with ExitStack() as stack:
                 attempt = storage.reserve_preview_work(stack, attempt, budget, self.project_path)

@@ -2,11 +2,10 @@
 from copy import deepcopy
 
 import numpy as np
-import tifffile
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from meteor_align.display_color import display_pixels, embedded_profile, tiff_is_linear_srgb
-from meteor_align.image_input import normalize
+from meteor_align.detail_cache import read_window
 from ..application.manual import validate_polygon
 
 
@@ -71,12 +70,10 @@ class CandidateEditor(W.QWidget):
         radius = max(25, .35*np.ptp(points,axis=0).max())
         self.origin = np.maximum(0,np.floor(points.min(axis=0)-radius)).astype(int)
         end = np.minimum(self.size,np.ceil(points.max(axis=0)+radius+1)).astype(int)
-        with tifffile.TiffFile(self.path) as tif:
-            page = tif.pages[0]
-            pixels = tifffile.memmap(self.path,mode="r") if page.is_memmappable else page.asarray()
-            crop = normalize(pixels[self.origin[1]:end[1],self.origin[0]:end[0],:3]).copy()
+        crop = read_window(self.path, (*self.origin, *end))
         rgb = np.ascontiguousarray(display_pixels(crop,tiff_is_linear_srgb(self.path),embedded_profile(self.path)))
-        image = QtGui.QImage(rgb.data,rgb.shape[1],rgb.shape[0],rgb.strides[0],QtGui.QImage.Format_RGB888).copy()
+        image = QtGui.QImage(rgb.data,rgb.shape[1],rgb.shape[0],rgb.strides[0],
+                             QtGui.QImage.Format_RGBA8888 if rgb.shape[2] == 4 else QtGui.QImage.Format_RGB888).copy()
         self.handles = []
         self.scene.clear()
         self.scene.addPixmap(QtGui.QPixmap.fromImage(image))

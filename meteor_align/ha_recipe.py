@@ -16,6 +16,7 @@ def make_recipe(ref, layers, settings):
         if signature(stamp[0]) != stamp:
             raise ValueError("Hα 原片发生变化，请重新配准。")
         frozen.append(dict(source=stamp, model=deepcopy(row["model"]),
+                           separation=min(100, max(0, int(row.get("separation", 50)))),
                            background_samples=deepcopy(row.get("background_samples", []))))
     native_pitch, native_offset = ref.native_grid
     preview_grid = target_sky.coordinates(ref.composition, ref.preview)
@@ -83,6 +84,8 @@ class Sampler:
             nx, ny = x*scale + offset[0], y*scale + offset[1]
             keep = self.weight(nx,ny,x,y,preview[y,x]) > .8
             ha_image._balance_layers(self.layers,nx[keep],ny[keep],registration.inverse_map,cancelled)
+        for layer, row in zip(self.layers, recipe["layers"]):
+            layer.set_separation(row.get("separation", 50))
 
     def map_grid(self, transform):
         pitch, offset = transform or self.recipe["preview_grid"]
@@ -188,10 +191,11 @@ def write_rgb(base_path, destination, effect, size, transform, work, bits, cance
     if ha_image.base_size(base_path) != size:
         raise ValueError("Hα 与交付画布不一致。")
     width, height = size
-    intermediate = work / "ha-composite.tif"
+    intermediate = destination if bits is None else work / "ha-composite.tif"
     context = sampling(effect, cancelled) if is_recipe(effect) else nullcontext()
     with context as sampler, ha_image._open(base_path, "base") as (base, page):
-        with ha_image._output(intermediate, base.shape, base.dtype, "rgb", ("unassalpha",), tiff_color_options(page)) as output:
+        extras = ("unassalpha",) if page.extrasamples else ()
+        with ha_image._output(intermediate, base.shape, base.dtype, "rgb", extras, tiff_color_options(page)) as output:
             for top in range(0,height,128):
                 bottom = min(height,top+128)
                 check(cancelled)
@@ -200,5 +204,6 @@ def write_rgb(base_path, destination, effect, size, transform, work, bits, cance
                     output[top:bottom] = enhanced(base[top:bottom], effect, bounds, transform)
                 else:
                     output[top:bottom] = sampler.paint(base, (0, 0), bounds, transform)
-    encode_panorama(intermediate, destination, dict(format="tiff", bits=bits, color="source"), cancelled=cancelled)
+    if bits is not None:
+        encode_panorama(intermediate, destination, dict(format="tiff", bits=bits, color="source"), cancelled=cancelled)
     return destination

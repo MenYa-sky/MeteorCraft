@@ -4,21 +4,22 @@ from pathlib import Path
 from PyQt5.QtCore import QEvent, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
 from PyQt5.QtWidgets import (
-    QBoxLayout, QButtonGroup, QGraphicsDropShadowEffect, QHBoxLayout, QMainWindow, QMenu, QPushButton, QShortcut,
-    QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QBoxLayout, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsView, QHBoxLayout, QLineEdit, QMainWindow, QMenu,
+    QPushButton, QShortcut, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import diagnostics
 from .export import ExportPage
 from .frameless import NativeFrame, WindowControls
 from .ha import HaPage
-from .theme import TOKENS
-from .materials import MaterialsPage
+from .import_dialog import ImportMaterialsDialog
+from .materials import MaterialsPage, _can_preview_drop, _collect_dropped_tiffs
 from .meteors import MeteorPage
 from .preparation import PanoramaPreparation
 from .settings import SettingsPage
 from .tasks import TasksPage
 from .task_progress import TaskProgress
+from .theme import TOKENS
 from .widgets import (
     BRAND_ASSET, HomeBackdrop, HomeTile, NavigationButton, ProjectTitle, bind_glyph, brand_pixmap, frame, label,
 )
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         self._project_name = ""
         self._drawer_open = False
         self._tasks_open = False
+        self._settings_busy = False
         self._recovery_busy = False
         self._recovery_available = False
         self._active_task = None
@@ -105,6 +107,8 @@ class MainWindow(QMainWindow):
 
         self._home = self._build_home()
         self._workspace = self._build_workspace()
+        self._drop_overlay = self._build_drop_overlay()
+        self.setAcceptDrops(True)
         self.progress_overlay = TaskProgress(self)
         self._screens.addWidget(self._home)
         self._screens.addWidget(self._workspace)
@@ -172,6 +176,7 @@ class MainWindow(QMainWindow):
         self._loading.setGeometry(self.centralWidget().rect())
         self._loading.setVisible(loading)
         if loading:
+            self._drop_overlay.hide()
             self._loading.raise_()
             self._loading.repaint()
 
@@ -188,6 +193,9 @@ class MainWindow(QMainWindow):
         return self._screens.currentWidget() == self._workspace and self._current_page == "settings" and not self._tasks_open
 
     def set_settings_busy(self, busy):
+        self._settings_busy = busy
+        if busy:
+            self._drop_overlay.hide()
         self._nav_buttons["settings"].setToolTip("正在处理本地设置" if busy else "设置与帮助")
         self._settings.set_worker_busy(busy)
 
@@ -196,6 +204,7 @@ class MainWindow(QMainWindow):
             return
         if not self._tasks_open:
             self._tasks_open = True
+            self._drop_overlay.hide()
             self._materials.set_active(False)
             self._meteors.set_active(False)
             self._export.set_active(False)
@@ -218,10 +227,13 @@ class MainWindow(QMainWindow):
 
     def set_recovery_busy(self, busy):
         self._recovery_busy = busy
+        if busy:
+            self._drop_overlay.hide()
         self._tasks.set_recovery_state(self._recovery_available, busy)
 
     def show_home(self):
         self._tasks_open = False
+        self._drop_overlay.hide()
         self._meteors.set_active(False)
         self._export.set_active(False)
         self._materials.set_active(False)
@@ -317,6 +329,7 @@ class MainWindow(QMainWindow):
         self._task_kind = kind if running else ""
         self.set_history_state(*self._history_available)
         if running:
+            self._drop_overlay.hide()
             task = self._active_task or {}
             if stopping and task:
                 done, total = task.get("done", done), task.get("total", total)
@@ -346,6 +359,85 @@ class MainWindow(QMainWindow):
 
     def _import_meteors(self):
         self.import_materials_requested.emit("meteor")
+
+    def _build_drop_overlay(self):
+        overlay = frame("materialsDropOverlay")
+        overlay.setParent(self._workspace)
+        overlay.setAttribute(Qt.WA_TransparentForMouseEvents)
+        layout = QVBoxLayout(overlay)
+        layout.setContentsMargins(12, 12, 12, 20)
+        layout.addStretch()
+        caption = label("松开以导入照片并选择用途")
+        caption.setObjectName("materialsDropCaption")
+        caption.setAlignment(Qt.AlignCenter)
+        layout.addWidget(caption, 0, Qt.AlignHCenter)
+        overlay.hide()
+        return overlay
+
+    def _can_drop_materials(self):
+        return (self._screens.currentWidget() is self._workspace and self._screens.isEnabled()
+                and bool(self._project_path)
+                and not (self._task_kind or self._ha.busy or self._settings_busy or self._recovery_busy)
+                and not self._tasks_open and self._current_page != "settings")
+
+    def _local_drop_paths(self, event):
+        if not self._can_drop_materials() or not (event.possibleActions() & Qt.CopyAction):
+            return []
+        return [Path(path) for url in event.mimeData().urls() if url.isLocalFile() and (path := url.toLocalFile())]
+
+    def eventFilter(self, watched, event):
+        if (event.type() == QEvent.DragEnter and isinstance(watched, QLineEdit)
+                and any(url.isLocalFile() for url in event.mimeData().urls())):
+            event.ignore()
+            return True
+        return super().eventFilter(watched, event)
+
+    def dragEnterEvent(self, event):
+        self.dragMoveEvent(event)
+
+    def dragMoveEvent(self, event):
+        paths = self._local_drop_paths(event)
+        highlight = any(_can_preview_drop(path) for path in paths)
+        if highlight:
+            self._drop_overlay.setGeometry(self._workspace.rect())
+            self._drop_overlay.raise_()
+        self._drop_overlay.setVisible(highlight)
+        if paths:
+            # Accept local drags so unsupported files can show a notice on drop.
+            event.setDropAction(Qt.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self._drop_overlay.hide()
+        event.accept()
+
+    def dropEvent(self, event):
+        self._drop_overlay.hide()
+        paths = self._local_drop_paths(event)
+        if not paths:
+            event.ignore()
+            return
+        files = _collect_dropped_tiffs(paths)
+        if not files:
+            event.ignore()
+            self.show_error("仅支持导入 .tif / .tiff 照片。")
+            return
+
+        event.setDropAction(Qt.CopyAction)
+        event.accept()
+        default_purpose = {"ha": "ha", "meteors": "meteor"}.get(self._current_page, "base")
+        project_path = self._project_path
+        dialog = ImportMaterialsDialog(default_purpose, self)
+
+        def import_files(purpose):
+            if self._project_path == project_path and self._can_drop_materials():
+                self.import_material_files_requested.emit(files, purpose)
+
+        dialog.purpose_chosen.connect(import_files)
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.open()
 
     def _cancel_task(self):
         if self._task_kind == "import":
@@ -522,8 +614,6 @@ class MainWindow(QMainWindow):
         self._settings = SettingsPage()
         self._materials = MaterialsPage()
         self._materials.import_requested.connect(self.import_materials_requested.emit)
-        self._materials.files_dropped.connect(self.import_material_files_requested.emit)
-        self._materials.import_notice.connect(self.show_error)
         self._materials.enabled_requested.connect(self.material_enabled_requested.emit)
         self._materials.inspector.usage_requested.connect(self.material_usage_requested.emit)
         self._materials.inspector.role_requested.connect(self.material_role_requested.emit)
@@ -567,6 +657,14 @@ class MainWindow(QMainWindow):
         body.addWidget(self._stage_pages, 1)
         self._inspector = self._build_inspector()
         body.addWidget(self._inspector)
+
+        # Let TIFF drops reach the window when they land on a graphics canvas.
+        for view in workspace.findChildren(QGraphicsView):
+            view.setAcceptDrops(False)
+            view.viewport().setAcceptDrops(False)
+        # Inspector fields still receive text drags, while local files reach the window.
+        for field in self._inspector.findChildren(QLineEdit):
+            field.installEventFilter(self)
 
         return workspace
 
@@ -643,7 +741,7 @@ class MainWindow(QMainWindow):
         self._meteors.discard_manual_draft()
 
     def _history_shortcut(self, redo):
-        from PyQt5.QtWidgets import QApplication, QAbstractSpinBox, QLineEdit, QPlainTextEdit, QTextEdit
+        from PyQt5.QtWidgets import QApplication, QAbstractSpinBox, QPlainTextEdit, QTextEdit
         if not isinstance(QApplication.focusWidget(), (QAbstractSpinBox, QLineEdit, QPlainTextEdit, QTextEdit)):
             self.history_requested.emit(redo)
 
@@ -732,6 +830,7 @@ class MainWindow(QMainWindow):
         self._tasks_open = False
         if changing_page:
             self._drawer_open = False
+            self._drop_overlay.hide()
         self._current_page = key
         self._meteors.set_active(key == "meteors")
         self._export.set_active(key == "export")

@@ -42,6 +42,11 @@ def _is_dropped_tiff(path, mode):
     return path.suffix.lower() in _TIFF_SUFFIXES and stat.S_ISREG(mode)
 
 
+def _can_preview_drop(path):
+    mode = _drop_path_mode(path)
+    return stat.S_ISDIR(mode) or _is_dropped_tiff(path, mode)
+
+
 def _collect_dropped_tiffs(paths):
     files = {}
     for path in paths:
@@ -723,8 +728,6 @@ class MaterialInspector(QWidget):
 
 class MaterialsPage(QWidget):
     import_requested = pyqtSignal(str)
-    files_dropped = pyqtSignal(list, str)
-    import_notice = pyqtSignal(str)
     enabled_requested = pyqtSignal(str, str, bool)
     preview_requested = pyqtSignal(str)
     remove_requested = pyqtSignal()
@@ -734,7 +737,6 @@ class MaterialsPage(QWidget):
     def __init__(self):
         super().__init__()
         self.setMinimumWidth(0)
-        self.setAcceptDrops(True)
         self._materials = []
         self._stale = {}
         self._base_step = "type"
@@ -879,17 +881,6 @@ class MaterialsPage(QWidget):
         self.stack.addWidget(self.empty)
         outer.addWidget(self.stack, 1)
 
-        self._drop_overlay = frame("materialsDropOverlay")
-        self._drop_overlay.setParent(self)
-        self._drop_overlay.setAttribute(Qt.WA_TransparentForMouseEvents)
-        overlay_layout = QVBoxLayout(self._drop_overlay)
-        overlay_layout.setContentsMargins(12, 12, 12, 20)
-        overlay_layout.addStretch()
-        caption = label("松开以导入照片并选择用途")
-        caption.setObjectName("materialsDropCaption")
-        caption.setAlignment(Qt.AlignCenter)
-        overlay_layout.addWidget(caption, 0, Qt.AlignHCenter)
-        self._drop_overlay.hide()
         self._refresh()
 
     def changeEvent(self, event):
@@ -903,65 +894,9 @@ class MaterialsPage(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._drop_overlay.setGeometry(self.rect())
         horizontal = event.size().width() >= 630
         self.toolbar.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
         self.search.setMaximumWidth(200 if horizontal else 16777215)
-
-    def _local_drop_paths(self, event):
-        if self._busy or not self.isEnabled() or not (event.possibleActions() & Qt.CopyAction):
-            return []
-        mime = event.mimeData()
-        if not mime.hasUrls():
-            return []
-        return [Path(path) for url in mime.urls() if url.isLocalFile() and (path := url.toLocalFile())]
-
-    def dragEnterEvent(self, event):
-        self.dragMoveEvent(event)
-
-    def dragMoveEvent(self, event):
-        paths = self._local_drop_paths(event)
-        for path in paths:
-            mode = _drop_path_mode(path)
-            if stat.S_ISDIR(mode) or _is_dropped_tiff(path, mode):
-                self._drop_overlay.raise_()
-                self._drop_overlay.show()
-                break
-        else:
-            self._drop_overlay.hide()
-        if paths:
-            # Keep receiving local drops so unsupported files get a visible notice.
-            event.setDropAction(Qt.CopyAction)
-            event.accept()
-        else:
-            event.ignore()
-
-    def dragLeaveEvent(self, event):
-        self._drop_overlay.hide()
-        event.accept()
-
-    def dropEvent(self, event):
-        self._drop_overlay.hide()
-        paths = self._local_drop_paths(event)
-        if not paths:
-            event.ignore()
-            return
-        files = _collect_dropped_tiffs(paths)
-        if not files:
-            event.ignore()
-            self.import_notice.emit("未找到可导入的 TIFF 照片（仅支持 .tif / .tiff）。")
-            return
-
-        event.setDropAction(Qt.CopyAction)
-        event.accept()
-        dialog = ImportMaterialsDialog(self._purpose, self.window())
-        dialog.purpose_chosen.connect(lambda purpose: self._request_dropped_import(files, purpose))
-        dialog.finished.connect(dialog.deleteLater)
-        dialog.open()
-
-    def _request_dropped_import(self, files, purpose):
-        if not self._busy:
-            self.files_dropped.emit(files, purpose)
 
     def eventFilter(self, watched, event):
         if watched is self.table.viewport() and event.type() in (QEvent.MouseMove, QEvent.Leave):
@@ -1037,8 +972,6 @@ class MaterialsPage(QWidget):
         if active:
             self._request_preview()
             self._queue_visible_thumbnails()
-        else:
-            self._drop_overlay.hide()
 
     def set_project(self, project, project_dir=None):
         groups = {row["id"]: row.get("name") or row["id"] for row in project.get("groups", [])}
@@ -1081,8 +1014,6 @@ class MaterialsPage(QWidget):
 
     def set_busy(self, busy):
         self._busy = busy
-        if busy:
-            self._drop_overlay.hide()
         self.import_button.setEnabled(not busy)
         self.empty_import_button.setEnabled(not busy)
         for row in range(self.model.rowCount()):

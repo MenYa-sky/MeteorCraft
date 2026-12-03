@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from time import monotonic
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,13 +16,15 @@ import numpy as np
 import tifffile
 from PyQt5.QtTest import QTest
 from PyQt5.QtCore import QPointF, Qt
-from PyQt5.QtWidgets import QApplication, QHBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
 
 from meteor_align import ha_image
 from meteorcraft_ui.qt_runtime import prepare_qt
+from meteorcraft_ui.ui import ha_jobs
 from meteorcraft_ui.ui.ha import HaPage
 from meteorcraft_ui.ui.ha_jobs import file_signature, manual_images, manual_region
 from meteorcraft_ui.ui.ha_view import ManualPairsDialog
+from meteorcraft_ui.ui.theme import TOKENS, apply_theme
 
 
 class HaPageTests(unittest.TestCase):
@@ -28,7 +32,6 @@ class HaPageTests(unittest.TestCase):
     def setUpClass(cls):
         prepare_qt()
         cls.app = QApplication.instance() or QApplication([])
-        from meteorcraft_ui.ui.theme import apply_theme
         apply_theme(cls.app)
 
     def setUp(self):
@@ -40,6 +43,141 @@ class HaPageTests(unittest.TestCase):
         layout.addWidget(self.page.inspector)
         self.host.resize(1100, 720)
         self.host.show()
+
+    def test_ha_page_leaves_file_drops_to_the_workspace(self):
+        self.assertFalse(self.page.acceptDrops())
+        self.assertFalse(self.page.image.viewport().acceptDrops())
+
+    def test_inspector_guides_all_seven_ha_stages_in_both_themes(self):
+        from meteor_align.ha_adoption import reference_binding
+
+        page = self.page
+        self.addCleanup(apply_theme, self.app, "dark")
+        self.addCleanup(page._initial_preview_timer.stop)
+        page._initial_preview_timer.stop()
+        with TemporaryDirectory() as directory, patch.object(page, "_queue_initial_preview"):
+            root = Path(directory)
+            base_path, source, extra = (root / name for name in ("base.tif", "signal.tif", "extra.tif"))
+            for path in (base_path, source, extra):
+                tifffile.imwrite(path, np.zeros((12, 16), np.uint16))
+            base_stamp = file_signature(base_path)
+            base = dict(kind="external", path=str(base_path), signature=base_stamp)
+            target = dict(flavor="external", image=str(base_path), image_signature=[str(base_path), *base_stamp])
+            pending = dict(path=str(source), signature=file_signature(source), status="pending")
+            failed = dict(pending, status="failed")
+            ready = dict(pending, status="ready", model={"kind": "identity"},
+                         coverage={"ratio": 1, "bbox": [0, 0, 16, 12], "center": [8, 6]})
+            extra_pending = dict(pending, path=str(extra), signature=file_signature(extra))
+            bases = {"base": base}
+
+            def load(*layers):
+                page.set_context(root / "test.mcproj", dict(bases, layers=list(layers)), None, files_dir=root)
+
+            def check(stage, title, hint, *, enabled=True, skip=False, restore=False, export=False, signal=False):
+                self.app.processEvents()
+                with self.subTest(stage=stage):
+                    primary, = [button for button in page.inspector.findChildren(QPushButton)
+                                if button.isVisible() and button.property("role") == "primary"]
+                    self.assertEqual(primary.text(), title)
+                    self.assertEqual(primary.isEnabled(), enabled)
+                    self.assertEqual(primary.height(), TOKENS["action_height"])
+                    self.assertEqual(primary.font().pixelSize(), TOKENS["font_md"])
+                    self.assertTrue(primary.font().bold())
+                    self.assertGreaterEqual(primary.width(), primary.sizeHint().width())
+                    self.assertEqual(page.guidance_hint.text(), hint)
+                    self.assertEqual(page.guidance_hint.property("role"), "caption")
+                    self.assertEqual(page.guidance_hint.font().pixelSize(), TOKENS["font_sm"])
+                    self.assertTrue(page.guidance_hint.wordWrap())
+                    self.assertEqual(primary.y() - page.guidance_hint.geometry().bottom() - 1, 8)
+                    self.assertEqual(page.skip_button.property("role"), "subtle")
+                    self.assertEqual(page.skip_button.isVisible(), skip)
+                    self.assertEqual(page.restore_button.isVisible(), restore)
+                    self.assertEqual(page.go_export.isEnabled(), export)
+                    for control in (page.strength, page.strength.slider, page.protection, page.protection.slider,
+                                    page.overlap, page.suppress_background, page.mask_button, page.preview_button):
+                        self.assertEqual(control.isEnabled(), signal)
+                    if not signal:
+                        for control in (page.sample_button, page.region_button, page.project_mask):
+                            self.assertFalse(control.isEnabled())
+                return primary
+
+            adopt_title = "采用 Hα 底图并前往流星处理"
+            manual_title = "手工配对星点并重试"
+            register_title = "开始配准 Hα 素材"
+            for mode in ("dark", "light"):
+                with self.subTest(mode=mode):
+                    apply_theme(self.app, mode)
+                    page.set_adoption_context(None, None)
+                    page.set_context(root / "test.mcproj", {}, None, files_dir=root)
+                    check(1, "前往全景底图", "请先在全景底图页生成底图或导入外部全景 TIFF。")
+
+                    load()
+                    page.set_adoption_context(target, None)
+                    check(2, "导入 Hα 照片", "导入需要叠加的 Hα 照片，或跳过此步。", skip=True)
+                    load(pending, extra_pending)
+                    primary = check(3, register_title, "待配准 2 张 Hα 照片，点击开始自动星点配准。", skip=True)
+                    self.assertTrue(page.register_button.isHidden())
+                    self.assertTrue(page.manual_button.isVisible())
+                    with patch.object(page, "_register") as register:
+                        primary.click()
+                        self.assertEqual(len(register.call_args.args[0]), 2)
+                    before = page.activity_hint.text()
+                    with patch.object(page, "_preview") as preview:
+                        page._set_setting("strength", 45)
+                        preview.assert_not_called()
+                    self.assertEqual(page.activity_hint.text(), before)
+
+                    with patch.object(page, "_manual") as manual:
+                        load(failed)
+                        primary = check(4, manual_title, "自动配准未成功，请为当前照片手工配对星点后重试。", skip=True)
+                        primary.click()
+                        manual.assert_called_once_with()
+                    self.assertTrue(page.register_button.isVisible())
+                    self.assertTrue(page.register_button.isEnabled())
+                    self.assertEqual(page.register_button.text(), "重新自动配准")
+                    with patch.object(page, "_register") as register:
+                        page.register_button.click()
+                        self.assertEqual(register.call_args.args[0][0]["status"], "failed")
+
+                    excluded = dict(ready, include=False)
+                    load(excluded, extra_pending)
+                    check("待配准优先", register_title, "待配准 1 张 Hα 照片，点击开始自动星点配准。",
+                          skip=True, export=True)
+                    load(excluded)
+                    check(5, adopt_title, "请勾选至少一张已配准 Hα 照片参与合成。", enabled=False,
+                          skip=True, export=True)
+                    before = page.activity_hint.text()
+                    page._set_setting("protection", 53)
+                    self.assertEqual(page.activity_hint.text(), before)
+
+                    load(ready)
+                    check(6, adopt_title, "调节星云融合参数，满意后采用并继续。", export=True, signal=True)
+                    self.assertTrue(page.register_button.isHidden())
+                    adoption = dict(reference=reference_binding(target), draft=page._draft_key())
+                    page.set_adoption_context(target, dict(adoption, reference={}))
+                    check("底图变更", adopt_title, "流星底图已切换，请重新采用 Hα。",
+                          restore=True, export=True, signal=True)
+                    load(ready, extra_pending)
+                    self.assertTrue(page.register_button.isVisible())
+                    page.set_adoption_context(target, adoption)
+                    primary = check(7, "前往流星处理", "流星处理与导出已使用当前 Hα 效果。",
+                                    restore=True, export=True, signal=True)
+                    self.assertTrue(page.register_button.isEnabled())
+                    skipped = []
+                    on_skip = lambda: skipped.append(True)
+                    page.skip_requested.connect(on_skip)
+                    try:
+                        with patch.object(page, "_base_job") as adopt_job:
+                            primary.click()
+                            self.assertEqual(skipped, [True])
+                            adopt_job.assert_not_called()
+                    finally:
+                        page.skip_requested.disconnect(on_skip)
+
+                    page.strength.setValue(32)
+                    self.assertEqual(page.preview_status.message.text(), "正在更新合成预览…")
+                    check("草稿变更", adopt_title, "Hα 设置已更改，重新采用后更新后续底图。",
+                          restore=True, export=True, signal=True)
 
     def test_three_purposes_and_ha_inspector_fit_both_workspace_sizes_and_themes(self):
         from PyQt5.QtWidgets import QScrollArea
@@ -187,7 +325,7 @@ class HaPageTests(unittest.TestCase):
                 self.assertEqual(stepper.filename.text(), path.name)
                 self.page.identity_button.click()
                 self._wait()
-            self.page.register_button.click()
+            self.page.prepare_button.click()
             self._wait()
             self.assertEqual(self.page._overview[1], "emission")
             self.assertTrue(stepper.isVisible())
@@ -247,7 +385,8 @@ class HaPageTests(unittest.TestCase):
                 preview.assert_called_once()
                 self.assertEqual(preview.call_args.kwargs["background_samples"], [[[8, 6], [31, 25]]])
             self.assertEqual(self.page._overview[1], "composite")
-            self.assertEqual(len(self.page.image._coverage_paths), 1)
+            self.assertFalse(self.page.image._coverage_paths)
+            self.assertEqual(self.page.detail_label.text(), "当前参与合成：1 / 3 张 Hα 素材")
             self.assertIsNotNone(self.page.image._crop_overlay)
             composite_preview = self.page._overview[0]
             self.page.image.original_pixels()
@@ -380,11 +519,13 @@ class HaPageTests(unittest.TestCase):
                 self.assertEqual(preview.call_count, 2)
 
                 tifffile.imwrite(base, rgb.astype(np.uint8), photometric="rgb")
-                self.page.preview_button.click()
+                self.assertFalse(self.page.preview_button.isEnabled())
+                self.page._preview("composite")
                 self.assertFalse(self.page._preview_cache)
                 self.assertIn("重新选择", self.page.activity_hint.text())
 
     def test_stepper_shows_raw_photos_without_base_and_removes_only_current_photo(self):
+        from meteorcraft_ui.ui.ha_strip import check_rect
         with TemporaryDirectory() as directory:
             root = Path(directory)
             self.page.set_context(root / "test.mcproj", {}, None)
@@ -400,6 +541,11 @@ class HaPageTests(unittest.TestCase):
             stepper = self.page.stepper
             self.assertTrue(stepper.isVisible())
             self.assertEqual(stepper.position.text(), "1 / 2")
+            strip = self.page.strip
+            self.assertTrue(self.page.strip_panel.isVisible())
+            self.assertTrue(self.page.separation_row.isVisible())
+            self.assertFalse(self.page.separation.isEnabled())
+            self.assertEqual(strip.currentRow(), 0)
             self.assertEqual(stepper.status.text(), "待配准")
             image = self.page.image._pixmap.pixmap().toImage()
             self.assertEqual((image.width(), image.height()), (21, 13))
@@ -408,20 +554,263 @@ class HaPageTests(unittest.TestCase):
             self._wait()
             self.assertEqual(stepper.filename.text(), rgb.name)
             self.assertEqual(stepper.position.text(), "2 / 2")
+            self.assertEqual(strip.currentRow(), 1)
             self.assertFalse(stepper.next.isEnabled())
             image = self.page.image._pixmap.pixmap().toImage()
             self.assertEqual((image.width(), image.height()), (15, 9))
             self.assertGreater(image.pixelColor(3, 2).red(), image.pixelColor(3, 2).blue())
             self.page.include_photo.click()
             self.assertFalse(self.page._current_layer()["include"])
+            self.assertEqual(strip.item(1).checkState(), Qt.Unchecked)
+            rect = strip.visualItemRect(strip.item(1))
+            QTest.mouseClick(strip.viewport(), Qt.LeftButton, pos=check_rect(rect).center())
+            self.assertTrue(self.page.include_photo.isChecked())
+            QTest.mouseClick(strip.viewport(), Qt.LeftButton, pos=strip.visualItemRect(strip.item(0)).center())
+            self._wait()
+            self.assertEqual(stepper.filename.text(), gray.name)
+            self.assertIn(gray.name, self.page.detail_label.text())
+            self.assertEqual(self.page._overview[0].width(), 21)
+            self.page.toggle_canvas()
+            self.assertFalse(self.page.strip_panel.isVisible())
+            self.page.toggle_canvas()
+            self.assertTrue(self.page.strip_panel.isVisible())
+            stepper.next.click()
+            self._wait()
             self.page.remove_button.click()
             self._wait()
             self.assertEqual(stepper.filename.text(), gray.name)
             self.assertTrue(self.page.include_photo.isChecked())
             self.page.remove_button.click()
             self.assertFalse(stepper.isVisible())
+            self.assertFalse(self.page.strip_panel.isVisible())
             self.assertTrue(self.page.empty_canvas.isVisible())
             self.assertEqual(self.page.canvas_stack.height(), stage_height)
+
+    def test_inactive_thumbnail_preserves_alpha_with_low_luma_and_saturation(self):
+        from meteorcraft_ui.ui.ha_thumbnails import _thumbnail_images
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "cloud.tif"
+            y, x = np.indices((90, 120))
+            signal = (8000 + 22000*np.exp(-((x-60)**2 + (y-45)**2)/160)).astype(np.uint16)
+            alpha = np.full(signal.shape, 65535, np.uint16)
+            alpha[:, :10] = 0
+            tifffile.imwrite(path, np.dstack((signal, alpha)), photometric="minisblack", extrasamples="unassalpha")
+            active, inactive = _thumbnail_images(path, lambda: False)
+            a = np.array(active.pixelColor(60, 45).getRgb()[:3])
+            b = np.array(inactive.pixelColor(60, 45).getRgb()[:3])
+            self.assertGreater(a[0], 160)
+            self.assertGreater(b[0], b[2])
+            self.assertLess(np.ptp(b), np.ptp(a) * .04)
+            luma = np.array([.2126, .7152, .0722])
+            self.assertAlmostEqual((b @ luma)/(a @ luma), .28, delta=.015)
+            self.assertEqual(inactive.pixelColor(4, 45).alpha(), 0)
+
+    def _load_live_preview_project(self, root, *, view="composite"):
+        base, source = root / "base.tif", root / "cloud.tif"
+        tifffile.imwrite(base, np.full((12, 16, 3), 9000, np.uint16), photometric="rgb")
+        tifffile.imwrite(source, np.full((12, 16), 18000, np.uint16))
+        state = dict(base=dict(kind="external", path=str(base), signature=file_signature(base)),
+                     layers=[dict(path=str(source), signature=file_signature(source), mode="identity",
+                                  status="ready", model=dict(kind="identity"),
+                                  coverage=dict(ratio=1, bbox=[0, 0, 16, 12], center=[8, 6]))])
+        self.page.set_context(root / "test.mcproj", state, None)
+        self.app.processEvents()
+        self._wait()
+        self.page.preview_modes[view].click()
+        self._wait()
+        return self.page
+
+    def _wait_until(self, condition):
+        timeout = monotonic() + 5
+        while not condition() and monotonic() < timeout:
+            QTest.qWait(10)
+        self.assertTrue(condition(), self.page.activity_hint.text())
+
+    def _assert_live_loading(self, text):
+        page = self.page
+        pill = page.preview_status
+        self.assertTrue(pill.isVisible())
+        self.assertTrue(pill.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(pill._spinner.isActive())
+        self.assertEqual(pill.message.text(), text)
+        self.assertFalse(page.busy)
+
+    def _wait_live_done(self, view):
+        page = self.page
+        self._wait_until(lambda: not page._live_timer.isActive() and page._live_cancel is None)
+        pill = page.preview_status
+        self.assertTrue(pill.isVisible())
+        self.assertFalse(pill._spinner.isActive())
+        self.assertTrue(pill._timeout.isActive())
+        self.assertEqual(pill.message.text(), "预览已更新")
+        preview = page._preview_cache[view][1]
+        self.assertEqual(page._overview, (preview, view))
+        self.assertEqual(page.image._pixmap.pixmap().cacheKey(), preview.cacheKey())
+        return preview.toImage().pixelColor(8, 6).red()
+
+    def test_separation_refreshes_current_emission_and_resets_on_double_click(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory), view="emission")
+            saved = []
+            page.state_changed.connect(saved.append)
+            default = page._draft_key()
+            self.assertEqual(page.separation.value(), 50)
+            self.assertTrue(page.separation.isEnabled())
+            page.separation.slider.setSliderDown(True)
+            page.separation.slider.setValue(25)
+            page.separation.slider.setValue(0)
+            self._assert_live_loading("正在更新星云信号预览…")
+            self.assertGreater(self._wait_live_done("emission"), 0)
+            self.assertTrue(page.separation.slider.isEnabled())
+            self.assertFalse(saved)
+            page.separation.slider.setSliderDown(False)
+            self.assertEqual(saved[-1]["layers"][0]["separation"], 0)
+            self.assertNotEqual(page._draft_key(), default)
+            page.separation.setValue(100)
+            self.assertEqual(self._wait_live_done("emission"), 0)
+            page.suppress_background.click()
+            self._assert_live_loading("正在更新星云信号预览…")
+            self.assertFalse(saved[-1]["settings"]["suppress_background"])
+            self.assertGreater(self._wait_live_done("emission"), 0)
+            self._wait_until(page.preview_status.isHidden)
+            self.assertFalse(page.preview_status._timeout.isActive())
+            page.suppress_background.click()
+            QTest.mouseDClick(page.separation_label, Qt.LeftButton)
+            self.assertEqual(page.separation.slider.value(), 50)
+            self.assertEqual(page._draft_key(), default)
+            page.preview_modes["composite"].click()
+            self._wait()
+            self.assertFalse(page.separation_row.isVisible())
+            self.assertFalse(page.strip_panel.isVisible())
+
+    def test_composite_live_settings_update_canvas_and_detail_source(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory))
+            saved = []
+            page.state_changed.connect(saved.append)
+            render = ha_jobs.render_preview
+            source = SimpleNamespace(renderer=lambda: None, current=lambda: True, context=None)
+
+            def render_with_detail(*args, **kwargs):
+                return (*render(*args, **kwargs), source)
+
+            changes = (
+                ("strength", page.strength.slider, 35),
+                ("protection", page.protection, 0),
+                ("overlap", page.overlap, "mean"),
+                ("suppress_background", page.suppress_background, False),
+            )
+            with patch.object(ha_jobs, "render_preview", side_effect=render_with_detail) as preview:
+                page.strength.slider.setSliderDown(True)
+                for key, control, value in changes:
+                    with self.subTest(setting=key):
+                        before = page._overview[0].cacheKey()
+                        if control is page.overlap:
+                            control.setCurrentIndex(control.findData(value))
+                        elif control is page.suppress_background:
+                            control.click()
+                        else:
+                            control.setValue(value)
+                        self._assert_live_loading("正在更新合成预览…")
+                        self.assertTrue(control.isEnabled())
+                        self._wait_live_done("composite")
+                        self.assertNotEqual(page._overview[0].cacheKey(), before)
+                        self.assertIs(page._detail_source, source)
+                        self.assertIs(page.detail.renderer_factory, source.renderer)
+                        preview.assert_called_once()
+                        self.assertTrue(preview.call_args.kwargs["want_detail"])
+                        self.assertEqual(preview.call_args.args[2][key], value)
+                        preview.reset_mock()
+                        if key == "strength":
+                            self.assertFalse(saved)
+                            page.strength.slider.setSliderDown(False)
+                        self.assertEqual(saved[-1]["settings"][key], value)
+
+    def test_composite_settings_in_emission_only_show_switch_hint(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory), view="emission")
+            before = page._overview
+            with patch.object(ha_jobs, "render_preview", wraps=ha_jobs.render_preview) as preview:
+                page.strength.setValue(45)
+                page.overlap.setCurrentIndex(page.overlap.findData("mean"))
+                pill = page.preview_status
+                self.assertTrue(pill.isVisible())
+                self.assertEqual(pill.message.text(), "参数已保存，切换至「合成预览」查看效果")
+                self.assertFalse(pill._spinner.isActive())
+                self.assertTrue(pill._timeout.isActive())
+                self.assertFalse(page._live_timer.isActive())
+                self._wait_until(pill.isHidden)
+                preview.assert_not_called()
+                self.assertEqual(page._overview, before)
+                page.preview_modes["composite"].click()
+                self._wait()
+                preview.assert_called_once()
+                self.assertEqual(preview.call_args.args[2]["strength"], 45)
+                self.assertEqual(preview.call_args.args[2]["overlap"], "mean")
+
+                page.preview_modes["emission"].click()
+                self._wait()
+                preview.reset_mock()
+                page.separation.setValue(0)
+                page.protection.setValue(20)
+                self._assert_live_loading("正在更新星云信号预览…")
+                self._wait_live_done("emission")
+                self._wait_until(lambda: pill.message.text() == "参数已保存，切换至「合成预览」查看效果")
+                preview.assert_called_once()
+                self.assertFalse(preview.call_args.kwargs["want_detail"])
+
+    def test_rapid_changes_cancel_running_preview_and_ignore_its_result(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory))
+            before = page._overview
+            first_started, release_first, latest_started, release_latest = (Event() for _ in range(4))
+            requests = []
+
+            def render(path, layers, settings, cancelled, **kwargs):
+                strength = settings["strength"]
+                requests.append((strength, cancelled))
+                started, release = (first_started, release_first) if strength == 30 else (latest_started, release_latest)
+                started.set()
+                if not release.wait(5):
+                    raise RuntimeError("测试预览未释放。")
+                image = np.full((12, 16, 3), strength, np.uint8)
+                return {"composite": image}, (16, 12), (), ()
+
+            with patch.object(ha_jobs, "render_preview", side_effect=render):
+                try:
+                    page.strength.setValue(30)
+                    self._wait_until(first_started.is_set)
+                    page.strength.setValue(50)
+                    page.strength.setValue(75)
+                    self.assertTrue(requests[0][1]())
+                    release_first.set()
+                    self._wait_until(latest_started.is_set)
+                    self._assert_live_loading("正在更新合成预览…")
+                    self.assertEqual(page._overview, before)
+                    release_latest.set()
+                    self.assertEqual(self._wait_live_done("composite"), 75)
+                    self.assertEqual([value for value, _ in requests], [30, 75])
+                finally:
+                    release_first.set()
+                    release_latest.set()
+
+    def test_live_preview_errors_and_context_changes_stop_status_timers(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory))
+            pill = page.preview_status
+            with patch.object(ha_jobs, "render_preview", side_effect=ValueError("预览读取失败。")) as preview:
+                page.strength.setValue(30)
+                self._wait_until(pill.isHidden)
+                self.assertEqual(page.activity_hint.text(), "预览读取失败。")
+                self.assertFalse(pill._spinner.isActive())
+                page.strength.setValue(65)
+                self._assert_live_loading("正在更新合成预览…")
+                page.set_context(None, {}, None)
+                self.assertTrue(pill.isHidden())
+                self.assertFalse(pill._spinner.isActive())
+                self.assertFalse(pill._timeout.isActive())
+                self.assertFalse(page._live_timer.isActive())
+                preview.assert_called_once()
 
     def test_manual_point_is_taken_from_native_pixel_crop(self):
         with TemporaryDirectory() as directory:

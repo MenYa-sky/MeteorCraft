@@ -164,10 +164,6 @@ class PanoramaPreparation(QtCore.QObject):
         toolbar.setContentsMargins(0, 0, 0, 0)
         self.status = label("照片拼接 · 底图预览", "caption")
         toolbar.addWidget(self.status)
-        self.switch_canvas = QtWidgets.QPushButton()
-        self.switch_canvas.clicked.connect(self._toggle_external)
-        self.switch_canvas.hide()
-        toolbar.addWidget(self.switch_canvas)
         toolbar.addStretch()
         layout.addWidget(self.toolbar)
         canvas = CanvasStage()
@@ -284,16 +280,18 @@ class PanoramaPreparation(QtCore.QObject):
         rotation_row.addWidget(self.rotation_slider, 1)
         rotation_row.addWidget(self.rotation)
         rotation_layout.addLayout(rotation_row)
+        self.adoption_actions = QtWidgets.QWidget()
+        self._adoption_layout = QtWidgets.QVBoxLayout(self.adoption_actions)
+        self._adoption_layout.setContentsMargins(0, 0, 0, 0)
+        self._adoption_layout.setSpacing(8)
+        context_layout.addWidget(self.adoption_actions)
         self.adopt_button = QtWidgets.QPushButton("采用底图并前往流星处理")
-        self.adopt_button.setProperty("role", "primary")
         set_action_height(self.adopt_button)
-        self.adopt_button.hide()
-        context_layout.addWidget(self.adopt_button)
+        self._adoption_layout.addWidget(self.adopt_button)
         self.has_ha = False
         self.skip_ha = QtWidgets.QPushButton("直接前往流星处理")
-        self.skip_ha.setProperty("role", "subtle")
-        self.skip_ha.hide()
-        context_layout.addWidget(self.skip_ha)
+        set_action_height(self.skip_ha)
+        self._adoption_layout.addWidget(self.skip_ha)
         self.start = QtWidgets.QPushButton("生成底图预览")
         self.start.setProperty("role", "primary")
         self.start.setObjectName("generatePanorama")
@@ -306,13 +304,17 @@ class PanoramaPreparation(QtCore.QObject):
         set_action_height(self.materials)
         self.materials.clicked.connect(lambda: parent._navigate("materials"))
         context_layout.addWidget(self.materials)
-        reference_card, reference = detail_group("底图来源")
+        reference_card, self._reference_layout = detail_group("底图来源")
         options.addWidget(reference_card)
         self.external_import = QtWidgets.QPushButton("导入外部全景 TIFF")
-        reference.addWidget(self.external_import)
+        self._reference_layout.addWidget(self.external_import)
         self.calibrate_reference = QtWidgets.QPushButton("自动定位外部共同底图…")
         self.calibrate_reference.hide()
-        reference.addWidget(self.calibrate_reference)
+        self._reference_layout.addWidget(self.calibrate_reference)
+        self.switch_canvas = QtWidgets.QPushButton()
+        set_action_height(self.switch_canvas)
+        self.switch_canvas.clicked.connect(self._toggle_external)
+        self._reference_layout.addWidget(self.switch_canvas)
         options.addStretch()
         context_layout.addWidget(scroll_area(content), 1)
         self.update("", "auto", 0, False, None)
@@ -362,8 +364,11 @@ class PanoramaPreparation(QtCore.QObject):
         self._layout_state = mode, projection, count, busy, outcome, can_export
         external = self.showing_external
         self.status.setText("外部全景 · 底图预览" if external else "照片拼接 · 底图预览")
+        switch_layout = self._adoption_layout if external else self._reference_layout
+        if switch_layout.indexOf(self.switch_canvas) < 0:
+            switch_layout.addWidget(self.switch_canvas)
         self.switch_canvas.setVisible(bool(self._external_key))
-        self.switch_canvas.setText("使用底图照片拼接新底图" if external else "查看已采用的外部全景")
+        self.switch_canvas.setText("使用素材拼接底图" if external else "查看已采用的外部全景")
         self.switch_canvas.setEnabled(not busy)
         self.mode_card.setVisible(not external)
         self.start.setVisible(not external and count >= 2)
@@ -378,7 +383,9 @@ class PanoramaPreparation(QtCore.QObject):
         needs_type = count >= 2 and not mode
         for control, prop, value in ((self.mode, "currentStep", needs_type),
                                      (self.materials, "role", "primary" if count < 2 and not external else ""),
-                                     (self.start, "role", "primary" if count >= 2 and not can_export else "")):
+                                     (self.start, "role", "primary" if count >= 2 and not can_export else ""),
+                                     (self.adopt_button, "role", None if external else "primary"),
+                                     (self.skip_ha, "role", None if external else "subtle")):
             if control.property(prop) != value:
                 control.setProperty(prop, value)
                 control.style().unpolish(control)
@@ -394,11 +401,15 @@ class PanoramaPreparation(QtCore.QObject):
         self.rotation.setEnabled(not busy)
         self.projection.setEnabled(not busy)
         self.start.setEnabled(not busy and bool(mode) and count >= 2)
-        self.adopt_button.setText("采用底图并前往 Hα 对齐与叠加" if self.has_ha else "采用底图并前往流星处理")
-        self.skip_ha.setVisible(can_export and self.has_ha)
-        self.skip_ha.setEnabled(can_export and not busy)
-        self.adopt_button.setVisible(can_export)
-        self.adopt_button.setEnabled(can_export and not busy)
+        can_advance = external or can_export
+        self.adoption_actions.setVisible(can_advance)
+        advance_to = " Hα 对齐与叠加" if self.has_ha else "流星处理"
+        advance_prefix = "前往" if external else "采用底图并前往"
+        self.adopt_button.setText(advance_prefix + advance_to)
+        self.adopt_button.setVisible(can_advance)
+        self.adopt_button.setEnabled(can_advance and not busy)
+        self.skip_ha.setVisible(self.has_ha and can_advance)
+        self.skip_ha.setEnabled(can_advance and not busy)
         self.export_button.setVisible(can_export)
         self.export_button.setEnabled(can_export and not busy)
         self.materials.setEnabled(not busy)
@@ -418,11 +429,6 @@ class PanoramaPreparation(QtCore.QObject):
             for control in (self.local_card, self.rotation_card, self.projection_card, self.export_button,
                             self.materials):
                 control.hide()
-            self.adopt_button.setText("前往 Hα 对齐与叠加" if self.has_ha else "前往流星处理")
-            self.adopt_button.show()
-            self.adopt_button.setEnabled(not busy)
-            self.skip_ha.setVisible(self.has_ha)
-            self.skip_ha.setEnabled(not busy)
         self.step.setText(title)
         self.hint.setText(message)
         self.hint.setVisible(bool(message))

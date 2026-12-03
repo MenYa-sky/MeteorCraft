@@ -69,10 +69,12 @@ def _processed_star_detections(image, sky_mask, max_stars, include_shape, includ
 def native_star_tile(chunk, origin, bounds, per_tile):
     """Measure one overlapping tile and keep the stars owned by its centre region."""
     import cv2
-    plane = chunk if chunk.ndim == 2 else cv2.cvtColor(chunk[..., :3], cv2.COLOR_RGB2GRAY)
+    plane = chunk
+    if chunk.ndim == 3:
+        plane = chunk[..., 0] if chunk.shape[2] == 2 else cv2.cvtColor(chunk[..., :3], cv2.COLOR_RGB2GRAY)
     mask = None
-    if chunk.ndim == 3 and chunk.shape[2] == 4:
-        mask = (chunk[..., 3] == np.iinfo(chunk.dtype).max).astype(np.uint8)
+    if chunk.ndim == 3 and chunk.shape[2] in (2, 4):
+        mask = (chunk[..., -1] > 0).astype(np.uint8)
     if mask is not None and not mask.any():
         return None
     pts = processed_star_points(plane, mask, max_stars=per_tile)

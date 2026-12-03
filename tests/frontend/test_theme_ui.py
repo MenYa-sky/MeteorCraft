@@ -82,7 +82,7 @@ class ThemeUiTests(unittest.TestCase):
             window._materials, window._panorama, window._ha, window._meteors, window._export)
         pages = {
             "panorama": (pano.toolbar, pano.view.empty_state, pano.hint, pano.materials),
-            "ha": (ha.toolbar, ha.empty_canvas, ha.panorama_hint, ha.panorama_button),
+            "ha": (ha.toolbar, ha.empty_canvas, ha.guidance_hint, ha.panorama_button),
             "meteors": (meteors.toolbar.parentWidget(), meteors.canvas.stack.widget(1),
                         meteors.inspector.action_hint, meteors.inspector.action),
             "export": (export.toolbar, export.empty_overlay, export.hint, export.action),
@@ -126,6 +126,8 @@ class ThemeUiTests(unittest.TestCase):
                             self.assertEqual(imports[-1].right(), bounds(toolbar).right())
                         if key == "ha":
                             self.assertFalse(ha.stepper.isVisible())
+                            self.assertFalse(ha.strip_panel.isVisible())
+                            self.assertFalse(ha.separation_row.isVisible())
                         if key == "meteors":
                             self.assertFalse(meteors.stepper.isVisible())
                         if window._drawer_button.isVisible():
@@ -161,9 +163,10 @@ class ThemeUiTests(unittest.TestCase):
                 self.assertEqual(titles, [titles[0]] * 5)
                 self.assertEqual(imports[0].topRight(), imports[1].topRight())
                 self.assertEqual(imports[0].height(), imports[1].height())
+                self.assertEqual(ha.skip_button.property("role"), "subtle")
                 for button in (materials.inspector.next_action, materials.inspector.apply_usage,
                                materials.empty_import_button, pano.materials, pano.start, pano.adopt_button,
-                               ha.panorama_button, ha.adopt_button, ha.skip_button, meteors.inspector.action,
+                               ha.panorama_button, ha.prepare_button, ha.adopt_button, ha.skip_button, meteors.inspector.action,
                                meteors.compact_action, export.action):
                     button.ensurePolished()
                     self.assertEqual(button.height(), TOKENS["action_height"], button.text())
@@ -209,6 +212,14 @@ class ThemeUiTests(unittest.TestCase):
                         self.app.processEvents()
                         stage = window._stage_pages.currentWidget().findChild(CanvasStage)
                         frames.append(QRect(stage.mapTo(window, QPoint()), stage.size()))
+                        if key == "ha":
+                            self.assertTrue(ha.strip_panel.isVisible())
+                            strip = QRect(ha.strip_panel.mapTo(window, QPoint()), ha.strip_panel.size())
+                            self.assertEqual(strip.top() - frames[-1].bottom() - 1, 8)
+                            self.assertEqual(strip.left(), frames[-1].left())
+                            self.assertEqual(strip.width(), frames[-1].width())
+                            # The sheet and the canvas together fill the shared stage bounds.
+                            frames[-1] = frames[-1].united(strip)
                         if key in ("ha", "meteors"):
                             stepper = (ha if key == "ha" else meteors).stepper
                             self.assertTrue(stepper.isVisible())
@@ -326,6 +337,40 @@ class ThemeUiTests(unittest.TestCase):
                 else:
                     self.assertGreater(pixels.pixelColor(x, 1).lightness(), QColor(face).lightness())
                     self.assertEqual(pixels.pixelColor(x, 2), QColor(face))
+
+    def test_external_panorama_choices_share_regular_button_styling_in_both_themes(self):
+        window = MainWindow()
+        window.allow_close = True
+        self.addCleanup(window.close)
+        window.show_project("外部全景", "example.mcproj", False, "panorama")
+        window.show()
+        page = window._panorama
+        page._external_key = ("example.mcproj", ("adopted.tiff",))
+        page.has_ha = True
+        page._toggle_external()
+        buttons = (page.adopt_button, page.skip_ha, page.switch_canvas)
+        self.assertEqual([button.text() for button in buttons],
+                         ["前往 Hα 对齐与叠加", "直接前往流星处理", "使用素材拼接底图"])
+        self.assertEqual(page.step.text(), "已采用外部全景")
+        self.assertEqual(page.hint.text(), "adopted.tiff")
+
+        for mode in ("dark", "light"):
+            with self.subTest(mode=mode):
+                apply_theme(self.app, mode)
+                self.app.processEvents()
+                group = buttons[0].parentWidget()
+                self.assertEqual(group.y(), page.hint.y() + page.hint.height() + 8)
+                self.assertEqual(group.layout().spacing(), 8)
+                self.assertEqual(group.layout().count(), len(buttons))
+                for index, button in enumerate(buttons):
+                    self.assertIs(group.layout().itemAt(index).widget(), button)
+                    self.assertTrue(button.isVisible())
+                    self.assertIsNone(button.property("role"))
+                    self.assertEqual(button.height(), 36)
+                    self.assertEqual(button.font().pixelSize(), 13)
+                    self.assertEqual(button.y(), index * (36 + 8))
+                    face = button.grab().toImage().pixelColor(button.width() // 2, 3)
+                    self.assertEqual(face, QColor(TOKENS["button_bg"]))
 
     def test_progress_stop_role_and_floating_shadows_follow_theme(self):
         window = MainWindow()

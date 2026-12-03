@@ -56,7 +56,7 @@ def transform_points(matrix, points):
 def _relative_points(image):
     alpha = None
     if image.shape[2] == 4:
-        alpha = (image[:, :, 3] == 65535).astype(np.uint8)
+        alpha = (image[:, :, 3] > 0).astype(np.uint8)
         alpha = cv2.erode(alpha, np.ones((19, 19), np.uint8))
         if not alpha.any():
             return np.empty((0, 2), dtype=np.float64)
@@ -130,13 +130,13 @@ def selection_alpha(size, polygons, feather_px, expansion_px=0):
 def prepare_region(source_path, matrix, polygons, feather_px, expansion_px=0):
     """只读取一份素材，裁剪选区并生成预乘颜色，供单份及合并导出共用。"""
     source = read_image(source_path)
-    if source.dtype != np.uint16 or source.ndim != 3 or source.shape[2] != 3:
-        raise ValueError('需要 8/16 位 RGB TIFF')
     mask, alpha = selection_alpha((source.shape[1], source.shape[0]), polygons, feather_px, expansion_px)
+    if source.shape[2] == 4:
+        alpha *= source[..., 3].astype(np.float32) / 65535
     yy, xx = np.nonzero(mask)
     x0, x1, y0, y1 = max(0, xx.min()-2), min(source.shape[1], xx.max()+3), max(0, yy.min()-2), min(source.shape[0], yy.max()+3)
     crop_alpha = alpha[y0:y1, x0:x1]
-    premultiplied = source[y0:y1, x0:x1].astype(np.float32) * crop_alpha[:, :, None]
+    premultiplied = source[y0:y1, x0:x1, :3].astype(np.float32) * crop_alpha[:, :, None]
     cropped_matrix = matrix.with_offset(x0, y0) if hasattr(matrix, 'inverse') else matrix @ np.array([[1., 0, x0], [0, 1., y0], [0, 0, 1.]])
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     boundary = transform_points(matrix, np.concatenate(contours).reshape(-1, 2))

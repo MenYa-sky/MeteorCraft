@@ -18,8 +18,8 @@ def inspect_project(project):
         if role not in ('sky','mixed','ground'):problems.append('先确认素材分类')
         try:
             with tifffile.TiffFile(item['path']) as t:
-                shape=t.pages[0].shape;shapes.add(shape)
-                validate_page(t.pages[0],False)
+                shape=t.pages[0].shape;shapes.add(shape[:2])
+                validate_page(t.pages[0])
             if role!='ground' and not item.get('astrometry'):
                 last=item.get('last_catalog_solve',{})
                 problems.append(('自动定位未通过：'+last.get('reason','请补充拍摄信息或大致天区')) if last.get('status')=='failed' else '尚未自动定位：合成时将搜索星图，无需导入旧模型')

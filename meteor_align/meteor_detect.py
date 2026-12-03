@@ -648,9 +648,17 @@ def detect(path, progress=lambda s: None):
     h, w = raw.shape[:2]
     scale = min(1., 2800 / max(h, w))
     shape = (round(w * scale), round(h * scale))
-    gray = cv2.resize(raw[:, :, :3], shape, interpolation=cv2.INTER_AREA).max(2).astype(np.float32)
+    rgb = raw[..., :3]
+    covered = None
+    if raw.shape[2] == 4:
+        visible = raw[..., 3] > 0
+        rgb = np.where(visible[..., None], rgb, 0)
+        covered = cv2.resize(visible.astype(np.float32), shape, interpolation=cv2.INTER_AREA) >= 1.
+        covered = cv2.erode(covered.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    gray = cv2.resize(rgb, shape, interpolation=cv2.INTER_AREA).max(2).astype(np.float32)
     residual = gray - cv2.medianBlur(gray, 5)
-    noise = max(1., float(np.median(np.abs(residual))) * 1.4826)
+    samples = residual if covered is None else residual[covered]
+    noise = max(1., float(np.median(np.abs(samples))) * 1.4826) if samples.size else 1.
     np.maximum(residual, 0, out=residual)
 
     # Reliable ground is excluded while uncertain sky remains available.
@@ -659,8 +667,9 @@ def detect(path, progress=lambda s: None):
     allowed = np.ones(gray.shape, dtype=np.uint8)
     if probability is not None:
         allowed[cv2.resize(probability, shape) < .15] = 0
-    if raw.shape[2] == 4:
-        allowed[cv2.resize(raw[:, :, 3], shape) == 0] = 0
+    if covered is not None:
+        allowed[~covered] = 0
+        residual[~covered] = 0
 
     found = _proposals(gray, residual, noise, allowed, scale, (w, h))
     crowded = len(found) > 80

@@ -4,7 +4,7 @@ import json
 import numpy as np
 import tifffile
 from PIL import Image
-from .image_input import read_image, validate_page
+from .image_input import associated_alpha, normalize, validate_page
 from .project import signature
 
 
@@ -15,11 +15,13 @@ def prepare_working_image(source, destination):
     before=signature(source)
     with tifffile.TiffFile(source) as image:
         page=image.pages[0]
-        if page.dtype!=np.uint8 or len(page.shape)!=3 or page.shape[2]!=3 or int(page.photometric)!=2:
+        validate_page(page)
+        if page.dtype != np.uint8:
             raise ValueError('此适配器只处理 8 位 RGB TIFF')
         orientation=page.tags.get(274)
         if orientation and orientation.value!=1:raise ValueError('非标准朝向需先明确处理，不能静默旋转')
         data=page.asarray()
+        extras=page.extrasamples
         tags=[]
         for code in (34675,700):
             tag=page.tags.get(code)
@@ -37,7 +39,7 @@ def prepare_working_image(source, destination):
     destination.parent.mkdir(parents=True,exist_ok=True)
     # 排他创建，避免并发或重复运行覆盖结果。
     with destination.open('xb') as stream:
-        tifffile.imwrite(stream,data.astype(np.uint16)*257,photometric='rgb',metadata=None,
+        tifffile.imwrite(stream,data.astype(np.uint16)*257,photometric='rgb',metadata=None,extrasamples=extras,
                          description=json.dumps(record,ensure_ascii=True),extratags=tags)
     with tifffile.TiffFile(destination) as check:
         if not np.array_equal(check.asarray(),data.astype(np.uint16)*257):raise ValueError('工作副本像素核对失败')
@@ -80,6 +82,7 @@ def _write_srgb_tiff(stream, data, profile, tags, exif, record):
     # then attach the Pillow-serialized IFD with correctly relocated offsets.
     placeholder = 34664
     tifffile.imwrite(stream, data, byteorder='<', photometric='rgb', metadata=None,
+                     extrasamples='unassalpha' if data.shape[2] == 4 else (),
                      iccprofile=profile, description=json.dumps(record, ensure_ascii=True),
                      extratags=[*tags, (placeholder, 'I', 1, 0, False)])
     stream.seek(0)
@@ -133,8 +136,8 @@ def create_srgb_working_copy(source, destination):
         if len(image.pages) != 1:
             raise ValueError('颜色工作副本只支持单页 TIFF')
         page = image.pages[0]
-        height, width, _ = validate_page(page, False)
-        if height * width * 6 >= 4_000_000_000:
+        height, width, channels = validate_page(page)
+        if height * width * channels * 2 >= 4_000_000_000:
             raise ValueError('色彩工作副本超出当前普通 TIFF 大小限制')
         source_bits = int(page.bitspersample)
         try:
@@ -154,7 +157,7 @@ def create_srgb_working_copy(source, destination):
         tags = [(code, page.tags[code].dtype, page.tags[code].count,
                  page.tags[code].value, False) for code in (271, 272, 274, 306)
                 if code in page.tags]
-        data = read_image(source) if source_bits == 8 else page.asarray()
+        data = normalize(page.asarray(), associated=associated_alpha(page))
     exif = _capture_exif(source)
     target_icc = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
     source_digest = hashlib.sha256()
@@ -165,7 +168,7 @@ def create_srgb_working_copy(source, destination):
     clipped_below_rgb = np.zeros(3, dtype=np.int64)
     clipped_above_rgb = np.zeros(3, dtype=np.int64)
     for top in range(0, height, 256):
-        rows = data[top:top + 256]
+        rows = data[top:top + 256, :, :3]
         converted = imagecodecs.cms_transform(
             np.ascontiguousarray(rows), source_icc, target_icc, colorspace='RGB',
             outcolorspace='RGB', outdtype='float32',
@@ -203,7 +206,7 @@ def create_srgb_working_copy(source, destination):
             _write_srgb_tiff(stream, data, target_icc, tags, exif, record)
         with tifffile.TiffFile(staged) as check:
             page = check.pages[0]
-            if (validate_page(page, False) != data.shape or page.dtype != np.uint16
+            if (validate_page(page, allow_associated=False) != data.shape or page.dtype != np.uint16
                     or page.tags[34675].value != target_icc or page.tags.get(34665) is None):
                 raise ValueError('颜色工作副本的尺寸、格式或元数据核对失败')
         if signature(source) != before:

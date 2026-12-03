@@ -13,7 +13,7 @@ from .core import selection_alpha
 from .meteor_background import srgb_to_linear,linear_to_srgb,fit_background_offset,offsets_at,apply_protected_offset
 
 
-def image_info(path,allow_alpha=False,*,panorama=False):
+def image_info(path,allow_alpha=True,*,panorama=False):
     with tifffile.TiffFile(path) as image:
         page=image.pages[0]
         validate_page(page, allow_alpha, allow_associated=True)
@@ -50,7 +50,7 @@ def preflight_final(project,allow_empty=False,*,external_reference=False):
     if project.get('reference_astrometry',{}).get('kind') in ('relative_panorama_target_v1','native_panorama_v1'):
         raise ValueError('请选择外部共同底图和匹配的天球模型。')
     if not items:raise ValueError('请勾选流星素材')
-    size,encoding=image_info(project['reference'],allow_alpha=external_reference)
+    size,encoding=image_info(project['reference'])
     with tifffile.TiffFile(project['reference']) as t:channels=t.pages[0].shape[2]
     factory=mapping_factory(project)
     sizes=[];sources=[]
@@ -161,8 +161,14 @@ def export_final(project,output,background=True,progress=lambda text:None,cancel
             rh,rw=y1-y0,x1-x0
             aligned=np.zeros((rh,rw,3),np.float32);wa=np.zeros((rh,rw),np.float32);valid=np.zeros((rh,rw),bool);premult=np.zeros_like(aligned)
             color=info['sources'][index]['encoding']
-            linear=srgb_to_linear(data/65535) if color=='srgb' else data.astype('float32')/65535
+            source_coverage = data[..., 3].astype(np.float32) / 65535 if data.shape[2] == 4 else None
+            if source_coverage is not None:
+                alpha *= source_coverage
+            rgb = data[..., :3]
+            linear=srgb_to_linear(rgb/65535) if color=='srgb' else rgb.astype('float32')/65535
             source_pm=linear*alpha[:,:,None]
+            if source_coverage is not None:
+                linear *= source_coverage[..., None]
             for top in range(y0,y1,32):
                 check();bottom=min(y1,top+32);yy,xx=np.mgrid[top:bottom,x0:x1]
                 coords=mapping.inverse(np.column_stack((xx.ravel(),yy.ravel())))
@@ -170,11 +176,15 @@ def export_final(project,output,background=True,progress=lambda text:None,cancel
                 coords[~np.isfinite(coords).all(axis=1)]=-1e6;maps=coords.astype('float32').reshape(bottom-top,rw,2)
                 sample=lambda value:cv2.remap(value,maps[:,:,0],maps[:,:,1],cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
                 sl=slice(top-y0,bottom-y0);aligned[sl]=sample(linear);wa[sl]=sample(alpha);premult[sl]=sample(source_pm);valid[sl]=good.reshape(bottom-top,rw)
-            del data,linear,source_pm,alpha
+                if source_coverage is not None:
+                    weight = sample(source_coverage)
+                    valid[sl] &= weight > 0
+                    np.divide(aligned[sl], weight[..., None], out=aligned[sl], where=weight[..., None] > 0)
+            del data,rgb,linear,source_pm,alpha,source_coverage
             straight=np.divide(premult,wa[:,:,None],out=np.zeros_like(premult),where=wa[:,:,None]>1e-6)
             fit=None;protected=0
             if background:
-                if channels==4:valid &= base[y0:y1,x0:x1,3]==65535
+                if channels==4:valid &= base[y0:y1,x0:x1,3]>0
                 check();fit=fit_background_offset(aligned,srgb_to_linear(base[y0:y1,x0:x1,:3]/65535),valid,wa>0)
                 yy,xx=np.nonzero(wa>0);values,weight=apply_protected_offset(straight[yy,xx],offsets_at(fit,xx,yy));straight[yy,xx]=values;protected=int((weight<1).sum())
             encoded=linear_to_srgb(straight).clip(0,1)

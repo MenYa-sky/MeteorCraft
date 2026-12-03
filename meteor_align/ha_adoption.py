@@ -93,7 +93,7 @@ def enhance_reference_preview(pixels, project, cancelled):
 
 def base_preview(record, effect, cancelled):
     from .display_color import display_pixels, is_linear_srgb
-    from .image_input import normalize, validate_page
+    from .image_input import associated_alpha, normalize, validate_page
     with tifffile.TiffFile(record["image"]) as tif:
         page = tif.pages[0]
         if record.get("flavor") == "external":
@@ -105,7 +105,7 @@ def base_preview(record, effect, cancelled):
             return display_meteor_pixels(pixels, *meteor_profile(page, True))
         validate_page(page, True)
         icc = page.tags.get(34675)
-        pixels = normalize(page.asarray())
+        pixels = normalize(page.asarray(), associated=associated_alpha(page))
         pixels = enhanced(pixels, effect, (0, 0, *pixels.shape[1::-1]))
         return display_pixels(pixels, is_linear_srgb(page), icc.value if icc else None)
 

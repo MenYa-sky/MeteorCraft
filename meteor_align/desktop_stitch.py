@@ -3,7 +3,7 @@
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -26,7 +26,7 @@ import tifffile
 from .auto_projection import HUGIN_PROJECTIONS, select_projection
 from .display_color import matching_blend_profiles
 from .hugin_geometry import tool
-from .image_input import validate_page
+from .image_input import associated_alpha, unpremultiply, validate_page
 from .panorama_encoding import _source_blocks, encode_panorama, lzw_tiff_bytes, needs_bigtiff, timed_color
 from .panorama_output import normalize
 from .project import signature
@@ -164,8 +164,9 @@ class _Native:
     on_composition_frame: Callable[[np.ndarray | None], None] | None = None
     composition_shown: bool = False
     timings: dict | None = None
+    straight_input_bytes: int = 0
 
-    def check_space(self):
+    def check_space(self, extra=0):
         if self.budget is None:
             return
         size = 0
@@ -175,11 +176,21 @@ class _Native:
                     size += path.stat().st_size
             except FileNotFoundError:
                 continue  # A native process may have just removed a temporary file.
-        if size > self.budget:
+        if size + extra > self.budget:
             raise ValueError('全景渲染超过预留的工作空间，请降低导出尺寸。')
 
     def run(self, stage, executable, *args, coordinates=None, progress=None, omp_threads=None):
         _check_cancelled(self.cancelled)
+        # Nona and the Hugin image readers use TIFF alpha as a coverage mask.
+        # They do not undo associated color samples before processing them.
+        reads_images = executable in ('nona', 'cpfind', 'linefind', 'hugin_executor') or (
+            executable == 'autooptimiser' and '-m' in args)
+        if reads_images:
+            with _straight_input_project(self, executable, args) as args:
+                return self._command(stage, executable, args, coordinates, progress, omp_threads)
+        return self._command(stage, executable, args, coordinates, progress, omp_threads)
+
+    def _command(self, stage, executable, args, coordinates, progress, omp_threads):
         log = self.folder / f'{stage}.log'
         command = [tool(executable), *map(str, args)]
         windows = os.name == 'nt'
@@ -241,12 +252,115 @@ class _Native:
         return result
 
 
+_PTO_IMAGE = re.compile(rb'(?m)^(i [^\r\n]*? n")([^"\r\n]+)(")')
+
+
+def _pto_image_path(project, match):
+    try:
+        name = match[2].decode('utf8')
+    except UnicodeDecodeError:
+        name = match[2].decode('mbcs' if os.name == 'nt' else 'utf8')
+    return (project.parent / name).resolve()
+
+
+def _write_straight_input(page, destination, cancelled):
+    tag = page.tags.get(34675)
+    pixels = tifffile.memmap(destination, shape=page.shape, dtype=page.dtype, photometric='rgb',
+                             extrasamples='unassalpha', metadata=None, iccprofile=tag.value if tag else None)
+    try:
+        page.asarray(out=pixels, maxworkers=1)
+        for top in range(0, len(pixels), 128):
+            _check_cancelled(cancelled)
+            unpremultiply(pixels[top:top+128])
+    finally:
+        pixels._mmap.close()
+
+
+@contextmanager
+def _straight_input_project(native, executable, args):
+    """Bind native image readers to private straight TIFFs for this invocation."""
+    project = Path(args[-1])
+    content = project.read_bytes()
+    paths = []
+    working = []
+    required_bytes = 0
+    disabled = {m.end() for m in re.finditer(rb'(?m)^#-hugin [^\r\n]*\bdisabled\b[^\r\n]*\r?\n', content)}
+    indices = {int(args[i+1]) for i, arg in enumerate(args) if arg == '-i'}
+    with ExitStack() as stack:
+        scratch = None
+        for i, match in enumerate(_PTO_IMAGE.finditer(content)):
+            path = _pto_image_path(project, match)
+            paths.append(path)
+            working.append(path)
+            if (indices and i not in indices) or (not indices and executable == 'nona' and match.start() in disabled):
+                continue
+            with tifffile.TiffFile(path) as tif:
+                page = tif.pages[0]
+                if not associated_alpha(page):
+                    continue
+                validate_page(page)
+                if scratch is None:
+                    scratch = Path(stack.enter_context(TemporaryDirectory(dir=native.folder, prefix='alpha-')))
+                required = _straight_tiff_bytes(page)
+                required_bytes += required
+                native.check_space(extra=required)
+                if shutil.disk_usage(scratch).free < required:
+                    raise ValueError('工作盘空间不足，无法准备预乘 TIFF。')
+                straight = scratch / f'{scratch.name}-{i}.tif'
+                _write_straight_input(page, straight, native.cancelled)
+                working[-1] = straight
+        native.straight_input_bytes = max(native.straight_input_bytes, required_bytes)
+        if scratch is None:
+            yield args
+            return
+
+        def bind(data, inputs):
+            if len(_PTO_IMAGE.findall(data)) != len(inputs):
+                raise ValueError('Hugin 工程与输入照片数量不一致。')
+            names = iter(inputs)
+            return _PTO_IMAGE.sub(lambda m: m[1] + next(names).as_posix().encode('utf8') + m[3], data)
+
+        temporary = scratch / 'input.pto'
+        temporary.write_bytes(bind(content, working))
+        yield (*args[:-1], temporary)
+        if executable != 'nona':
+            # Keep adopted geometry and all published PTOs bound to the originals.
+            result = temporary if executable == 'hugin_executor' else Path(args[args.index('-o') + 1])
+            destination = project if result == temporary else result
+            solved = result.read_bytes()
+            if [_pto_image_path(result, m) for m in _PTO_IMAGE.finditer(solved)] != working:
+                raise ValueError('Hugin 求解输出与输入照片顺序不一致。')
+            destination.write_bytes(bind(solved, paths))
+
+
+def _straight_tiff_bytes(page):
+    if not associated_alpha(page):
+        return 0
+    tag = page.tags.get(34675)
+    return page.nbytes + 65536 + (tag.count if tag else 0)
+
+
+def straight_input_bytes(paths):
+    size = 0
+    for path in paths:
+        with tifffile.TiffFile(path) as image:
+            size += _straight_tiff_bytes(image.pages[0])
+    return size
+
+
+def composition_input_bytes(composition):
+    for line in composition.splitlines():
+        if line.startswith(_COMPOSITION_INFO):
+            return max(0, int(json.loads(line[len(_COMPOSITION_INFO):]).get('straight_input_bytes', 0)))
+    return 0
+
+
 def _input_details(paths, *, timings=None):
     sizes, profiles = [], {}
     for path in paths:
         with tifffile.TiffFile(path) as tiff:
             page = tiff.pages[0]
-            height, width, _ = validate_page(page, allow_alpha=False)
+            height, width, _ = validate_page(page)
             tag = page.tags.get(34675)
             if tag is None:
                 raise ValueError(f'{path.name} 缺少嵌入的 RGB ICC 配置。')
@@ -995,7 +1109,7 @@ def _blend(native, layout, count, profile, progress, *, compression='LZW', previ
         _verify_blend(output, (width, height), profile, union, position, native.cancelled, native.timings)
     if preview_seams is not None:
         preview_seams.collect(native, layout, profile, (width, height, x0, y0),
-                              _saved_composition(layout, bounds, sizes))
+                              _saved_composition(layout, bounds, sizes, native.straight_input_bytes))
     return output, bounds, sizes
 
 
@@ -1007,11 +1121,12 @@ def rebuild_preview_seams(paths, composition, workdir, progress, cancelled, seam
     _validate_alignment(pto, paths)
     _, profile = _input_details(paths)
     layout = _Layout(pto, crop, *bounds, wrap)
-    tiff, measured, sizes = _blend(_Native(workdir, cancelled), layout, len(paths), profile,
+    native = _Native(workdir, cancelled)
+    tiff, measured, sizes = _blend(native, layout, len(paths), profile,
                                    progress, preview_seams=seams)
     if seams.owners is None:
         raise ValueError(seams.report.get('error') or '当前预览接缝未能保存。')
-    if _saved_composition(layout, measured, sizes) != composition:
+    if _saved_composition(layout, measured, sizes, native.straight_input_bytes) != composition:
         raise ValueError('原片的重投影范围已变化，无法恢复原构图。')
     if tuple(map(signature, paths)) != seams.sources:
         raise ValueError('原片在接缝重建期间发生变化。')
@@ -1032,8 +1147,10 @@ def _native_size(native, layout):
                  for length in (right - left, bottom - top))
 
 
-def _saved_composition(layout, bounds, sizes):
+def _saved_composition(layout, bounds, sizes, straight_bytes=0):
     details = dict(bounds=[point.tolist() for point in bounds], layers=sizes, wrap=layout.wrap)
+    if straight_bytes:
+        details['straight_input_bytes'] = straight_bytes
     return (layout.pto.read_bytes().rstrip(b'\r\n') + b'\n' + _COMPOSITION_INFO
             + json.dumps(details, separators=(',', ':')).encode('ascii') + b'\n')
 
@@ -1096,7 +1213,7 @@ def export_requirements(composition, native_size, options=None):
     # Allow for remapper ROI rounding on either edge, DEFLATE overhead and TIFF tables.
     layer_pixels = [min(width, math.ceil((w + 8) * scale) + 2)
                     * min(height, math.ceil((h + 8) * scale) + 2) for w, h in layers]
-    work_bytes = 16_000_000 + 9 * sum(layer_pixels) + 10 * pixels
+    work_bytes = 16_000_000 + 9 * sum(layer_pixels) + 10 * pixels + composition_input_bytes(raw)
     values = normalize(options)
     if values['format'] == 'jpeg' and max(width, height) > 65500:
         raise ValueError('JPEG 最长边不能超过 65500 像素，请降低导出尺寸或选择 TIFF。')
@@ -1276,7 +1393,7 @@ def render_preview(paths, mode, projection, workdir, progress, cancelled, *, ali
         native_size = _native_size(native, layout)
         tiff, bounds, layer_sizes = _blend(native, layout, len(paths), profile, progress,
                                            **({'preview_seams': preview_seams} if preview_seams is not None else {}))
-        composition = _saved_composition(layout, bounds, layer_sizes)
+        composition = _saved_composition(layout, bounds, layer_sizes, native.straight_input_bytes)
         progress('生成色彩管理预览并核对覆盖')
         image = native.folder / 'preview.png'
         encode_panorama(tiff, image, dict(format='png', bits=8, color='srgb'), cancelled=cancelled, timings=timings)

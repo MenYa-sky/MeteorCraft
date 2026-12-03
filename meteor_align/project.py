@@ -205,11 +205,18 @@ def load_project_data(data, directory):
     return data
 
 
-def read_preview(path):
+def read_preview(path, *, preserve_alpha=False):
     image = read_image(path)
     h, w = image.shape[:2]
     size = (min(w, 1600), max(1, round(h * min(w, 1600) / w)))
     if image.shape[2] == 4:
+        if preserve_alpha:
+            from .image_input import premultiplied_rgba
+            small = cv2.resize(premultiplied_rgba(image), size, interpolation=cv2.INTER_AREA)
+            coverage = small[..., 3:]
+            np.divide(small[..., :3], coverage, out=small[..., :3], where=coverage > 0)
+            coverage *= 65535
+            return small, (w, h)
         alpha = image[..., 3].astype(np.float32) / 65535
         reduced = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
         y, x = np.indices(reduced.shape)
@@ -259,6 +266,9 @@ def composite(reference, reference_size, item, source, source_size, selected_onl
         alpha = cv2.resize(alpha, source_small, interpolation=cv2.INTER_AREA)
     else:
         alpha = np.full(source.shape[:2], .5, np.float32)
+    if source.shape[2] == 4:
+        alpha *= source[..., 3] / 65535
+        source = source[..., :3]
     a = cv2.warpPerspective(alpha, matrix, target_small)
     rgb = cv2.warpPerspective(source * alpha[:, :, None], matrix, target_small)
     return reference * (1 - a[:, :, None]) + rgb

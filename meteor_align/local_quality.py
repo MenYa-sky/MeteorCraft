@@ -1,4 +1,4 @@
-from .image_input import read_image
+from .image_input import premultiplied_rgba, read_image
 """局部准备的保守地景优化与天空常量颜色协调；不修改星空模型。"""
 import copy
 from pathlib import Path
@@ -182,7 +182,10 @@ def sky_offsets(items,canvas,folder,progress=print,ground=None):
             model=bound_model(item['astrometry'],item['path']);coords=model.sky_to_pixel_points(sky);sw,sh=model.image_width_px,model.image_height_px
         valid=np.isfinite(coords).all(1)&(coords[:,0]>40)&(coords[:,0]<sw-41)&(coords[:,1]>40)&(coords[:,1]<sh-41)
         coords[~valid]=-1000
-        data=read_image(item['path']);data=cv2.resize(data,(1200,round(sh*1200/sw)),interpolation=cv2.INTER_AREA);data=cv2.GaussianBlur(data,(0,0),2)
+        data=read_image(item['path'])
+        if data.shape[2] == 4:
+            data = premultiplied_rgba(data)
+        data=cv2.resize(data,(1200,round(sh*1200/sw)),interpolation=cv2.INTER_AREA);data=cv2.GaussianBlur(data,(0,0),2)
         def sample(a,p):
             values=[]
             for i in range(0,len(p),4096):
@@ -194,6 +197,10 @@ def sky_offsets(items,canvas,folder,progress=print,ground=None):
         region=(prob<.2).astype('float32') if ground else sky_matte(prob,item,wide=True)
         m=sample(region,(coords+.5)*np.array(region.shape[::-1])/[sw,sh]-.5)[:,0]
         rgb=sample(data,(coords+.5)*np.array(data.shape[1::-1])/[sw,sh]-.5).astype(float)
+        if rgb.shape[1] == 4:
+            coverage = rgb[:, 3:]
+            valid &= coverage[:, 0] > 0
+            rgb = np.divide(rgb[:, :3], coverage, out=rgb[:, :3], where=coverage > 0)
         valid_region=(m>.99) if ground else (m==0 if strict_sky_sampling(item) else m<.01)
         valid&=valid_region&(rgb.min(1)>512)&(rgb.max(1)<62000);samples.append(rgb);masks.append(valid)
     remaining=set(range(len(items)));components=[];offsets=np.zeros((len(items),3))

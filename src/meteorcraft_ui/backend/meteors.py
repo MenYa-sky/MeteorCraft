@@ -178,7 +178,7 @@ class MeteorBackend:
             failure_stage = "detect"
             try:
                 with tifffile.TiffFile(source["path"]) as file:
-                    self.input.validate_page(file.pages[0], False)
+                    self.input.validate_page(file.pages[0])
                     # Inspect actual pixels when the worker failed after header validation.
                     self.pixels.read_pixels(source["path"])
             except Exception as failure:

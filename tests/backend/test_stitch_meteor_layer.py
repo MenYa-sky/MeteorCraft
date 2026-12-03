@@ -22,6 +22,76 @@ from meteor_align import stitch_meteor_layer as meteor_layer
 
 class StitchLayerTest(unittest.TestCase):
     def test_confirmed_trail_only_and_exact_composite(self):
+        self.check_confirmed_trail(None)
+
+    def test_sky_fit_and_resampling_use_source_opacity(self):
+        polygon = np.array([[16, 24], [50, 24], [50, 40], [16, 40]])
+        rgba = np.full((64, 64, 4), 12000, np.uint16)
+        rgba[..., 3] = 21845
+        rgba[:, :30, :3] = 65535
+        rgba[:, :30, 3] = 0
+        rgba[30:33, 35:45, :3] = 42000
+        signal, support = meteor_layer._sky_signal(rgba, polygon, False)
+        self.assertFalse(signal[:, :30].any())
+        self.assertFalse(support[:, :30].any())
+        self.assertFalse(signal[25, 32].any())
+        self.assertTrue((signal[31, 40] > 0).all())
+        with patch.object(meteor_layer, 'forward', side_effect=lambda xy, _: xy):
+            tiles = meteor_layer._resample(polygon, rgba, {'chart': {'kind': 0}}, None, None,
+                                           False, (64, 64), lambda: False)
+            coverage = np.zeros((64, 64))
+            flux = np.zeros((64, 64, 3))
+            for box, alpha, light in tiles:
+                coverage[box], flux[box] = alpha, light
+        self.assertFalse(flux[:, :29].any())
+        self.assertFalse(coverage[:, :29].any())
+        self.assertAlmostEqual(coverage[31, 40], 1/3, places=6)
+        np.testing.assert_allclose(flux[31, 40], signal[31, 40] / 3, atol=1e-6)
+
+    def test_astrometric_export_fits_sky_with_partial_source_opacity(self):
+        from meteor_align import final_export
+
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            size = 192
+            profile = ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes()
+            base = out / 'base.tif'
+            source = out / 'meteor.tif'
+            background = np.full((size, size, 3), 16000, np.uint16)
+            tifffile.imwrite(base, background, photometric='rgb', iccprofile=profile)
+            rgba = np.full((size, size, 4), 12000, np.uint16)
+            rgba[..., 3] = 21845
+            rgba[90:94, 50:140, :3] = 36000
+            rgba[:, 94:99, 3] = 0
+            camera = SimpleNamespace(image_width_px=size, image_height_px=size,
+                                     camera_calibration_profile=SimpleNamespace(base_projection_type='rectilinear'))
+            mapping = SimpleNamespace(source=camera, target=camera, forward=np.asarray, inverse=np.asarray)
+            project = dict(reference=str(base), reference_astrometry={}, sources=[
+                dict(id='meteor', path=str(source), polygons=[[[50, 85], [140, 85], [140, 98], [50, 98]]],
+                     feather_px=0)])
+            for tag in ('assocalpha', 'unassalpha'):
+                stored = rgba.copy()
+                if tag == 'assocalpha':
+                    stored[..., :3] = np.rint(stored[..., :3] * (rgba[..., 3:] / 65535))
+                stored[:, 94:99, :3] = 65535
+                tifffile.imwrite(source, stored, photometric='rgb', iccprofile=profile, extrasamples=tag)
+                with patch.object(final_export, 'mapping_factory', return_value=lambda _: mapping), \
+                     patch('meteor_align.astrometry.bound_model', return_value=camera), \
+                     patch('meteor_align.meteor_coverage.inspect_canvas', return_value={'blocked': False}), \
+                     patch('meteor_align.meteor_coverage.summary', return_value=''):
+                    result = final_export.export_final(project, out / tag, background=True)
+                layer = tifffile.imread(result['files'][1])
+                self.assertEqual(result['selection_coverage'], {'blocked': False})
+                self.assertGreaterEqual(result['sources'][0]['background']['sample_cells'], 20)
+                self.assertEqual(layer[91, 80, 3], 21845)
+                self.assertFalse(layer[:, 94:99].any())
+
+    def test_transparent_sources_in_layer_and_formal_export(self):
+        for alpha_type in ('unassalpha', 'assocalpha'):
+            with self.subTest(alpha_type=alpha_type):
+                self.check_confirmed_trail(alpha_type)
+
+    def check_confirmed_trail(self, alpha_type):
         root = Path(os.getenv("METEORCRAFT_TEST_CACHE_ROOT", ".cache/meteor-layer-tests"))
         root.mkdir(parents=True,exist_ok=True)
         with TemporaryDirectory(dir=root) as folder:
@@ -33,7 +103,17 @@ class StitchLayerTest(unittest.TestCase):
             base = np.full((64,64,3),18000,np.uint16)
             photo = np.full_like(base,28000)
             photo[30:33,18:46] = 48000
-            write(source,photo)
+            if alpha_type:
+                alpha = np.full(photo.shape[:2], 32768, np.uint16)
+                alpha[:, :10] = 0
+                alpha[:, 36:42] = 0
+                if alpha_type == 'assocalpha':
+                    photo = np.rint(photo * (alpha[..., None] / 65535)).astype(np.uint16)
+                photo[alpha == 0] = 65535
+                tifffile.imwrite(source, np.dstack((photo, alpha)), photometric='rgb',
+                                 extrasamples=alpha_type, iccprofile=profile)
+            else:
+                write(source,photo)
             write(target,base)
             pto.write_text("test",encoding="utf8")
             geometry = signature(pto)
@@ -59,6 +139,8 @@ class StitchLayerTest(unittest.TestCase):
             combined=tifffile.imread(result/"流星合成图.tif")
             active=layer[...,3]>0
             self.assertTrue(active[31,32])
+            if alpha_type:
+                self.assertFalse(active[:, 37:41].any())
             self.assertFalse(active[:,19:26].any())
             self.assertFalse(active[:28].any())
             self.assertFalse(active[35:].any())

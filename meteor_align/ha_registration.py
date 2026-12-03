@@ -117,7 +117,7 @@ def _catalog(pixels, cancelled, limit):
 def _measured_catalog(path, size, role, cancelled):
     """Cache only native star measurements. Each registration fits and checks its own model."""
     import sep
-    from .ha_image import _open, read_ha
+    from .ha_image import _open
     limit = 1600 if role == 'ha' else 32000
     before = signature(path)
     digest = hashlib.sha256()
@@ -126,7 +126,7 @@ def _measured_catalog(path, size, role, cancelled):
             check(cancelled)
             digest.update(block)
     kind = 'ha-stars-' + role
-    key = ('native-stars-v1', digest.hexdigest(), tuple(size), limit, sep.__version__, cv2.__version__)
+    key = ('native-stars-v2', digest.hexdigest(), tuple(size), limit, sep.__version__, cv2.__version__)
     try:
         points = analysis_cache.get(kind, path, key)
     except (BadZipFile, EOFError):
@@ -135,11 +135,11 @@ def _measured_catalog(path, size, role, cancelled):
              and points.shape[1] == 2 and len(points) <= limit
              and np.isfinite(points).all() and ((points >= 0) & (points < size)).all())
     if not valid:
-        if role == 'ha':
-            points = _catalog(read_ha(path), cancelled, limit)
-        else:
-            with _open(path, 'base') as (pixels, _):
-                points = _catalog(pixels, cancelled, limit)
+        with _open(path, role) as (pixels, _):
+            if role == 'ha' and pixels.ndim == 3 and pixels.shape[2] >= 3:
+                # Red + alpha for RGBA, red alone for RGB.
+                pixels = pixels[..., ::3] if pixels.shape[2] == 4 else pixels[..., 0]
+            points = _catalog(pixels, cancelled, limit)
     check(cancelled)
     if signature(path) != before:
         raise ValueError("星点测量期间输入图像已改变，请重试。")

@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 import tifffile
 
-from .image_input import validate_page
+from .image_input import associated_alpha, unpremultiply, validate_page
 
 
 # Shared across the proxy workers of one matching session. A codec must hold
@@ -21,6 +21,19 @@ def _gray_blocks(page):
     height, width, channels = validate_page(page)
     row_bytes = width * channels * page.dtype.itemsize
     band_height = max(1, (2 * 1024 * 1024) // row_bytes)
+    premultiplied = associated_alpha(page)
+
+    def luminance(block):
+        if premultiplied:
+            block = block.copy()
+            unpremultiply(block)
+        gray = cv2.cvtColor(block, cv2.COLOR_RGB2GRAY)
+        valid = None
+        if channels == 4:
+            valid = block[..., 3] > 0
+            gray[~valid] = 0
+        return gray, valid
+
     if page.is_final and not page.is_tiled:
         handle = page.parent.filehandle
         handle.seek(page.dataoffsets[0])
@@ -29,7 +42,7 @@ def _gray_blocks(page):
             rows = min(band_height, height - y)
             data = handle.read(rows * row_bytes)
             pixels = np.frombuffer(data, dtype=dtype).reshape(rows, width, channels)
-            yield y, 0, cv2.cvtColor(pixels.astype(page.dtype, copy=False), cv2.COLOR_RGB2GRAY)
+            yield y, 0, *luminance(pixels.astype(page.dtype, copy=False))
         return
 
     # The codec's allocation unit is a tile or strip. Do not call page.asarray(),
@@ -39,10 +52,11 @@ def _gray_blocks(page):
         for offset in range(0, rows, band_height):
             length = min(band_height, rows - offset)
             if segment is None:
-                yield y + offset, x, np.zeros((length, cols), page.dtype)
+                shape = (length, cols)
+                valid = np.zeros(shape, bool) if channels == 4 else None
+                yield y + offset, x, np.zeros(shape, page.dtype), valid
             else:
-                yield y + offset, x, cv2.cvtColor(
-                    segment[0, offset:offset + length, :cols], cv2.COLOR_RGB2GRAY)
+                yield y + offset, x, *luminance(segment[0, offset:offset + length, :cols])
         del segment  # Release the decoded RGB block before the iterator decodes its successor.
 
 
@@ -64,11 +78,17 @@ def _reduce_axis(block, start, source_size, target_size):
 
 def _proxy_plane(page, edge):
     """Area-average scanline bands, including fractional rows crossing band edges."""
-    h, w, _ = validate_page(page)
+    h, w, channels = validate_page(page)
+    return _reduce_blocks(_gray_blocks(page), h, w, edge, channels == 4)
+
+
+def _reduce_blocks(blocks, h, w, edge, has_alpha):
     scale = min(1., edge / max(h, w))
     ph, pw = max(1, round(h * scale)), max(1, round(w * scale))
     reduced = np.zeros((ph, pw), np.float32)
-    for y, x, gray in _gray_blocks(page):
+    coverage = np.zeros_like(reduced) if has_alpha else None
+
+    def accumulate(target, gray, x, y):
         if gray.shape[1] == w:
             left = 0
             narrow = cv2.resize(gray.astype(np.float32), (pw, len(gray)), interpolation=cv2.INTER_AREA)
@@ -77,8 +97,13 @@ def _proxy_plane(page, edge):
             narrow = transposed.T
         top, averaged = _reduce_axis(narrow, y, h, ph)
         rows, cols = averaged.shape
-        reduced[top:top + rows, left:left + cols] += averaged
-    return np.rint(reduced, out=reduced)
+        target[top:top + rows, left:left + cols] += averaged
+
+    for y, x, gray, valid in blocks:
+        accumulate(reduced, gray, x, y)
+        if coverage is not None:
+            accumulate(coverage, valid, x, y)
+    return np.rint(reduced, out=reduced), coverage
 
 
 class LuminanceReader:
@@ -93,6 +118,7 @@ class LuminanceReader:
         self.timings = timings
         self._proxies = {}
         self._sizes = {}
+        self.proxy_masks = {}
         self._planes = OrderedDict()
         self.bytes = 0
         self.proxy_bytes = 0
@@ -166,22 +192,31 @@ class LuminanceReader:
                         page = source.pages[0]
                         h, w, _ = validate_page(page)
                         with self._proxy_scratch(page):
-                            reduced = _proxy_plane(page, self.proxy_edge)
+                            reduced, coverage = _proxy_plane(page, self.proxy_edge)
                     if self.timings is not None:
                         with self._lock:
                             self.timings['proxy_reads'] += 1
                 else:
-                    h, w = raw.shape
-                    scale = min(1., self.proxy_edge / max(h, w))
-                    size = max(1, round(w * scale)), max(1, round(h * scale))
-                    reduced = cv2.resize(raw, size, interpolation=cv2.INTER_AREA)
-                low, high = np.percentile(reduced, [1, 99.8])
+                    plane, valid = raw
+                    h, w = plane.shape
+                    rows = max(1, 262144 // w)
+                    blocks = ((y, 0, plane[y:y+rows], None if valid is None else valid[y:y+rows])
+                              for y in range(0, h, rows))
+                    reduced, coverage = _reduce_blocks(blocks, h, w, self.proxy_edge, valid is not None)
+                valid = None if coverage is None else coverage >= 1 - 1e-5
+                samples = reduced if valid is None else reduced[valid]
+                low, high = np.percentile(samples, [1, 99.8]) if samples.size else (0, 1)
                 gain = 240 / max(high - low, 1)
                 proxy = cv2.convertScaleAbs(reduced, alpha=gain, beta=-low * gain)
+                if valid is not None:
+                    proxy[~valid] = 0
+                    self.proxy_masks[index] = cv2.erode(valid.astype(np.uint8), np.ones((9, 9), np.uint8))
                 self._sizes[index] = (w, h)
                 self._proxies[index] = proxy
                 with self._lock:
                     self.proxy_bytes += proxy.nbytes
+                    if index in self.proxy_masks:
+                        self.proxy_bytes += self.proxy_masks[index].nbytes
                     if self.timings is not None:
                         self.timings['proxy_bytes'] = self.proxy_bytes
                 return proxy
@@ -193,33 +228,42 @@ class LuminanceReader:
                 self._planes.move_to_end(key)
             return plane
 
-    def _retain(self, key, plane):
-        if plane.nbytes <= self.max_bytes:
+    def _retain(self, key, plane, valid):
+        size = plane.nbytes + (valid.nbytes if valid is not None else 0)
+        if size <= self.max_bytes:
             with self._lock:
-                while self.bytes + plane.nbytes > self.max_bytes:
-                    self.bytes -= self._planes.popitem(last=False)[1].nbytes
-                self._planes[key] = plane
-                self.bytes += plane.nbytes
+                while self.bytes + size > self.max_bytes:
+                    old_plane, old_valid = self._planes.popitem(last=False)[1]
+                    self.bytes -= old_plane.nbytes + (old_valid.nbytes if old_valid is not None else 0)
+                self._planes[key] = (plane, valid)
+                self.bytes += size
                 if self.timings is not None:
                     self.timings['full_cache_peak_bytes'] = max(
                         self.bytes, self.timings['full_cache_peak_bytes'])
-        return plane
+        return plane, valid
 
-    def get_full_raw(self, index):
-        """Read original-resolution native integer luminance with no tonal stretch."""
+    def get_full_raw(self, index, *, with_coverage=False):
+        """Read native luminance, optionally with the TIFF's valid-pixel mask."""
+        result = self._read_full(index)
+        return result if with_coverage else result[0]
+
+    def _read_full(self, index):
         with self._frame_locks[index]:
             plane = self._cached(index)
             if plane is not None:
                 return plane
             with self._reading(), tifffile.TiffFile(self.paths[index]) as source:
                 page = source.pages[0]
-                h, w, _ = validate_page(page)
+                h, w, channels = validate_page(page)
                 self._sizes[index] = (w, h)
                 plane = np.empty((h, w), page.dtype)
-                for y, x, block in _gray_blocks(page):
+                valid = np.empty((h, w), bool) if channels == 4 else None
+                for y, x, block, coverage in _gray_blocks(page):
                     rows, cols = block.shape
                     plane[y:y + rows, x:x + cols] = block
+                    if valid is not None:
+                        valid[y:y + rows, x:x + cols] = coverage
             if self.timings is not None:
                 with self._lock:
                     self.timings['full_reads'] += 1
-            return self._retain(index, plane)
+            return self._retain(index, plane, valid)

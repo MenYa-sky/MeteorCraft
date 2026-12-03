@@ -12,6 +12,119 @@ from meteor_align import ha_image as ha
 
 
 class HaImageTests(unittest.TestCase):
+    def test_layer_separation_matches_preview_export_and_frozen_recipe(self):
+        from contextlib import ExitStack
+        from meteor_align import ha_recipe
+        from meteor_align.project import signature
+        from meteorcraft_ui.application.ha import DEFAULT_SETTINGS
+        from meteorcraft_ui.backend.ha_output import _composition_options
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base, source = root/'base.tif', root/'ha.tif'
+            size = (80, 64)
+            rgb = np.full((64, 80, 3), 32, np.uint8)
+            y, x = np.indices(rgb.shape[:2])
+            mono = (48 + 120*np.exp(-((x-40)**2 + (y-32)**2)/90)).astype(np.uint8)
+            tifffile.imwrite(base, rgb, photometric='rgb')
+            tifffile.imwrite(source, mono)
+            ref = Mock(record=dict(image=str(base), size=size), preview=size, native=size,
+                       native_grid=(1, np.zeros(2)))
+            row = dict(path=str(source), signature=signature(source)[1:], mode='identity',
+                       model={'kind': 'identity'}, background_samples=[])
+            settings = dict(DEFAULT_SETTINGS, protection=0)
+            previous = None
+            with patch('meteor_align.ha_sky.sky_map', return_value=np.ones(mono.shape, np.float32)), \
+                 patch('meteor_align.target_sky.coordinates', return_value=ref.native_grid):
+                for percent in (0, 25, 50, 75, 100):
+                    row['separation'] = percent
+                    pairs, options = _composition_options(base, [row], settings, None, None)
+                    preview = ha.preview_views(base, pairs, **options)
+                    output = ha.export_composite(base, pairs, root/f'{percent}.tif', **options)
+                    pixels = tifffile.imread(output)
+                    recipe = ha_recipe.make_recipe(ref, [row], settings)
+                    self.assertEqual(recipe['layers'][0]['separation'], percent)
+                    if percent == 50:
+                        del recipe['layers'][0]['separation']  # Legacy frozen recipe
+                        default = ha.preview_composite(base, pairs, star_protection=0)
+                        np.testing.assert_array_equal(default, preview['composite'])
+                    with ExitStack() as stack:
+                        sampler = ha_recipe.Sampler(recipe, stack, lambda: False)
+                        np.testing.assert_array_equal(sampler.views()['emission'], preview['emission'])
+                        np.testing.assert_array_equal(sampler.paint(rgb, (0, 0), (0, 0, *size), None), pixels)
+                    if previous is not None:
+                        self.assertTrue(np.all(pixels <= previous))
+                        self.assertLess(pixels[32, 40, 0], previous[32, 40, 0])
+                    previous = pixels
+                    if percent == 0:
+                        self.assertGreater(pixels[15, 10, 0], rgb[15, 10, 0])
+                    if percent == 100:
+                        np.testing.assert_array_equal(preview['emission'], 0)
+                        np.testing.assert_array_equal(pixels, rgb)
+                from meteorcraft_ui.ui.ha_jobs import adopt_effect
+                binding = dict(flavor='external', size=list(size), image_signature=signature(base))
+                row['separation'] = 25
+                frozen = adopt_effect(base, [row], settings, None, binding, root.resolve(), 'draft', lambda: False)
+                gain = tifffile.imread(frozen['plane'][0]).astype(np.float64) / 65535
+                row['separation'] = 100
+                delivered = ha_recipe.write_rgb(base, root/'adopted.tif', frozen, size, None, root, None, lambda: False)
+                expected = rgb.copy()
+                expected[..., 0] = np.rint(32 + (255-32)*gain)
+                np.testing.assert_array_equal(tifffile.imread(delivered), expected)
+                # Freezing to a 16-bit gain plane can cross an 8-bit rounding boundary.
+                np.testing.assert_allclose(expected, tifffile.imread(root/'25.tif'), atol=1, rtol=0)
+
+    def test_associated_ha_native_preview_and_straight_export(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / 'base.tif'
+            tifffile.imwrite(base, np.zeros((24, 32, 3), np.uint16), photometric='rgb')
+            for dtype in (np.uint8, np.uint16):
+                maximum = np.iinfo(dtype).max
+                for count in (2, 4):
+                    path = root / f'{dtype.__name__}-{count}.tiff'
+                    stored = np.full((24, 32, count), maximum // 3, dtype)
+                    stored[..., -1] = maximum // 3
+                    stored[:, :8, -1] = 0
+                    stored[:, 8:16, -1] = maximum
+                    tifffile.imwrite(path, stored, photometric='rgb' if count == 4 else 'minisblack',
+                                     extrasamples='assocalpha', compression='deflate')
+                    original = path.read_bytes()
+                    with ha._open(path, 'ha') as (pixels, _):
+                        np.testing.assert_equal(pixels[:, :8, 0], 0)
+                        np.testing.assert_equal(pixels[:, 8:16, 0], maximum // 3)
+                        np.testing.assert_equal(pixels[:, 16:, :-1], maximum)
+                    _, blink, _ = ha.preview_blink(base, path, None, size=32)
+                    np.testing.assert_equal(blink[:, :8], 0)
+                    np.testing.assert_equal(blink[:, 16:], 85)
+                    aligned = ha.export_aligned(base, path, None, root / ('out-' + path.name))
+                    with tifffile.TiffFile(aligned) as output:
+                        self.assertEqual(output.pages[0].extrasamples, (2,))
+                        pixels = output.asarray()
+                    np.testing.assert_equal(pixels[:, 16:, 0], 65535)
+                    np.testing.assert_equal(pixels[:, 16:, 3], 21845)
+                    np.testing.assert_equal(pixels[:, :8], 0)
+                    self.assertEqual(path.read_bytes(), original)
+
+    def test_large_associated_ha_decodes_into_private_mapping(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.tif'
+            pixels = np.full((2049, 2048, 4), 21845, np.uint16)
+            pixels[:, :8, 3] = 0
+            tifffile.imwrite(path, pixels, photometric='rgb', extrasamples='assocalpha',
+                             compression='deflate', rowsperstrip=32)
+            original = path.read_bytes()
+            token = ha.scratch_directory.set(tmp)
+            try:
+                with ha._open(path, 'ha') as (straight, _):
+                    self.assertIsInstance(straight, np.memmap)
+                    np.testing.assert_equal(straight[-1, 0], [0, 0, 0, 0])
+                    np.testing.assert_equal(straight[-1, -1], [65535, 65535, 65535, 21845])
+            finally:
+                ha.scratch_directory.reset(token)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(Path(tmp).iterdir()), [path])
+
     def test_shared_emission_balances_only_overlapping_fields(self):
         base = np.zeros((80, 150, 3), np.uint16)
         layers = []

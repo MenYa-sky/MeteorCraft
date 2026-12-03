@@ -266,8 +266,8 @@ class PreparationBackend:
             raise ValueError("底图准备仅支持普通镜头模型。")
         with self.batch.tifffile.TiffFile(source["path"]) as image:
             page = image.pages[0]
-            self.batch.validate_page(page, False)
-            if page.shape != (model.image_height_px, model.image_width_px, 3):
+            self.batch.validate_page(page)
+            if page.shape[:2] != (model.image_height_px, model.image_width_px):
                 raise ValueError("定位模型尺寸与当前照片不一致。")
         region_input = source.get("calibration_sky_region")
         if record.get("region_input") != region_input:

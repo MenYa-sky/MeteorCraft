@@ -1,4 +1,4 @@
-from .image_input import read_image
+from .image_input import premultiplied_rgba, read_image
 """同一天球位置的稳健常量色差校正；不拟合天空背景曲面。"""
 import numpy as np
 import cv2
@@ -44,11 +44,17 @@ def collect_background_samples(items,canvas,phase=0.,use_supplied_canvas=False):
         from .sky_region import rendering_region,region_contains
         valid &= region_contains(coords,(sw,sh),rendering_region(item))
         coords[~valid]=-1
+        if image.shape[2] == 4:
+            image = premultiplied_rgba(image)
         smooth=cv2.GaussianBlur(image,(0,0),3)
-        sampled=np.empty((len(coords),3),float)
+        sampled=np.empty((len(coords),image.shape[2]),float)
         for start in range(0,len(coords),4096):
             chunk=coords[start:start+4096].astype('float32')
-            sampled[start:start+4096]=cv2.remap(smooth,chunk[:,0].reshape(-1,1),chunk[:,1].reshape(-1,1),cv2.INTER_LINEAR).reshape(-1,3)
+            sampled[start:start+4096]=cv2.remap(smooth,chunk[:,0].reshape(-1,1),chunk[:,1].reshape(-1,1),cv2.INTER_LINEAR).reshape(-1,image.shape[2])
+        if sampled.shape[1] == 4:
+            coverage = sampled[:, 3:]
+            valid &= coverage[:, 0] > 0
+            sampled = np.divide(sampled[:, :3], coverage, out=sampled[:, :3], where=coverage > 0)
         valid &= (sampled.min(axis=1)>256)&(sampled.max(axis=1)<64000)
         samples.append(sampled);masks.append(valid)
     sampling=dict(version='fixed_measurement_canvas_v1',canvas=canvas.payload(),

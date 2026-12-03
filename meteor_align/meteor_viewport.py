@@ -7,7 +7,6 @@ import numpy as np
 import tifffile
 
 from . import target_sky
-from .detail_cache import read_window
 from .external_tiff import coordinates, viewport_rgba
 from .formal_meteor_export import reviewed_plan, scaled_sources
 from .preview_seams import PreviewSeams
@@ -153,20 +152,13 @@ class MeteorViewportSource:
                 with tifffile.TiffFile(path) as tif:
                     page = tif.pages[0]
                     source_icc, _ = meteor_profile(page, external)
-                    if external:
-                        source = page
-                        read_crop = lambda box: read_window(path, box)
-                    else:
-                        source = tifffile.memmap(path, mode="r") if page.is_memmappable else page.asarray()
-                        read_crop = None
                     for polygon, box in intersecting:
                         for (ys, xs), alpha, flux in _resample(
-                                polygon, source, model, source_icc, profile, transfer, size, cancelled,
-                                clip=bounds, box=box, read_crop=read_crop):
+                                polygon, path, model, source_icc, profile, transfer, size, cancelled,
+                                clip=bounds, box=box):
                             area = np.s_[ys.start-y:ys.stop-y, xs.start-x:xs.stop-x]
                             alpha, flux = target_sky.clip_signal(self.plan.sky, sky_transform, (ys, xs), alpha, flux)
                             blend_signal(base[area], composite[area], layer[area], alpha, flux, transfer)
-                    del source
             if not self.current():
                 raise ValueError("流星原片或底图已变化。")
             if self.layer_only or plan.ha_effect:

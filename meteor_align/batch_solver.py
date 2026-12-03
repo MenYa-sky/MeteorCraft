@@ -310,7 +310,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
             if role_of(item) not in ('sky','mixed'):continue
             current.update(id=item['id'],start=time.monotonic());event('检查已有定位与天空区域',i=i)
             try:
-                with tifffile.TiffFile(item['path']) as image:validate_page(image.pages[0],False)
+                with tifffile.TiffFile(item['path']) as image:validate_page(image.pages[0])
                 metadata[i]=frame_metadata(item['path'])
                 region_input=item.get('calibration_sky_region')
                 old=item.get('astrometry') or {}

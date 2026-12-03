@@ -521,8 +521,8 @@ class CatalogSolver:
         if _wide_retry is not None and input_signature != _wide_retry['input_signature']:
             raise ValueError('求解期间输入改变，不发布模型')
         image=read_image(path)
-        if image.dtype!=np.uint16 or image.ndim!=3 or image.shape[2]!=3:
-            raise ValueError('求解需要三通道 RGB TIFF')
+        if image.shape[2] == 4:
+            image = np.where(image[..., 3:] > 0, image[..., :3], 0)
         height,width=image.shape[:2]
         if width<300 or height<300:raise ValueError('图像尺寸过小，无法进行当前星表求解')
         state=initial_state

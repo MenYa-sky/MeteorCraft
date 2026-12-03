@@ -9,10 +9,17 @@ from .core import star_points, transform_points
 
 def features(image):
     h,w=image.shape[:2];shape=(min(w,2000),round(h*min(w,2000)/w))
-    green=cv2.resize(image[:,:,1],shape,interpolation=cv2.INTER_AREA)
+    source_green = image[..., 1]
+    if image.shape[2] == 4:
+        source_green = np.where(image[..., 3] > 0, source_green, 0)
+    green=cv2.resize(source_green,shape,interpolation=cv2.INTER_AREA)
     gray=np.clip(green.astype(float)/257,0,255).astype(np.uint8)
     gray=cv2.createCLAHE(2,(8,8)).apply(gray)
-    keypoints,descriptors=cv2.SIFT_create(nfeatures=12000,contrastThreshold=.01).detectAndCompute(gray,None)
+    mask = None
+    if image.shape[2] == 4:
+        mask = cv2.resize((image[..., 3] > 0).astype(np.uint8), shape, interpolation=cv2.INTER_NEAREST)
+        mask = cv2.erode(mask, np.ones((9, 9), np.uint8))
+    keypoints,descriptors=cv2.SIFT_create(nfeatures=12000,contrastThreshold=.01).detectAndCompute(gray,mask)
     sx,sy=shape[0]/w,shape[1]/h
     scale=np.array([[sx,0,(sx-1)/2],[0,sy,(sy-1)/2],[0,0,1.]])
     return keypoints,descriptors,scale
@@ -20,9 +27,6 @@ def features(image):
 
 def match_panorama(source_path,target_path):
     images=[read_image(p) for p in (source_path,target_path)]
-    for image in images:
-        if image.dtype!=np.uint16 or image.ndim!=3 or image.shape[2]!=3:
-            raise ValueError('全景匹配要求三通道 RGB TIFF')
     a,ad,sa=features(images[0]);b,bd,sb=features(images[1])
     if ad is None or bd is None:raise ValueError('初始特征不足')
     candidates=cv2.BFMatcher().knnMatch(ad,bd,k=2)
@@ -32,7 +36,7 @@ def match_panorama(source_path,target_path):
     initial,inliers=cv2.findHomography(np.float32([a[m.queryIdx].pt for m in matches]),np.float32([b[m.trainIdx].pt for m in matches]),cv2.RANSAC,2,maxIters=10000)
     if initial is None or inliers.sum()<12:raise ValueError('透视初始一致点不足')
     initial=np.linalg.inv(sb)@initial@sa
-    sp,tp=[star_points(image) for image in images]
+    sp,tp=[star_points(image, (image[..., 3] > 0).astype(np.uint8) if image.shape[2] == 4 else None) for image in images]
     if min(len(sp),len(tp))<40:raise ValueError('原图有效星点不足')
     predicted=transform_points(initial,sp)
     if not np.isfinite(predicted).all():raise ValueError('初始映射含无效坐标')

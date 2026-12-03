@@ -46,7 +46,7 @@ def shared_state(project):
             base = dict(kind="project", signature=signature)
     if state.get("base") != base:
         state["base"] = base
-        state["layers"] = [{key: row[key] for key in ("path", "signature", "include", "mode") if key in row}
+        state["layers"] = [{key: row[key] for key in ("path", "signature", "include", "mode", "separation") if key in row}
                            for row in state.get("layers", []) if isinstance(row, dict)]
         settings = state.setdefault("settings", {})
         settings.update(region=None, mask_path=None)

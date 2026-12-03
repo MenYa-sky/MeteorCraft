@@ -10,6 +10,7 @@ from PyQt5.QtCore import QObject, QRunnable, Qt, QThreadPool, pyqtSignal, pyqtSl
 from PyQt5.QtGui import QImage, QPixmap
 
 from meteor_align.ha_image import _validate
+from meteor_align.image_input import associated_alpha, unpremultiply
 
 from .ha_jobs import file_signature
 
@@ -32,7 +33,7 @@ def _sample_grid(path, cancelled):
         maximum = np.iinfo(page.dtype).max
 
         def copy(destination, source):
-            destination[..., 0] = source[..., 0] if int(page.photometric) else maximum - source[..., 0]
+            destination[..., 0] = source[..., 0]
             destination[..., 1] = source[..., -1] if page.extrasamples else maximum
 
         if page.is_memmappable:
@@ -55,6 +56,11 @@ def _sample_grid(path, cancelled):
                 if x0 < x1 and y0 < y1:
                     selected = segment[0, ys[y0:y1, None] - top, xs[x0:x1] - left]
                     copy(samples[y0:y1, x0:x1], selected)
+        if associated_alpha(page):
+            unpremultiply(samples)
+        if int(page.photometric) == 0:
+            samples[..., 0] = maximum - samples[..., 0]
+        samples[..., 0][samples[..., 1] == 0] = 0
     return samples[..., 0].astype(np.float32), samples[..., 1].astype(np.float32) / maximum, (width, height)
 
 
@@ -143,8 +149,9 @@ def _thumbnail_images(path, cancelled):
         return QImage(pixels.data, size[0], size[1], pixels.strides[0], QImage.Format_RGBA8888).copy()
 
     red = np.array([1., .22, .16], dtype=np.float32)
-    gray = .45 * float(red @ [.2126, .7152, .0722])
-    return image(signal[..., None] * red), image(np.repeat((signal * gray)[..., None], 3, axis=2))
+    luma = float(red @ [.2126, .7152, .0722])
+    muted = .28 * (.90 * luma + .10 * red)
+    return image(signal[..., None] * red), image(signal[..., None] * muted)
 
 
 class _ThumbnailResult(QObject):

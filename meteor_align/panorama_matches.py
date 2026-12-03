@@ -32,7 +32,7 @@ class _ProxyFeatures:
     scale: np.ndarray
 
 
-def _tile_features(proxy, sift, check):
+def _tile_features(proxy, sift, check, mask=None):
     # SIFT doubles its input before constructing a float pyramid. Keep just one
     # tile's pyramid live. The halo gives boundary features real image context.
     height, width = proxy.shape
@@ -42,7 +42,8 @@ def _tile_features(proxy, sift, check):
             check()
             left, top = max(0, x - 32), max(0, y - 32)
             tile = proxy[top:y + 416, left:x + 416]
-            keys, desc = sift.detectAndCompute(tile, None)
+            valid = None if mask is None else mask[top:y + 416, left:x + 416]
+            keys, desc = sift.detectAndCompute(tile, valid)
             if desc is None:
                 continue
             xy = np.asarray([k.pt for k in keys], np.float32) + np.float32([left, top])
@@ -76,7 +77,7 @@ def _proxy_features(originals, check, progress):
         check()
         progress(f'提取匹配缩略图特征 · {index + 1}/{len(originals.paths)} 张')
         proxy = originals.get_proxy(index)
-        found = _tile_features(proxy, sift, check)
+        found = _tile_features(proxy, sift, check, originals.proxy_masks.get(index))
         if found is None:
             features.append(None)
             continue

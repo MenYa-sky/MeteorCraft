@@ -7,6 +7,30 @@ from meteor_align.ha_emission import prepare_emission, prepare_star_protection
 
 
 class EmissionTests(unittest.TestCase):
+    def test_separation_releases_sky_then_cuts_diffuse_emission(self):
+        y, x = np.indices((100, 120))
+        sky = 9000 + 15*x
+        nebula = 14000 * np.exp(-((x-62)**2 + (y-48)**2)/150)
+        star = 38000 * np.exp(-((x-88)**2 + (y-24)**2)/3)
+        pixels = (sky + nebula + star).astype(np.uint16)
+        raw = pixels.astype(np.float32)/65535
+        auto = prepare_emission(pixels, None)
+        for protection in (0., .7, 1.):
+            maps = [auto.with_separation(s).sample(x, y, raw, protection)
+                    for s in (0., .25, .5, .75, 1.)]
+            legacy = auto.diffuse.copy() if protection else auto.unprotected.copy()
+            if 0 < protection < 1:
+                legacy += (1-protection) * (auto.unprotected - legacy)
+            np.testing.assert_array_equal(maps[2], np.minimum(np.maximum(raw-auto.floor, 0), legacy))
+            for low, high in zip(maps, maps[1:]):
+                self.assertTrue(np.all((0 <= high) & (high <= low) & (low <= 1)))
+                self.assertGreater(low[48, 62], high[48, 62])
+            np.testing.assert_array_equal(maps[-1], 0)
+            if protection == 0:
+                np.testing.assert_array_equal(maps[0], raw)
+            else:
+                self.assertLess(maps[0][24, 88], raw[24, 88])
+
     def test_gradient_noise_halo_and_nebula(self):
         y, x = np.indices((240, 320))
         sky = .09 + .13 * x / 320 + .04 * (y / 240)**2

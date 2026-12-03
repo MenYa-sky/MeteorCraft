@@ -75,6 +75,9 @@ def sample_region(data,matte,coords,offset,photometry=None,color_strength=0.,col
     q=np.nan_to_num(coords[region],nan=-10000,posinf=-10000,neginf=-10000).astype(np.float32)
     edge[region]=feather_weights(q.reshape(-1,2),(sw,sh),True).reshape(q.shape[:2])
     alpha[region]=cv2.remap(matte,((q[:,:,0]+.5)*mw/sw-.5).astype(np.float32),((q[:,:,1]+.5)*mh/sh-.5).astype(np.float32),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)
+    if data.shape[2] == 4:
+        from .image_input import premultiplied_rgba
+        data = premultiplied_rgba(data)
     sampled_data=data;sample_q=q
     if antialias and min(q.shape[:2])>2:
         # Select an isotropic source pyramid from the local sampling Jacobian.
@@ -88,7 +91,12 @@ def sample_region(data,matte,coords,offset,photometry=None,color_strength=0.,col
             sampled_data=cv2.resize(data,(nw,nh),interpolation=cv2.INTER_AREA)
             sample_q=(q+.5)*np.array([nw/sw,nh/sh],np.float32)-.5
     border=cv2.BORDER_REPLICATE if sampled_data is not data else cv2.BORDER_CONSTANT
-    rgb[region]=cv2.remap(sampled_data,sample_q[:,:,0],sample_q[:,:,1],cv2.INTER_LINEAR,borderMode=border).astype(np.float32)+np.asarray(offset,np.float32)
+    sample = cv2.remap(sampled_data, sample_q[..., 0], sample_q[..., 1], cv2.INTER_LINEAR, borderMode=border)
+    if sample.shape[2] == 4:
+        coverage = sample[..., 3]
+        edge[region] *= coverage
+        sample = np.divide(sample[..., :3], coverage[..., None], out=sample[..., :3], where=coverage[..., None] > 0)
+    rgb[region] = sample.astype(np.float32, copy=False) + np.asarray(offset, np.float32)
     if color_strength and color_matte is not None:
         cmh,cmw=color_matte.shape
         terrain=cv2.remap(color_matte,((q[:,:,0]+.5)*cmw/sw-.5).astype(np.float32),((q[:,:,1]+.5)*cmh/sh-.5).astype(np.float32),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)

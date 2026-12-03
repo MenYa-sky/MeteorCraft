@@ -74,6 +74,7 @@ def input_snapshot(project, path, backend, route, settings=None):
         state["settings"] = effect["settings"]
         ready = [dict(path=row["source"][0], signature=row["source"][1:], mode="register",
                       status="ready", model=row["model"], include=True,
+                      separation=row.get("separation", 50),
                       background_samples=row["background_samples"]) for row in effect["layers"]]
     extra = {}
     if ready and state.get("base"):

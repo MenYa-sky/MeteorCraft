@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, logging, threading
 import cv2
 import numpy as np
-import tifffile
+from .image_input import read_image
 
 MODEL=Path(__file__).resolve().parents[1]/'resources/models/skyseg.onnx'
 SHA256='ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39'
@@ -19,7 +19,7 @@ def segment_probability(path):
     if not MODEL.exists():return None
     from .storage import config
     use_gpu = config()["gpu_sky"]
-    key=(signature(path),SHA256,MODEL.stat().st_mtime_ns,use_gpu)
+    key=(signature(path),SHA256,MODEL.stat().st_mtime_ns,use_gpu,'alpha-v2')
     cached=get('sky',path,key)
     if cached is not None:return cached
     value=_segment_probability(path,use_gpu)
@@ -71,9 +71,11 @@ def _infer(blob, use_gpu):
 
 def _segment_probability(path, use_gpu=False):
     if not MODEL.exists():return None
-    image=tifffile.imread(path)
-    scale=65535 if image.dtype==np.uint16 else 255
-    rgb=cv2.resize(image[:,:,:3],(320,320)).astype(np.float32)/scale
+    image = read_image(path)
+    rgb = image[..., :3]
+    if image.shape[2] == 4:
+        rgb = np.where(image[..., 3:] > 0, rgb, 0)
+    rgb = cv2.resize(rgb, (320, 320)).astype(np.float32) / 65535
     blob=((rgb-[.485,.456,.406])/[.229,.224,.225]).transpose(2,0,1)[None].astype('float32')
     with _lock:
         mask = _infer(blob, use_gpu)

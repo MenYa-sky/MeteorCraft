@@ -1,5 +1,5 @@
 """Extract diffuse excess in the encoded intensity space of a finished Hα TIFF."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -262,8 +262,32 @@ class Emission:
     floor: np.ndarray
     unprotected: np.ndarray
     diffuse: np.ndarray
+    raw_support: np.ndarray
+    clean_support: np.ndarray
+    threshold: np.ndarray
+    peak: float
+    separation: float = .5
+
+    def with_separation(self, separation):
+        """Derive sampling maps without refitting the cached sky or stellar masks."""
+        separation = float(np.clip(separation, 0., 1.))
+        if separation == self.separation:
+            return self
+        t = min(1., 2 * separation)
+
+        def support(smoothed):
+            if t == 1:
+                return np.maximum(smoothed - self.threshold, 0.)
+            return np.maximum(smoothed + (1-t) * self.floor - t * self.threshold, 0.)
+
+        if separation >= .5 and self.separation >= .5:
+            return replace(self, separation=separation)
+        return replace(self, separation=separation, unprotected=support(self.raw_support),
+                       diffuse=support(self.clean_support))
 
     def sample(self, x, y, raw, protection):
+        if self.separation >= 1.:
+            return np.zeros_like(raw, dtype=np.float32)
         sh, sw = self.source_shape
         h, w = self.floor.shape
         px = np.clip((np.asarray(x) + .5) * (w / sw) - .5, 0, w-1)
@@ -281,10 +305,22 @@ class Emission:
         if 0 < protection < 1:
             signal += (1-protection) * (interpolate(self.unprotected) - signal)
         # Never paint beyond source structure, even if its support map was downscaled.
-        return np.minimum(np.maximum(raw - interpolate(self.floor), 0.), signal).astype(np.float32)
+        floor = interpolate(self.floor)
+        if self.separation < .5:
+            t = 2 * self.separation
+            remaining = np.maximum(raw - t * floor, 0.)
+            # Release native detail as well as sky, retaining the protected star cap.
+            capped = np.minimum(remaining, signal)
+            if t == 0 and protection == 0:
+                return np.clip(raw, 0., 1.).astype(np.float32)
+            return np.clip(capped + (1-t)*(1-protection)*(remaining-capped), 0., 1.).astype(np.float32)
+        automatic = np.minimum(np.maximum(raw - floor, 0.), signal).astype(np.float32)
+        if self.separation == .5:
+            return automatic
+        return np.maximum(automatic - (2*self.separation-1)**1.5 * self.peak, 0.)
 
 
-def prepare_emission(pixels, sky, samples=(), cancelled=None):
+def prepare_emission(pixels, sky, samples=(), cancelled=None, *, separation=.5):
     """Build source-coordinate maps shared by every preview/export sampling block."""
     _check(cancelled)
     image, coverage = _proxy(pixels, cancelled)
@@ -307,8 +343,11 @@ def prepare_emission(pixels, sky, samples=(), cancelled=None):
     # Keep the result in the input tone scale; independent normalization would
     # promote tiny noise in a blank frame to a strong red layer.
     threshold = np.maximum(.85 * noise, quantum * .8)
-    def extended(values):
-        support = cv2.GaussianBlur(values, (0, 0), 1.25)
-        return np.maximum(support - threshold, 0.)
     _check(cancelled)
-    return Emission(pixels.shape[:2], floor, extended(residual), extended(clean))
+    raw_support = cv2.GaussianBlur(residual, (0, 0), 1.25)
+    clean_support = cv2.GaussianBlur(clean, (0, 0), 1.25) if clean is not residual else raw_support
+    unprotected = np.maximum(raw_support - threshold, 0.)
+    diffuse = np.maximum(clean_support - threshold, 0.)
+    peak = max(unprotected.max(where=valid, initial=0.), diffuse.max(where=valid, initial=0.))
+    return Emission(pixels.shape[:2], floor, unprotected, diffuse, raw_support, clean_support,
+                    threshold, float(peak) or 1.).with_separation(separation)

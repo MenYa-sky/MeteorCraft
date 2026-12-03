@@ -161,19 +161,19 @@ class MaterialsUiTests(unittest.TestCase):
 
                 enter = self.send_drag(QDragEnterEvent, target, mime)
                 self.assertTrue(enter.isAccepted())
-                self.assertTrue(self.page._drop_overlay.isVisible())
+                self.assertTrue(self.window._drop_overlay.isVisible())
                 self.assertTrue(self.send_drag(QDragMoveEvent, target, mime).isAccepted())
                 self.app.sendEvent(self.window.windowHandle(), QDragLeaveEvent())
-                self.assertFalse(self.page._drop_overlay.isVisible())
+                self.assertFalse(self.window._drop_overlay.isVisible())
 
                 self.send_drag(QDragEnterEvent, target, mime)
                 drop = self.send_drag(QDropEvent, target, mime)
                 self.assertTrue(drop.isAccepted())
                 self.assertEqual(drop.dropAction(), Qt.CopyAction)
-                self.assertFalse(self.page._drop_overlay.isVisible())
+                self.assertFalse(self.window._drop_overlay.isVisible())
                 dialog = self.app.activeModalWidget()
                 self.assertIsInstance(dialog, ImportMaterialsDialog)
-                self.assertIs(dialog.initial_card, dialog.choices[purpose])
+                self.assertIs(dialog.initial_card, dialog.choices["base"])
                 QTest.mouseClick(dialog.choices[purpose], Qt.LeftButton)
         expected_paths = [str(path) for path in paths]
         self.assertEqual(list(imports), [[expected_paths, "base"], [expected_paths, "meteor"]])
@@ -215,9 +215,9 @@ class MaterialsUiTests(unittest.TestCase):
         mime = self.drop_mime(photo)
         imports = QSignalSpy(self.window.import_material_files_requested)
         self.send_drag(QDragEnterEvent, self.page.empty, mime)
-        self.assertTrue(self.page._drop_overlay.isVisible())
+        self.assertTrue(self.window._drop_overlay.isVisible())
         self.window.set_import_state(True, 0, 1)
-        self.assertFalse(self.page._drop_overlay.isVisible())
+        self.assertFalse(self.window._drop_overlay.isVisible())
         self.assertFalse(self.send_drag(QDragMoveEvent, self.page.empty, mime).isAccepted())
         self.assertFalse(self.send_drag(QDropEvent, self.page.empty, mime).isAccepted())
         self.assertFalse(self.send_drag(QDragEnterEvent, self.page.empty, mime).isAccepted())
@@ -233,12 +233,12 @@ class MaterialsUiTests(unittest.TestCase):
 
         for mime, highlight in ((self.drop_mime(*paths), False), (self.drop_mime(folder), True)):
             self.send_drag(QDragEnterEvent, self.page.empty, mime)
-            self.assertEqual(self.page._drop_overlay.isVisible(), highlight)
+            self.assertEqual(self.window._drop_overlay.isVisible(), highlight)
             self.assertFalse(self.send_drag(QDropEvent, self.page.empty, mime).isAccepted())
-            self.assertFalse(self.page._drop_overlay.isVisible())
+            self.assertFalse(self.window._drop_overlay.isVisible())
             self.assertIsNone(self.app.activeModalWidget())
             self.assertTrue(self.window._banner.isVisible())
-            self.assertIn("未找到可导入的 TIFF 照片", self.window._banner_text.text())
+            self.assertEqual(self.window._banner_text.text(), "仅支持导入 .tif / .tiff 照片。")
         self.assertEqual(list(imports), [])
         self.assertEqual(self.model.rowCount(), 0)
 
@@ -249,7 +249,7 @@ class MaterialsUiTests(unittest.TestCase):
         remote.setUrls([QUrl("https://example.com/photo.tif")])
         for mime in (text, remote):
             self.assertFalse(self.send_drag(QDragEnterEvent, self.page.empty, mime).isAccepted())
-            self.assertFalse(self.page._drop_overlay.isVisible())
+            self.assertFalse(self.window._drop_overlay.isVisible())
 
     def test_filters_and_legacy_usage(self):
         self.assertEqual(self.page.empty_title.text(), "还没有素材")

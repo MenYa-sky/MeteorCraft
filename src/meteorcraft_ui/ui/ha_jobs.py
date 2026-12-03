@@ -5,7 +5,7 @@ from threading import Event
 
 import cv2
 import numpy as np
-from PyQt5.QtCore import QThread, pyqtSignal
+from PyQt5.QtCore import QObject, QRunnable, QThread, pyqtSignal
 from ..application.ha import project_signature
 from ..backend.ha_output import (_composition_options, _sampling_model, check_source, compose,
                                  export_layers, file_signature, resolve_base)
@@ -35,6 +35,33 @@ class HaJob(QThread):
             self.cancel.set()
         except Exception as error:
             self.error = str(error) or type(error).__name__
+        finally:
+            scratch_directory.reset(token)
+
+
+class _LiveResult(QObject):
+    finished = pyqtSignal(object, object, str)
+
+
+class LivePreview(QRunnable):
+    """A replaceable render that leaves the active slider gesture interactive."""
+    def __init__(self, operation, files_dir):
+        super().__init__()
+        self.operation = operation
+        self.files_dir = files_dir
+        self.cancel = Event()
+        self.result = _LiveResult()
+
+    def run(self):
+        from meteor_align.ha_image import scratch_directory
+        token = scratch_directory.set(self.files_dir if self.files_dir and self.files_dir.is_dir() else None)
+        try:
+            images = self.operation(self.cancel.is_set)
+            self.result.finished.emit(self.cancel, images, "")
+        except InterruptedError:
+            self.result.finished.emit(self.cancel, None, "")
+        except Exception as error:
+            self.result.finished.emit(self.cancel, None, str(error) or type(error).__name__)
         finally:
             scratch_directory.reset(token)
 

@@ -74,7 +74,7 @@ class RelativeBackend:
                 if not manual:
                     self.groups.invalidate(row)
                 mapped = solver.solve(row)
-                self._check_matrix(mapped["matrix"], self.size(row["path"], allow_alpha=False))
+                self._check_matrix(mapped["matrix"], self.size(row["path"], allow_alpha=True))
                 check_dependencies(self.backend, signatures)
                 dependencies.update(signatures)
                 row.update(mapped)
@@ -142,7 +142,7 @@ class RelativeBackend:
                 raise ValueError(f"{source['id']} 的组参考图映射已变化，请重新匹配。")
             if signature != signatures.setdefault(anchor["path"], signature):
                 raise ValueError("组参考图在读取相对结果时已变化。")
-        source_size = self.size(path, allow_alpha=False)
+        source_size = self.size(path, allow_alpha=True)
         self._check_matrix(source["matrix"], source_size)
         return source_size
 
@@ -159,7 +159,7 @@ class RelativeBackend:
             if progress:
                 progress(f"正在合成相对预览 · {source['id']}")
             source_size = self._relative_source(reference, source, signatures, groups, by_id)
-            image, read_size = self.project.read_preview(source["path"])
+            image, read_size = self.project.read_preview(source["path"], preserve_alpha=True)
             if read_size != source_size:
                 raise ValueError("读取期间素材尺寸已变化。")
             if mode != "overlay":

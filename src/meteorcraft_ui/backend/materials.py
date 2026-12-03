@@ -51,7 +51,7 @@ def _single_page(image: tifffile.TiffFile, validate_page: Callable, allow_ha=Fal
         from meteor_align.ha_image import _validate
         _validate(page, 'ha')
         return page, page.imagewidth, page.imagelength
-    height, width, _ = validate_page(page, False)
+    height, width, _ = validate_page(page)
     if page.axes != "YXS" or height < 1 or width < 1:
         raise ValueError("TIFF 的像素尺寸或 RGB 通道排列不受支持。")
     if page.bitspersample not in (8, 16):
@@ -82,26 +82,48 @@ def read_material_preview(
     path: str | Path, display_rgb: Callable, validate_page: Callable, *, allow_ha=False,
 ) -> np.ndarray:
     """Decode the validated TIFF page and bound both dimensions of the preview."""
+    from meteor_align.display_color import display_pixels
+    from meteor_align.image_input import associated_alpha, normalize
+
     with tifffile.TiffFile(path) as image:
         page, width, height = _single_page(image, validate_page, allow_ha)
-        pixels = page.asarray()
+        pixels = normalize(page.asarray(), associated=associated_alpha(page))
         icc = page.tags[34675].value if 34675 in page.tags else None
-
+        grayscale = int(page.photometric) in (0, 1)
+        white_is_zero = int(page.photometric) == 0
+        has_alpha = bool(page.extrasamples)
+    colors = pixels[..., :-1] if has_alpha else pixels
+    alpha = pixels[..., -1].astype(np.float32) / 65535 if has_alpha else None
+    if grayscale:
+        colors = colors.reshape(height, width)
+        if white_is_zero:
+            colors = 65535 - colors
     if max(width, height) > _PREVIEW_LIMIT:
         scale = _PREVIEW_LIMIT / max(width, height)
         size = (max(1, round(width * scale)), max(1, round(height * scale)))
-        pixels = cv2.resize(pixels, size, interpolation=cv2.INTER_AREA)
-    if int(page.photometric) in (0, 1):
-        gray = pixels if pixels.ndim == 2 else pixels[..., 0]
-        if int(page.photometric) == 0:
-            gray = np.iinfo(gray.dtype).max - gray
-        return cv2.cvtColor((gray >> 8).astype(np.uint8) if gray.dtype == np.uint16 else gray, cv2.COLOR_GRAY2RGB)
-    pixels = pixels[..., :3]
-    if icc:
-        from meteor_align.display_color import display_pixels
-        from meteor_align.image_input import normalize
-        return display_pixels(normalize(pixels), False, icc)
-    small = pixels.astype(np.float32)
-    if pixels.dtype == np.uint8:
-        small *= 257
-    return display_rgb(small)
+        if alpha is None:
+            colors = cv2.resize(colors, size, interpolation=cv2.INTER_AREA)
+        else:
+            reduced = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
+
+            def resize_color(channel):
+                signal = cv2.resize(channel * alpha, size, interpolation=cv2.INTER_AREA)
+                np.divide(signal, reduced, out=signal, where=reduced > 0)
+                return np.rint(signal).clip(0, 65535).astype(np.uint16)
+
+            colors = resize_color(colors) if grayscale else np.stack(
+                [resize_color(colors[..., i]) for i in range(3)], axis=-1)
+            alpha = reduced
+    if grayscale:
+        rgb = cv2.cvtColor((colors >> 8).astype(np.uint8), cv2.COLOR_GRAY2RGB)
+    elif icc:
+        rgb = display_pixels(colors, False, icc)
+    else:
+        if alpha is not None:
+            colors = np.where(alpha[..., None] > 0, colors, 0)
+        rgb = display_rgb(colors.astype(np.float32))
+    if alpha is not None:
+        y, x = np.ogrid[:alpha.shape[0], :alpha.shape[1]]
+        checker = np.where((x // 16 + y // 16) % 2, 19, 9)
+        rgb = np.rint(rgb * alpha[..., None] + (checker * (1 - alpha))[..., None]).astype(np.uint8)
+    return rgb

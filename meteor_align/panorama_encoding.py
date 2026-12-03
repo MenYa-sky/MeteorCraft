@@ -9,7 +9,7 @@ import numpy as np
 import tifffile
 from PIL import Image, ImageCms
 
-from .image_input import validate_page
+from .image_input import associated_alpha, normalize as normalize_samples, validate_page
 from .imagecodecs_runtime import require_codec, tiff_codec_errors
 from .panorama_output import normalize
 
@@ -59,13 +59,14 @@ def _profile(page):
 def _source_blocks(source, page, *, rows=None):
     """Read contiguous strips by mapping and compressed or tiled data by segment."""
     height, width, _ = page.shape
+    associated = associated_alpha(page)
     if rows is None:
         rows = max(1, _BLOCK_BYTES // (width * 8))
     if page.is_memmappable:
         pixels = tifffile.memmap(source, page=0, mode="r")
         try:
             for top in range(0, height, rows):
-                yield top, 0, pixels[top:top + rows]
+                yield top, 0, normalize_samples(pixels[top:top + rows], associated=associated)
         finally:
             pixels._mmap.close()
         return
@@ -79,7 +80,7 @@ def _source_blocks(source, page, *, rows=None):
             bottom = min(offset + rows, block_height)
             pixels = (np.zeros((bottom - offset, block_width, 4), dtype=np.uint16)
                       if segment is None else segment[0, offset:bottom, :block_width])
-            yield top + offset, left, pixels
+            yield top + offset, left, normalize_samples(pixels, associated=associated)
 
 
 def _convert_rgb(pixels, source_icc, target_icc):
@@ -202,7 +203,7 @@ def display_output_window(pixels, linear, source_icc, options):
 
 
 def encode_panorama(source, destination, options, *, cancelled=None, timings=None):
-    """Encode TIFF, PNG, or JPEG from a 16-bit straight-alpha RGB TIFF."""
+    """Encode TIFF, PNG, or JPEG from an integer RGBA TIFF."""
     values = normalize(options)
     kind, bits = values["format"], values["bits"]
     quality = values["quality"]
@@ -213,8 +214,8 @@ def encode_panorama(source, destination, options, *, cancelled=None, timings=Non
             raise ValueError("全景编码需要单页 TIFF。")
         page = tiff.pages[0]
         height, width, channels = validate_page(page)
-        if page.dtype != np.uint16 or channels != 4:
-            raise ValueError("全景编码需要 16 位直通 Alpha RGBA TIFF。")
+        if channels != 4:
+            raise ValueError("全景编码需要 RGBA TIFF。")
         source_icc, profile_name = timed_color(timings, _profile, page)
         target_icc, matte = timed_color(timings, _target_encoding, values, source_icc, profile_name)
 

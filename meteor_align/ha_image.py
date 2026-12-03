@@ -14,7 +14,7 @@ import tifffile
 
 from .display_color import display_pixels, is_linear_srgb, tiff_color_options
 from .ha_preview_cache import PreviewCache
-from .image_input import normalize, validate_page
+from .image_input import associated_alpha, normalize, unpremultiply, validate_page
 from .performance import workers
 from .project import signature
 
@@ -45,9 +45,9 @@ def _validate(page, role):
     if orientation and int(orientation.value) != 1:
         raise ValueError('请先将 TIFF 保存为正常像素朝向')
     if (int(page.photometric) not in (0, 1) or
-            not (len(page.shape) == 2 or (len(page.shape) == 3 and page.shape[2] == 2
-                 and tuple(map(int, page.extrasamples)) == (2,)))):
-        raise ValueError('需要单通道灰度 TIFF，可带直通 Alpha；彩色 Hα 也支持 RGB TIFF')
+            not (len(page.shape) == 2 or (page.axes == 'YXS' and page.shape[2] == 2
+                 and page.extrasamples in ((1,), (2,))))):
+        raise ValueError('需要灰度 TIFF，可带直通或预乘 Alpha；彩色 Hα 也支持 RGB TIFF')
 
 
 def _size(path, role):
@@ -71,8 +71,7 @@ def _open(path, role):
         page = stack.enter_context(tifffile.TiffFile(path)).pages[0]
         _validate(page, role)
         white_is_zero = int(page.photometric) == 0
-        from .image_input import associated_alpha
-        premultiplied = role == 'base' and associated_alpha(page)
+        premultiplied = associated_alpha(page)
         if page.is_memmappable and not white_is_zero and not premultiplied:
             pixels = tifffile.memmap(path, page=0, mode='r')
             stack.callback(pixels._mmap.close)
@@ -86,13 +85,12 @@ def _open(path, role):
         else:
             pixels = page.asarray()
         if premultiplied:
-            for start in range(0, len(pixels), 128):
-                band = pixels[start:start+128]
-                straight = normalize(band, associated=True)
-                band[:] = straight if band.dtype == np.uint16 else ((straight.astype(np.uint32) + 128) // 257)
+            unpremultiply(pixels)
         if white_is_zero:
             gray = _channel(pixels)
             np.bitwise_not(gray, out=gray)
+            if premultiplied:
+                gray[_alpha(pixels) == 0] = 0
         yield pixels, page
 
 
@@ -386,6 +384,10 @@ class _EmissionLayer:
     emission: object = None
     scale: float = 1.
 
+    def set_separation(self, percent):
+        if self.emission is not None:
+            self.emission = self.emission.with_separation(percent / 100)
+
     def measure(self, x, y, inverse_map, protection):
         from .ha_sky import sample_map
 
@@ -512,14 +514,16 @@ def _sky_signature():
 
 
 def _composite(base_path, layers, output_path, limit, strength, star_protection, mask_path,
-               region, overlap, inverse_map, cancelled, suppress_background, background_samples, view):
+               region, overlap, inverse_map, cancelled, suppress_background, background_samples, view, separations):
     if not (0 <= strength <= 1 and 0 <= star_protection <= 1) or overlap not in ('max', 'mean'):
         raise ValueError('强度或星点保护范围为 0–1，重叠方式为 max 或 mean')
     if view not in ('base', 'emission', 'composite', 'all', 'gain'):
         raise ValueError('未知 Hα 预览模式')
     if view == 'base':
-        layers, mask_path, region = [], None, None
+        layers, mask_path, region, separations = [], None, None, None
     layers = list(layers)
+    if separations is not None and len(separations) != len(layers):
+        raise ValueError("背景分离值与素材数量不一致")
     paths = [base_path, *(path for path, _ in layers)]
     if mask_path:
         paths.append(mask_path)
@@ -617,6 +621,11 @@ def _composite(base_path, layers, output_path, limit, strength, star_protection,
                     alpha = channel[by, bx] if channel is not None else None
                 allowed = _canvas_weight((w, h), mask, sky, region, bx, by, alpha) > .8
                 _balance_layers(sources, bx[allowed], by[allowed], inverse_map, cancelled)
+            # Measure relative exposure at the automatic setting so manual cuts
+            # on one layer cannot change another layer's gain.
+            if separations is not None:
+                for layer, percent in zip(sources, separations):
+                    layer.set_separation(percent)
         for section, x, y in _blocks(xs, ys, cancelled):
             block = sampled.pixels[section].copy() if sampled is not None else base_pixels()[y, x]
             if view == 'gain':
@@ -677,23 +686,24 @@ def _composite(base_path, layers, output_path, limit, strength, star_protection,
 
 def export_composite(base_path, layers, output_path, *, strength=1., star_protection=.7,
                      mask_path=None, region=None, overlap='max', inverse_map=None, cancelled=None,
-                     suppress_background=True, background_samples=None, gain_only=False):
+                     suppress_background=True, background_samples=None, gain_only=False, separations=None):
     return _composite(base_path, layers, output_path, None, strength, star_protection,
-                      mask_path, region, overlap, inverse_map, cancelled, suppress_background, background_samples, 'gain' if gain_only else 'composite')
+                      mask_path, region, overlap, inverse_map, cancelled, suppress_background, background_samples,
+                      'gain' if gain_only else 'composite', separations)
 
 
 def preview_composite(base_path, layers, *, max_size=1000, strength=1., star_protection=.7,
                       mask_path=None, region=None, overlap='max', inverse_map=None, cancelled=None,
-                      suppress_background=True, background_samples=None, view='composite'):
+                      suppress_background=True, background_samples=None, view='composite', separations=None):
     if view not in ('base', 'emission', 'composite'):
         raise ValueError('未知 Hα 预览模式')
     return _composite(base_path, layers, None, max_size, strength, star_protection, mask_path,
-                      region, overlap, inverse_map, cancelled, suppress_background, background_samples, view)
+                      region, overlap, inverse_map, cancelled, suppress_background, background_samples, view, separations)
 
 
 def preview_views(base_path, layers, *, max_size=1000, strength=1., star_protection=.7,
                   mask_path=None, region=None, overlap='max', inverse_map=None, cancelled=None,
-                  suppress_background=True, background_samples=None):
+                  suppress_background=True, background_samples=None, separations=None):
     """Render base, emission and composite from a single pass over the preview grid."""
     return _composite(base_path, layers, None, max_size, strength, star_protection, mask_path,
-                      region, overlap, inverse_map, cancelled, suppress_background, background_samples, 'all')
+                      region, overlap, inverse_map, cancelled, suppress_background, background_samples, 'all', separations)

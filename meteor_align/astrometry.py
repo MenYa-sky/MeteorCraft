@@ -33,7 +33,7 @@ def parse_model(payload):
     return model
 
 
-def inspect_model(json_path, image_path, *, allow_alpha=False):
+def inspect_model(json_path, image_path, *, allow_alpha=True):
     image_signature = signature(image_path)
     payload = json.loads(Path(json_path).read_text(encoding='utf-8-sig'))
     model = parse_model(payload)

@@ -68,7 +68,7 @@ def _native_source_guard(data, parameters, strength, sky_offset, ground_offset, 
 
     for top in range(0, h, 64):
         end = min(h, top + 65)
-        rows = data[top:end].astype(np.float32)
+        rows = data[top:end, :, :3].astype(np.float32)
         y, x = np.mgrid[top:end, :w]
         coords = np.stack((x, y), axis=-1)
         visible = slice(None, min(64, end - top))
@@ -259,7 +259,15 @@ def prepare(project,folder,progress=print,offsets=None,*,strength=1.,ground_offs
             try:size,encoding=image_info(item['path'], panorama=True)
             except ValueError as error:return dict(error=np.asarray(str(error)))
             encodings.append(encoding);sizes.append(size);w,h=size;data=read_image(item['path']);factor=min(1.,1000/w)
-            small=cv2.resize(data,(round(w*factor),round(h*factor)),interpolation=cv2.INTER_AREA).astype(np.float32)/65535
+            coverage = None
+            if data.shape[2] == 4:
+                from .image_input import premultiplied_rgba
+                data = premultiplied_rgba(data)
+            small=cv2.resize(data,(round(w*factor),round(h*factor)),interpolation=cv2.INTER_AREA).astype(np.float32)
+            if small.shape[2] == 4:
+                coverage = small[..., 3].copy()
+                small = np.divide(small[..., :3], coverage[..., None], out=small[..., :3], where=coverage[..., None] > 0)
+            small /= 65535
             small=np.clip(small+np.asarray(offsets.get(item['id'],[0,0,0]))/65535,0,1)
             if encoding=='srgb':small=srgb_to_linear(small)
             elif encoding=='adobe_rgb':small=small**(563/256)
@@ -271,6 +279,8 @@ def prepare(project,folder,progress=print,offsets=None,*,strength=1.,ground_offs
             def sample(image,points):
                 return sample_points(image,points)
             rgb=sample(small,(coords+.5)*factor-.5)
+            if coverage is not None:
+                okay &= sample(coverage,(coords+.5)*factor-.5)[:, 0] > 0
             probability=np.load(folder/(item['id']+'-prob.npy'))
             if relative:
                 valid_region = sample_sky_color_weight(relative_sky_mask(probability, item), coords, (w, h)) >= .999

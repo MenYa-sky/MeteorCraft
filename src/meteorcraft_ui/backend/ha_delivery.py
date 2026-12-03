@@ -74,14 +74,14 @@ def run(backend, request, progress, cancelled):
             return ha_output.resolve_base(base, record, request["files_dir"], cancelled,
                                           lambda text: progress(1, 100, text))
 
-        frozen = active_effect(request["snapshot"]) if record else None
+        frozen = active_effect(request["snapshot"])
         ref = recipe = None
         if record:
             ref = ha_panorama.Panorama(frozen["panorama"] if is_recipe(frozen) else record,
                                        cancelled, request["files_dir"])
             recipe = frozen or ha_recipe.make_recipe(ref, included, state["settings"])
-        if recipe:
-            deps.extend(effect_inputs(recipe))
+        if effect := recipe or frozen:
+            deps.extend(effect_inputs(effect))
         if legacy:
             report, meteor_project, dependencies = backend._inspect(request, cancelled)
             deps.extend(dependencies)
@@ -103,6 +103,9 @@ def run(backend, request, progress, cancelled):
                 else:
                     pixels = base_preview(record, recipe if request["view"] == "composite" else None, cancelled)
                 size = ref.native
+            elif frozen:
+                pixels = base_preview(reference, frozen if request["view"] == "composite" else None, cancelled)
+                size = reference["size"]
             else:
                 pixels, size = ha_output.compose(resolve(), included, state["settings"], cancelled,
                                                  record=record, view=request["view"])
@@ -207,6 +210,10 @@ def run(backend, request, progress, cancelled):
                     if ref:
                         paths = [ha_recipe.write_rgb(base_path, stage/"Hα_合成.tif", recipe, size, transform,
                                                      root, options["bits"], cancelled)]
+                    elif frozen:
+                        destination = ha_output._next_output(stage, base_path.stem + "_Ha_合成")
+                        paths = [ha_recipe.write_rgb(base_path, destination, frozen, tuple(frozen["size"]),
+                                                     None, root, None, cancelled)]
                     else:
                         paths = [ha_output.compose(base_path, included, state["settings"], cancelled, stage, record=record)]
                 else:

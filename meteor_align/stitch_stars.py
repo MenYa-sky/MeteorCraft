@@ -22,12 +22,15 @@ def peaks(path, *, sky_disk=None, limit=500, upper=False):
     image = read_image(path)
     h, w = image.shape[:2]
     scale = min(1., 2200 / max(h, w))
-    small = cv2.resize(image[..., 1], None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    green = image[..., 1]
+    if image.shape[2] == 4:
+        green = np.where(image[..., 3] > 0, green, 0)
+    small = cv2.resize(green, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     valid = np.ones(small.shape, bool)
     if image.shape[2] == 4:
         alpha = cv2.resize(image[..., 3], small.shape[::-1], interpolation=cv2.INTER_AREA)
-        valid &= cv2.erode(alpha, np.ones((9, 9), np.uint8)) == 65535
-    del image
+        valid &= cv2.erode(alpha, np.ones((9, 9), np.uint8)) > 0
+    del image, green
     stars = _centroids(small, valid, limit, sky_disk, upper)
     return (stars + .5)*[w/small.shape[1], h/small.shape[0]]-.5, np.array([w,h])
 

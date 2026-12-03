@@ -139,11 +139,18 @@ class HaRegistration(unittest.TestCase):
             directory = Path(temp)
             reference, source = directory/'base.tif', directory/'red.tif'
             tifffile.imwrite(reference, np.repeat(base[...,None], 3, axis=2), photometric='rgb')
-            tifffile.imwrite(source, np.stack((red,wrong,wrong), axis=2), photometric='rgb')
-            model, metrics = registration.register(source, registration.prepare_target(reference))
-            mapped = np.stack(registration.inverse_map(model, target[:,0], target[:,1]), axis=1)
-            self.assertGreaterEqual(metrics['holdout_stars'], 5)
-            self.assertLess(np.percentile(np.linalg.norm(mapped-points, axis=1),95), 1.)
+            alpha = np.full(red.shape, 32768, np.uint16)
+            alpha[:12] = 0
+            rgb = np.stack((red, wrong, wrong), axis=2)
+            stored = np.rint(rgb * (alpha[..., None] / 65535)).astype(np.uint16)
+            for data, photometric, extras in ((rgb, 'rgb', ()),
+                                              (np.dstack((stored[..., 0], alpha)), 'minisblack', (1,)),
+                                              (np.dstack((stored, alpha)), 'rgb', (1,))):
+                tifffile.imwrite(source, data, photometric=photometric, extrasamples=extras)
+                model, metrics = registration.register(source, registration.prepare_target(reference))
+                mapped = np.stack(registration.inverse_map(model, target[:,0], target[:,1]), axis=1)
+                self.assertGreaterEqual(metrics['holdout_stars'], 5)
+                self.assertLess(np.percentile(np.linalg.norm(mapped-points, axis=1),95), 1.)
             # Geometry is rectilinear in this fixture. With no astrometric catalog,
             # native measured stars still fit a camera on the adopted PTO chart.
             target_geometry = registration.prepare_target(reference)

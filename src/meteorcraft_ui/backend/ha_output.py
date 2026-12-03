@@ -83,6 +83,7 @@ def _composition_options(base_path, layers, settings, record, cancelled):
                "region": settings.get("region"), "mask_path": mask,
                "suppress_background": settings["suppress_background"],
                "background_samples": [layer.get("background_samples", []) for layer in layers],
+               "separations": [layer.get("separation", 50) for layer in layers],
                "overlap": settings["overlap"], "inverse_map": ha_registration.inverse_map,
                "cancelled": cancelled}
     return pairs, options

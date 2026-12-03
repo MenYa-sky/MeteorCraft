@@ -81,10 +81,13 @@ class _RenderThread(QtCore.QThread):
                 self.renderer = for_presentation(composition,size,paths,
                     lambda raw,dims,inputs: ViewportRenderer(raw,dims,inputs,cached_seams_only=True))
             with ExitStack() as stack:
+                budget = self.budget
                 attempt = None
                 if self.request.context[0] is not None:
+                    from meteor_align.desktop_stitch import composition_input_bytes
+                    budget += composition_input_bytes(self.request.context[0])
                     attempt = storage.cache_dir('viewport-detail') / uuid4().hex
-                    attempt = storage.reserve_preview_work(stack, attempt, self.budget, self.project_path)
+                    attempt = storage.reserve_preview_work(stack, attempt, budget, self.project_path)
                     attempt.mkdir()
                     stack.callback(attempt.rmdir)
                 left, top, right, bottom = self.request.box
@@ -94,7 +97,7 @@ class _RenderThread(QtCore.QThread):
                         box = x, y, min(right, x+CORE), min(bottom, y+CORE)
                         with TemporaryDirectory(dir=attempt) if attempt is not None else nullcontext() as temp:
                             bounds, tile = self.renderer.render(
-                                Path(temp) if temp is not None else None, box, self.isInterruptionRequested, self.budget,
+                                Path(temp) if temp is not None else None, box, self.isInterruptionRequested, budget,
                                 observe=self.measurements.__setitem__, include_margin=True)
                         if box == self.request.box:
                             self.display_box, rgba = bounds, tile
