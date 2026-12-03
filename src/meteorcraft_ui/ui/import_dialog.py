@@ -1,4 +1,6 @@
 """Batch purpose chooser shared by both import buttons."""
+import sys
+
 from PyQt5.QtCore import QEvent, Qt, pyqtSignal
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
@@ -20,9 +22,13 @@ class ImportMaterialsDialog(QDialog):
         self.setWindowTitle("导入素材")
         self.setObjectName("importMaterialsDialog")
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowModality(Qt.WindowModal)
+        self.setWindowModality(Qt.ApplicationModal if sys.platform == "darwin" else Qt.WindowModal)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(32, 20, 32, 40)
+        if sys.platform == "darwin":
+            outer.setContentsMargins(0, 0, 0, 0)
+            self.setFixedSize(640, 320)
+        else:
+            outer.setContentsMargins(32, 20, 32, 40)
         panel = frame("importMaterialsPanel")
         panel.setFixedSize(640, 320)
         shadow = PanelEntranceShadow(panel)

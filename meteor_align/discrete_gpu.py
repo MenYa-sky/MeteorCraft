@@ -1,6 +1,8 @@
-"""Match Windows OpenCL GPU devices to hardware adapters identified by DXCore."""
+"""Find OpenCL GPUs eligible for panorama color conversion."""
 import ctypes as ct
 from dataclasses import dataclass
+import os
+import sys
 from uuid import UUID
 
 Ptr = ct.c_void_p
@@ -44,8 +46,17 @@ def _discrete(luid):
                 _method(obj, 2, UInt)(obj)
 
 
-def discrete_devices():
-    library = ct.WinDLL("OpenCL.dll", winmode=0x800)
+def opencl_library():
+    if sys.platform == "darwin":
+        return ct.CDLL("/System/Library/Frameworks/OpenCL.framework/OpenCL")
+    return ct.WinDLL("OpenCL.dll", winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+
+
+def export_devices():
+    if sys.platform not in ("darwin", "win32"):
+        return []
+    macos = sys.platform == "darwin"
+    library = opencl_library()
     platforms = library.clGetPlatformIDs
     platforms.argtypes = [UInt, Ptr, Ptr]
     devices = library.clGetDeviceIDs
@@ -67,6 +78,7 @@ def discrete_devices():
     if platforms(count, entries, None):
         return []
     candidates = []
+    macos_identity = f"macos-{os.uname().release}" if macos else None
     for platform in entries:
         if devices(platform, 4, 0, None, ct.byref(count)) or not count.value:
             continue
@@ -74,15 +86,20 @@ def discrete_devices():
         if devices(platform, 4, count, handles, None):
             continue
         for handle in handles:
-            # cl_khr_device_uuid provides the LUID shared by OpenCL and Windows.
-            if int.from_bytes(probe(handle, 0x106C), "little") != 1:
-                continue
-            luid = probe(handle, 0x106D)
-            if len(luid) != 8 or not _discrete(luid):
-                continue
+            if macos:
+                # Apple Silicon uses the system GPU. Qualify it against LittleCMS
+                # on this OS release and driver before selecting it.
+                identity = macos_identity
+            else:
+                # cl_khr_device_uuid provides the LUID shared by OpenCL and Windows.
+                if int.from_bytes(probe(handle, 0x106C), "little") != 1:
+                    continue
+                luid = probe(handle, 0x106D)
+                if len(luid) != 8 or not _discrete(luid):
+                    continue
+                identity = (probe(handle, 0x106A) or luid).hex()
             name, driver = (probe(handle, key).rstrip(b"\0").decode("utf8", "replace")
                             for key in (0x102B, 0x102D))
-            identity = probe(handle, 0x106A) or luid
             if name and driver:
-                candidates.append(Candidate(handle, name, driver, identity.hex()))
+                candidates.append(Candidate(handle, name, driver, identity))
     return candidates

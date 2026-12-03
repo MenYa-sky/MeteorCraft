@@ -1,4 +1,4 @@
-"""Policy checks for selecting and qualifying discrete export GPUs."""
+"""Policy checks for selecting and qualifying export GPUs."""
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +12,7 @@ from meteor_align.discrete_gpu import Candidate
 class DiscreteColorTests(unittest.TestCase):
     def test_selects_fastest_passing_device_and_handles_empty_inventory(self):
         slow, wrong, fast = [Candidate(i, name, "1", name) for i, name in enumerate(("slow", "wrong", "fast"))]
-        with patch.object(gpu, "discrete_devices", return_value=[]) as devices, \
+        with patch.object(gpu, "export_devices", return_value=[]) as devices, \
                 patch.object(gpu, "_assessment") as assess, patch.object(gpu, "OpenCLTransform") as create:
             self.assertIsNone(gpu._choose_device(40_000_000, b"s", b"t", None))
             assess.assert_not_called()

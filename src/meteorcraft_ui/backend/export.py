@@ -552,11 +552,23 @@ class ExportBackend:
             if (set(p.name for p in ready.iterdir()) != {row["filename"] for row in files}
                     or not signatures_current([row["signature"] for row in files], self.signature)):
                 raise ValueError("核验后的 TIFF 已变化。")
+            # Group deliveries can inherit an external TIFF's physical resolution.
+            published = []
+            for row in files:
+                with tifffile.TiffFile(ready / row["filename"]) as image:
+                    page = image.pages[0]
+                    unit = page.resolutionunit
+                    dpi = None
+                    if unit in (2, 3) and "XResolution" in page.tags and "YResolution" in page.tags:
+                        x, y = (page.tags[key].value for key in ("XResolution", "YResolution"))
+                        if x[1] and y[1] and x[0] * y[1] == y[0] * x[1]:
+                            dpi = x[0] / x[1] * (2.54 if unit == 3 else 1)
+                    published.append({**row, "dpi": dpi, "message": "已导出"})
             target = parent / ("MeteorCraft_" + uuid4().hex[:12])
             ready.rename(target)
             return dict(route="B", delivery_directory=str(target), files=[
                 {**row, "state": "completed", "path": str(target / row["filename"]),
-                 "signature": [str(target / row["filename"]), *row["signature"][1:]]} for row in files])
+                 "signature": [str(target / row["filename"]), *row["signature"][1:]]} for row in published])
         job = result["_job"]
         self.checkpoints.validate_export_job(job)
         ready = self._ready(request, job)

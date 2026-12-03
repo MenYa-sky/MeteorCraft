@@ -11,7 +11,7 @@ import tifffile
 from . import analysis_cache
 from .hugin_geometry import tool
 from .project import signature
-from .desktop_stitch import (_Native, _check_cancelled, _export_layout, _parameters, _position,
+from .desktop_stitch import (_Native, _check_cancelled, _export_layout, _layer_progress, _parameters, _position,
                              _remap_coverage, _remap_geometry, _repair_stereo_axis, _validate_alignment, _verify_blend)
 from .panorama_encoding import needs_bigtiff
 
@@ -19,15 +19,17 @@ CORE = 1536
 HALO = 256
 
 
-def _remap(parent, name, composition, size, paths, profile, cancelled, compressed, budget):
+def _remap(parent, name, composition, size, paths, profile, cancelled, compressed, budget, progress=None):
     folder = parent / name
     folder.mkdir()
     native = _Native(folder, cancelled, budget, parent)
     layout = _export_layout(composition, folder / 'layout.pto', size)
     _validate_alignment(layout.pto, paths)
-    native.run('remap', 'nona', '-r', 'ldr', '-p', 'UINT16', '-m', 'TIFF_m',
+    native.run('remap', 'nona', '-v', '-r', 'ldr', '-p', 'UINT16', '-m', 'TIFF_m',
                *(['--bigtiff'] if needs_bigtiff(size, 16) else ()),
-               '-z', 'DEFLATE' if compressed else 'NONE', '-o', 'layer-', layout.pto)
+               '-z', 'DEFLATE' if compressed else 'NONE', '-o', 'layer-', layout.pto,
+               progress=_layer_progress(progress, rb'saving layer-(\d+)\.tif',
+                                        '全尺寸重投影', len(paths), 20, 36))
     layers = sorted(folder.glob('layer-*.tif'))
     if [p.name for p in layers] != [f'layer-{i:04}.tif' for i in range(len(paths))]:
         raise ValueError('大图重投影图层缺失。')
@@ -194,7 +196,7 @@ def render_partitioned(folder, paths, composition, size, profile, progress, canc
     owners, low = _seams(folder, composition, size, paths, profile, cancelled, budget)
     stage(progress, 20, '全尺寸重投影')
     native, layout, layers, geometry = _remap(folder, 'originals', composition, size, paths, profile,
-                                             cancelled, False, budget)
+                                             cancelled, False, budget, progress)
     width, height = size
     _, fw, fh, _ = _parameters(layout.pto)
     _, sw, sh, _ = _parameters(low.pto)
@@ -202,6 +204,7 @@ def render_partitioned(folder, paths, composition, size, profile, progress, canc
         return np.floor((coords + start + .5 - center/2) * sw/fw + small_center/2 - small_start
                         ).astype(np.int64).clip(0, limit-1)
     output = folder / 'partitioned.tif'
+    stage(progress, 37, "核对全尺寸原片覆盖")
     with _remap_coverage(native, layers, layout, profile) as (origin, pos, union, _, _), ExitStack() as stack:
         mapped = [(x-origin[0], y-origin[1], stack.enter_context(_mapped(p, folder)))
                   for p, (x, y, _, _) in zip(layers, geometry)]

@@ -198,11 +198,17 @@ class _Native:
         env = {**os.environ, 'TMP': str(self.folder), 'TEMP': str(self.folder), 'TMPDIR': str(self.folder)}
         if omp_threads is not None:
             env['OMP_NUM_THREADS'] = str(omp_threads)
-        with tree as job, log.open('wb') as stream, log.open('rb') as monitor:
+        # communicate() timeouts can leave partially written stdin on POSIX.
+        # Supply all geometry samples through a seekable input instead.
+        input_file = TemporaryFile(dir=self.folder) if coordinates is not None else nullcontext()
+        with input_file as samples, tree as job, log.open('wb') as stream, log.open('rb') as monitor:
+            if samples is not None:
+                samples.write(coordinates)
+                samples.seek(0)
             offset = 0
             task = subprocess.Popen(
                 command, cwd=self.folder, stderr=stream,
-                stdin=subprocess.PIPE if coordinates is not None else subprocess.DEVNULL,
+                stdin=samples if samples is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE if coordinates is not None else stream,
                 creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
                 start_new_session=not windows,
@@ -213,10 +219,9 @@ class _Native:
                     job.assign(task)
                 while True:
                     try:
-                        output, _ = task.communicate(coordinates, timeout=.25)
+                        output, _ = task.communicate(timeout=.25)
                         break
                     except subprocess.TimeoutExpired:
-                        coordinates = None
                         _check_cancelled(self.cancelled)
                         self.check_space()
                         if progress is not None:

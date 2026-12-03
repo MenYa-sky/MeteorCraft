@@ -1,5 +1,7 @@
 """Application preferences, local help, and confirmed storage maintenance."""
 
+import sys
+
 from PyQt5.QtCore import QSize, Qt, pyqtSignal
 from PyQt5.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLineEdit, QPlainTextEdit,
@@ -288,7 +290,8 @@ class SettingsPage(QWidget):
         space.addWidget(card)
         card, box = _card("设备与资源")
         form = _form()
-        self.gpu_sky = QCheckBox("天空分割（DirectML）")
+        engine = "Core ML" if sys.platform == "darwin" else "DirectML"
+        self.gpu_sky = QCheckBox(f"天空分割（{engine}）")
         self.gpu_sky.setToolTip("使用本机 GPU 计算天空概率图；设备不可用时自动使用 CPU。")
         self.gpu_sky.toggled.connect(self._changed)
         form.addRow(_field_label("GPU 加速"), self.gpu_sky)

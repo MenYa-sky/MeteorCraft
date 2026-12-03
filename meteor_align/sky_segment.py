@@ -1,6 +1,7 @@
 """可选本地 skyseg ONNX，固定权重校验；不用逐图 min-max 拉伸输出。"""
 from pathlib import Path
 import hashlib, logging, threading
+import sys
 import cv2
 import numpy as np
 from .image_input import read_image
@@ -44,23 +45,24 @@ def _infer(blob, use_gpu):
     if use_gpu and not _gpu_failed:
         if _gpu_session is None:
             data = _model_bytes()
+        provider = "CoreMLExecutionProvider" if sys.platform == "darwin" else "DmlExecutionProvider"
         try:
             if _gpu_session is None:
                 import onnxruntime as ort
-                if "DmlExecutionProvider" not in ort.get_available_providers():
-                    raise RuntimeError("DirectML 设备不可用")
+                if provider not in ort.get_available_providers():
+                    raise RuntimeError(f"{provider} 设备不可用")
                 options = ort.SessionOptions()
                 options.enable_mem_pattern = False
                 options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                _gpu_session = ort.InferenceSession(data, options, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
-                if "DmlExecutionProvider" not in _gpu_session.get_providers():
-                    raise RuntimeError("DirectML 初始化失败")
+                _gpu_session = ort.InferenceSession(data, options, providers=[provider, "CPUExecutionProvider"])
+                if provider not in _gpu_session.get_providers():
+                    raise RuntimeError(f"{provider} 初始化失败")
             mask = _gpu_session.run(["1959"], {"input.1": blob})[0].squeeze()
             if not _valid_mask(mask):
                 raise ValueError("GPU 天空概率图无效")
             return mask
         except Exception as error:
-            logging.getLogger(__name__).warning("DirectML 不可用，改用 CPU：%s", error)
+            logging.getLogger(__name__).warning("%s 不可用，改用 CPU：%s", provider, error)
             _gpu_session = None
             _gpu_failed = True
     if _net is None:

@@ -1,6 +1,7 @@
 """The MeteorCraft home screen and project workspace."""
 
 from pathlib import Path
+import sys
 from PyQt5.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
 from PyQt5.QtWidgets import (
@@ -109,6 +110,18 @@ class MainWindow(QMainWindow):
         outer.addWidget(self._screens, 1)
         self.setCentralWidget(root)
 
+        redo_keys = ("Ctrl+Shift+Z", "Ctrl+Y") if sys.platform == "darwin" else ("Ctrl+Y", "Ctrl+Shift+Z")
+        self._shortcuts = {
+            "new": QShortcut(QKeySequence(QKeySequence.New), self),
+            "open": QShortcut(QKeySequence(QKeySequence.Open), self),
+            "save_as": QShortcut(QKeySequence("Ctrl+Shift+S"), self),
+            "undo": QShortcut(QKeySequence("Ctrl+Z"), self),
+            "redo": QShortcut(QKeySequence(redo_keys[0]), self),
+            "redo_alt": QShortcut(QKeySequence(redo_keys[1]), self),
+            "save": QShortcut(QKeySequence(QKeySequence.Save), self),
+            "discard_manual": QShortcut(QKeySequence(Qt.Key_Escape), self),
+        }
+
         self._home = self._build_home()
         self._workspace = self._build_workspace()
         self._drop_overlay = self._build_drop_overlay()
@@ -117,16 +130,6 @@ class MainWindow(QMainWindow):
         self._screens.addWidget(self._home)
         self._screens.addWidget(self._workspace)
 
-        self._shortcuts = {
-            "new": QShortcut(QKeySequence(QKeySequence.New), self),
-            "open": QShortcut(QKeySequence(QKeySequence.Open), self),
-            "save_as": QShortcut(QKeySequence("Ctrl+Shift+S"), self),
-            "undo": QShortcut(QKeySequence("Ctrl+Z"), self),
-            "redo": QShortcut(QKeySequence("Ctrl+Y"), self),
-            "redo_alt": QShortcut(QKeySequence("Ctrl+Shift+Z"), self),
-            "save": QShortcut(QKeySequence(QKeySequence.Save), self),
-            "discard_manual": QShortcut(QKeySequence(Qt.Key_Escape), self),
-        }
         self._shortcuts["new"].activated.connect(self.new_requested.emit)
         self._shortcuts["open"].activated.connect(self.open_requested.emit)
         self._shortcuts["save_as"].activated.connect(self.save_as_requested.emit)
@@ -781,24 +784,28 @@ class MainWindow(QMainWindow):
         row.addWidget(self._drawer_button)
         self.undo_button = QPushButton()
         self.redo_button = QPushButton()
-        for button, glyph, name, key in ((self.undo_button, "undo", "撤销", "Ctrl+Z"),
-                                         (self.redo_button, "redo", "重做", "Ctrl+Y")):
+        def shortcut_tip(name, action):
+            key = self._shortcuts[action].key().toString(QKeySequence.NativeText)
+            return f"{name}（{key}）"
+
+        for button, glyph, name in ((self.undo_button, "undo", "撤销"),
+                                    (self.redo_button, "redo", "重做")):
             bind_glyph(button, glyph, 18, disabled_token="text_tertiary")
             button.setIconSize(QSize(18, 18))
             button.setFixedWidth(TOKENS["control_md"])
             button.setAccessibleName(name)
-            button.setToolTip(f"{name}（{key}）")
+            button.setToolTip(shortcut_tip(name, glyph))
             button.setProperty("historyIcon", True)
             button.setProperty("headerSecondary", True)
             button.clicked.connect(lambda checked=False, redo=button is self.redo_button: self.history_requested.emit(redo))
             row.addWidget(button)
         self.save_as_button = QPushButton("另存为")
-        self.save_as_button.setToolTip("另存为（Ctrl+Shift+S）")
+        self.save_as_button.setToolTip(shortcut_tip("另存为", "save_as"))
         self.save_as_button.setProperty("headerSecondary", True)
         self.save_as_button.clicked.connect(self.save_as_requested.emit)
         row.addWidget(self.save_as_button)
         save = QPushButton("保存项目")
-        save.setToolTip("保存项目（Ctrl+S）")
+        save.setToolTip(shortcut_tip("保存项目", "save"))
         save.clicked.connect(self.save_requested.emit)
         row.addWidget(save)
         save.setProperty("headerSecondary", True)

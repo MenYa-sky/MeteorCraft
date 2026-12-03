@@ -1,6 +1,8 @@
 """Recover the axial ray omitted by Nona's inverse stereographic transform."""
 import ctypes
 import math
+import os
+import sys
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -22,16 +24,25 @@ def _write_pixel(path, x, y, rgba):
         strip, row = divmod(y, page.rowsperstrip)
         rows = min(page.rowsperstrip, page.imagelength - strip * page.rowsperstrip)
         buffer = np.empty((rows, page.imagewidth, 4), dtype=np.uint16)
-    lib = ctypes.CDLL(str(Path(tool('nona')).with_name('tiff.dll')))
-    lib.TIFFOpenW.argtypes = [ctypes.c_wchar_p, ctypes.c_char_p]
-    lib.TIFFOpenW.restype = ctypes.c_void_p
+    if sys.platform == 'darwin':
+        import PIL
+        lib = ctypes.CDLL(str(Path(PIL.__file__).parent / '.dylibs/libtiff.6.dylib'))
+        open_tiff = lib.TIFFOpen
+        open_tiff.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        filename = os.fsencode(path)
+    else:
+        lib = ctypes.CDLL(str(Path(tool('nona')).with_name('tiff.dll')))
+        open_tiff = lib.TIFFOpenW
+        open_tiff.argtypes = [ctypes.c_wchar_p, ctypes.c_char_p]
+        filename = str(path)
+    open_tiff.restype = ctypes.c_void_p
     for function in (lib.TIFFReadEncodedStrip, lib.TIFFWriteEncodedStrip):
         function.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_ssize_t]
         function.restype = ctypes.c_ssize_t
     lib.TIFFFlush.argtypes = [ctypes.c_void_p]
     lib.TIFFClose.argtypes = [ctypes.c_void_p]
     lib.TIFFClose.restype = None
-    handle = lib.TIFFOpenW(str(path), b'r+')
+    handle = open_tiff(filename, b'r+')
     if not handle:
         raise OSError(f"无法打开临时重投影图层：{path}")
     try:

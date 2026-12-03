@@ -49,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
             _path(python_value, config_path.parent)
             if python_value is not None
             else ROOT / "runtime" / "python.exe" if installed_runtime()
+            else Path(sys.executable) if sys.platform == "darwin"
             else ROOT / ".venv" / "Scripts" / "python.exe"
         )
         if not python.is_file():
@@ -60,7 +61,14 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("当前后端需要 Python 3.10，请修正 python_executable。")
         sys.dont_write_bytecode = True
         os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-        if installed_runtime():
+        if sys.platform == "darwin":
+            tools = ROOT / "Hugin/tools_mac"
+            if tools.is_dir():
+                os.environ["HUGIN_BIN"] = str(tools)
+                os.environ["PATH"] = os.pathsep.join((str(tools), os.environ.get("PATH", os.defpath)))
+            config_home = Path.home() / "Library/Application Support/MeteorCraft"
+            cache_root = Path.home() / "Library/Caches/MeteorCraft"
+        elif installed_runtime():
             profile = Path(os.environ["LOCALAPPDATA"]) / "MeteorCraft" / "Data"
             config_home, cache_root = profile / "settings", profile / "cache"
         else:

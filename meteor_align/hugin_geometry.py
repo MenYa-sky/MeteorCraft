@@ -17,13 +17,17 @@ from .scene_graph import fit_rotation
 
 
 def tool(name):
-    exe = name + '.exe'
+    exe = name + '.exe' if os.name == 'nt' else name
     bundled = Path(__file__).resolve().parents[1] / '.local/project-dependencies/hugin-2026/Hugin/bin' / exe
     if bundled.is_file():
         return str(bundled)
     candidates = []
     if env_dir := os.environ.get('HUGIN_BIN'):
         candidates.append(Path(env_dir) / exe)
+    if os.sys.platform == 'darwin':
+        for directory in ('/Applications/Hugin/Hugin.app/Contents/MacOS',
+                          '/Applications/Hugin.app/Contents/MacOS', '/opt/homebrew/bin', '/usr/local/bin'):
+            candidates.append(Path(directory) / exe)
     if found := shutil.which(exe) or shutil.which(name):
         candidates.append(Path(found))
     for root in (os.environ.get('ProgramFiles'), os.environ.get('ProgramFiles(x86)')):

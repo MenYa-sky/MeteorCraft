@@ -33,12 +33,17 @@ class LocalCheckpoint:
         if strict_resume and (not self.folder.is_dir() or not self.array_folder.is_dir()):
             raise ValueError('缺少原任务检查点目录，需重新计算')
         self.folder.mkdir(parents=True,exist_ok=True)
-        import msvcrt
         lock_path=plain_checkpoint_path(self.folder/'active.lock')
         self.lock=lock_path.open('r+b' if strict_resume else 'a+b')
         try:
             if lock_path.stat().st_size==0 and not strict_resume:self.lock.write(b'0');self.lock.flush()
-            self.lock.seek(0);msvcrt.locking(self.lock.fileno(),msvcrt.LK_NBLCK,1)
+            self.lock.seek(0)
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(self.lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:self.lock.close();raise ValueError('该任务仍在运行，不能同时恢复')
         try:
             code={str(p.relative_to(ROOT)):file_hash(p) for p in sorted((ROOT/'meteor_align').rglob('*.py'))}

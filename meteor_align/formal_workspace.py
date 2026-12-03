@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import time
 from uuid import uuid4
 
@@ -138,6 +140,13 @@ def _process_birth(pid):
             return _INDETERMINATE
         finally:
             api.CloseHandle(handle)
+    if sys.platform == "darwin":
+        # Darwin's proc_bsdinfo ends with the process start timeval.
+        info = (ctypes.c_uint64 * 17)()
+        api = ctypes.CDLL("/usr/lib/libproc.dylib")
+        if api.proc_pidinfo(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info)) == ctypes.sizeof(info):
+            return info[-2] * 1_000_000 + info[-1]
+        return _INDETERMINATE if alive(pid) else None
     try:
         info = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
         if info[0] in ("Z", "X"):
@@ -157,6 +166,13 @@ class _ProcessEntry(ctypes.Structure):
 
 
 def _native_running(owner=None, work=None):
+    if sys.platform == "darwin":
+        # Only workers inside this export can keep its directory in use.
+        if work is None or not work.exists():
+            return False
+        result = subprocess.run(["/usr/sbin/lsof", "-a", "-d", "cwd", "+D", str(work), "-Fn"],
+                                capture_output=True)
+        return bool(result.stdout or result.stderr or result.returncode not in (0, 1))
     if os.name != "nt":
         if work is None or not Path("/proc").is_dir():
             return False

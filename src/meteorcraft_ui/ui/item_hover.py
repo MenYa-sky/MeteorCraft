@@ -239,7 +239,21 @@ class _ScrollHover(QObject):
 
     def _option(self):
         option = QStyleOptionSlider()
-        self.bar.initStyleOption(option)
+        bar = self.bar
+        if sip.ispycreated(bar):
+            bar.initStyleOption(option)
+        else:
+            option.initFrom(bar)
+            option.orientation = bar.orientation()
+            option.minimum = bar.minimum()
+            option.maximum = bar.maximum()
+            option.sliderPosition = bar.sliderPosition()
+            option.sliderValue = bar.value()
+            option.singleStep = bar.singleStep()
+            option.pageStep = bar.pageStep()
+            option.upsideDown = bar.invertedAppearance()
+            if bar.orientation() == Qt.Horizontal:
+                option.state |= QStyle.State_Horizontal
         return option
 
     def _target(self):

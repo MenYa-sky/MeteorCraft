@@ -1,8 +1,18 @@
-"""Windows memory measurements without adding a runtime dependency."""
+"""Native memory measurements for bounded parallel processing."""
 import ctypes,os
+import subprocess
+import sys
 
 
 def available_memory():
+    if sys.platform == 'darwin':
+        try:
+            stats = subprocess.check_output(['/usr/bin/vm_stat'], text=True, timeout=2)
+            pages = dict(line.split(':', 1) for line in stats.splitlines() if ':' in line)
+            reclaimable = sum(int(pages[key].strip().rstrip('.')) for key in ('Pages free', 'Pages inactive'))
+            return reclaimable * os.sysconf('SC_PAGE_SIZE')
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            return None
     if os.name!='nt':return None
     class Memory(ctypes.Structure):
         _fields_=[('length',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(name,ctypes.c_ulonglong) for name in ('total','available','total_page','available_page','total_virtual','available_virtual','extended')]
@@ -12,6 +22,9 @@ def available_memory():
 
 
 def process_memory():
+    if sys.platform == 'darwin':
+        import resource
+        return dict(peak_working_set_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     if os.name!='nt':return {}
     class Counters(ctypes.Structure):
         _fields_=[('size',ctypes.c_ulong),('faults',ctypes.c_ulong)]+[(name,ctypes.c_size_t) for name in ('peak_working_set','working_set','quota_peak_paged','quota_paged','quota_peak_nonpaged','quota_nonpaged','pagefile','peak_pagefile','private')]

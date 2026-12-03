@@ -36,7 +36,7 @@ def _drop_path_mode(path):
         info = path.lstat()
     except (OSError, ValueError):
         return 0
-    if getattr(info, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT:
+    if hasattr(info, "st_reparse_tag") and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
         return 0
     return info.st_mode
 

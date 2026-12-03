@@ -10,7 +10,7 @@ import threading
 
 import numpy as np
 
-from .discrete_gpu import discrete_devices
+from .discrete_gpu import export_devices, opencl_library
 from .imagecodecs_runtime import require_codec
 from . import storage
 
@@ -59,7 +59,7 @@ Ptr, UInt, Size, Flags = ct.c_void_p, ct.c_uint, ct.c_size_t, ct.c_uint64
 class OpenCLTransform:
     def __init__(self, source, target, candidate):
         self.name = candidate.name
-        self.library = ct.WinDLL("OpenCL.dll", winmode=0x800)  # LOAD_LIBRARY_SEARCH_SYSTEM32
+        self.library = opencl_library()
         self.handles = []
         self.buffers = []
         self.capacity = 0
@@ -193,7 +193,7 @@ def _assessment(candidate, source, target, cpu):
 
 def _choose_device(pixel_count, source, target, cpu):
     ranked = []
-    for candidate in discrete_devices():
+    for candidate in export_devices():
         try:
             result = _assessment(candidate, source, target, cpu)
         except _GPU_ERRORS as error:

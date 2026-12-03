@@ -1,5 +1,6 @@
 """Small, interruptible animations for desktop controls."""
 import ctypes
+from functools import lru_cache
 import math
 import sys
 from time import monotonic
@@ -16,24 +17,44 @@ _preference_expires = 0.0
 _system_reduced = False
 
 
+@lru_cache(maxsize=1)
+def _mac_motion_reader():
+    # Qt loads AppKit on Cocoa. Load it explicitly for headless Qt sessions, too.
+    ctypes.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
+    objc = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
+    pointer = ctypes.c_void_p
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.objc_getClass.restype = pointer
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = pointer
+    send_object = ctypes.CFUNCTYPE(pointer, pointer, pointer)(("objc_msgSend", objc))
+    send_bool = ctypes.CFUNCTYPE(ctypes.c_bool, pointer, pointer)(("objc_msgSend", objc))
+    workspace = send_object(objc.objc_getClass(b"NSWorkspace"), objc.sel_registerName(b"sharedWorkspace"))
+    selector = objc.sel_registerName(b"accessibilityDisplayShouldReduceMotion")
+    return lambda: bool(send_bool(workspace, selector))
+
+
 def reduced_motion():
-    """Follow Windows' client-area animations, including changes during a session."""
+    """Follow the system animation preference, including changes during a session."""
     global _preference_expires, _system_reduced
     app = QApplication.instance()
     override = app.property("meteorcraftReducedMotion") if app is not None else None
     if override is not None:
         return bool(override)
-    if sys.platform != "win32":
+    if sys.platform not in ("darwin", "win32"):
         return False
     now = monotonic()
     if now < _preference_expires:
         return _system_reduced
-    enabled = ctypes.c_int()
     try:
-        ok = ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
+        if sys.platform == "darwin":
+            _system_reduced = _mac_motion_reader()()
+        else:
+            enabled = ctypes.c_int()
+            ok = ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
+            _system_reduced = not (ok and enabled.value)
     except (AttributeError, OSError):
-        ok = False
-    _system_reduced = not (ok and enabled.value)
+        _system_reduced = True
     _preference_expires = now + 0.5
     return _system_reduced
 

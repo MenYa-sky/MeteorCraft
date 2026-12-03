@@ -1,6 +1,7 @@
 """Project lifecycle controller. Widgets never write project files."""
 from __future__ import annotations
 
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -576,6 +577,15 @@ class ProjectController(QtCore.QObject):
         if path:
             self.open_project(path)
 
+    def open_document(self, path: Path) -> bool:
+        if self.session.path is not None:
+            try:
+                if path.samefile(self.session.path):
+                    return True
+            except OSError:
+                pass
+        return self.open_project(path)
+
     def open_project(self, path: str | Path) -> bool:
         if not self._may_leave():
             return False
@@ -671,6 +681,45 @@ class ProjectController(QtCore.QObject):
         self.window.close()
 
 
+class ProjectApplication(QtWidgets.QApplication):
+    def __init__(self, argv):
+        self._open_requests = deque()
+        self._project_controller = None
+        self._opening_project = False
+        super().__init__(argv)
+        self._open_timer = QtCore.QTimer(self)
+        self._open_timer.setSingleShot(True)
+        self._open_timer.timeout.connect(self._open_next_project)
+
+    def event(self, event):
+        if event.type() == QtCore.QEvent.FileOpen and event.file():
+            path = Path(event.file())
+            if path.suffix.lower() == ".mcproj":
+                self._open_requests.append(path)
+                if self._project_controller is not None and not self._opening_project:
+                    self._open_timer.start(0)
+                return True
+        return super().event(event)
+
+    def dispatch_project_opens(self, controller):
+        self._project_controller = controller
+        if self._open_requests:
+            self._open_timer.start(0)
+
+    def _open_next_project(self):
+        # A native open request can arrive while another dialog runs its own event loop.
+        if self.activeModalWidget() is not None:
+            self._open_timer.start(100)
+            return
+        self._opening_project = True
+        try:
+            self._project_controller.open_document(self._open_requests.popleft())
+        finally:
+            self._opening_project = False
+            if self._open_requests:
+                self._open_timer.start(0)
+
+
 def run(session: ProjectSession, project: Path | None = None) -> int:
     from threading import Thread
     from meteor_align.formal_workspace import recover_workspaces
@@ -679,7 +728,7 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
     prepare_qt()
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
-    app = QtWidgets.QApplication([sys.argv[0]])
+    app = ProjectApplication([sys.argv[0]])
     app.setApplicationName("MeteorCraft")
     from . import __version__
     app.setApplicationVersion(__version__)
@@ -690,6 +739,10 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
     controller = ProjectController(session, window)
     app.aboutToQuit.connect(session.close)
     window.show()
+    if sys.platform == "darwin" and Path(__file__).resolve().parents[2].parent.name == "Contents":
+        from .macos_access import offer_full_disk_access
+        QtCore.QTimer.singleShot(0, lambda: offer_full_disk_access(window))
     if project is not None:
         QtCore.QTimer.singleShot(0, lambda: controller.open_project(project))
+    app.dispatch_project_opens(controller)
     return app.exec_()

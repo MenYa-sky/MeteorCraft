@@ -124,7 +124,20 @@ class _ButtonSurface(QObject):
         button = self.button
         tool = isinstance(button, QToolButton)
         option = QStyleOptionToolButton() if tool else QStyleOptionButton()
-        button.initStyleOption(option)
+        if sip.ispycreated(button):
+            button.initStyleOption(option)
+        else:
+            # Standard push buttons are constructed by QDialogButtonBox in C++.
+            option.initFrom(button)
+            option.text = button.text()
+            option.icon = button.icon()
+            option.iconSize = button.iconSize()
+            if button.isDefault():
+                option.features |= QStyleOptionButton.DefaultButton
+            if button.autoDefault():
+                option.features |= QStyleOptionButton.AutoDefaultButton
+            if button.isFlat():
+                option.features |= QStyleOptionButton.Flat
         option.state &= ~(QStyle.State_MouseOver | QStyle.State_Sunken)
         if state != "idle":
             option.state |= QStyle.State_MouseOver
@@ -229,7 +242,10 @@ class ControlMotionInstaller(QObject):
             widget._motion_surface = _ButtonSurface(widget)
         elif widget.isVisible() and widget.isEnabled():
             if kind in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick):
-                if event.button() == Qt.LeftButton and widget.hitButton(event.pos()):
+                if event.button() != Qt.LeftButton:
+                    return False
+                inside = widget.hitButton(event.pos()) if sip.ispycreated(widget) else widget.rect().contains(event.pos())
+                if inside:
                     ripple_for(widget).start(event.pos())
             elif kind == QEvent.KeyPress and not event.isAutoRepeat() and event.key() in ACTIVATION_KEYS:
                 ripple_for(widget).keyboard_armed = True
