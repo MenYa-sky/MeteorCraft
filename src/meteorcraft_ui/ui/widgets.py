@@ -207,13 +207,13 @@ def refresh_glyphs(root):
         _refresh_glyph(widget)
 
 
-_DITHER_SIZE = 64
-# A fixed, balanced threshold tile breaks up 8-bit bands without visible grain
-# or changes between repaints. Its thresholds stay strictly between 0 and 1.
-_HOME_DITHER = (
-    np.random.default_rng(0).permutation(_DITHER_SIZE ** 2)
-    .reshape(_DITHER_SIZE, _DITHER_SIZE).astype(np.float32) + 0.5
-) / (_DITHER_SIZE ** 2)
+_BACKDROP_STRIP = 64
+# Interleaved Gradient Noise provides aperiodic, high-frequency blue-noise-like
+# dithering across the full canvas with zero tiling or dark-gray clumping.
+_IGN_X = np.float32(0.06711056)
+_IGN_Y = np.float32(0.00583715)
+_IGN_SCALE = np.float32(52.9829189)
+_IGN_MAX = np.float32(0.999999)
 
 
 class HomeBackdrop(QWidget):
@@ -227,9 +227,12 @@ class HomeBackdrop(QWidget):
     def _render_backdrop(width, height, ratio, glow, base):
         pixel_width, pixel_height = ceil(width * ratio), ceil(height * ratio)
         radius = max(width, height) * ratio * 0.58
-        x2 = ((np.arange(pixel_width, dtype=np.float32) + 0.5 - width * ratio * 0.5) / radius) ** 2
-        y2 = ((np.arange(pixel_height, dtype=np.float32) + 0.5 - height * ratio * 0.44) / radius) ** 2
-        noise = np.tile(_HOME_DITHER, (1, ceil(pixel_width / _DITHER_SIZE)))[:, :pixel_width]
+        xs = np.arange(pixel_width, dtype=np.float32)
+        ys = np.arange(pixel_height, dtype=np.float32)
+        x2 = ((xs + 0.5 - width * ratio * 0.5) / radius) ** 2
+        y2 = ((ys + 0.5 - height * ratio * 0.44) / radius) ** 2
+        x_ign = xs * _IGN_X
+        y_ign = ys * _IGN_Y
         # Combine channels with equal endpoints so neutral themes are rounded once.
         channels = {}
         for shift, start, end in zip((16, 8, 0), QColor(glow).getRgb(), QColor(base).getRgb()):
@@ -239,17 +242,19 @@ class HomeBackdrop(QWidget):
         buffer.setsize(image.sizeInBytes())
         pixels = np.frombuffer(buffer, dtype=np.uint32).reshape(pixel_height, pixel_width)
 
-        for y in range(0, pixel_height, _DITHER_SIZE):
-            rows = slice(y, y + _DITHER_SIZE)
+        for y in range(0, pixel_height, _BACKDROP_STRIP):
+            rows = slice(y, y + _BACKDROP_STRIP)
             distance = y2[rows, None] + x2
             np.sqrt(distance, out=distance)
             np.minimum(distance, 1, out=distance)
             # Smoothstep joins the flat outer background with a zero slope.
             blend = distance * distance * (3 - 2 * distance)
+            noise = np.mod(_IGN_SCALE * np.mod(y_ign[rows, None] + x_ign, np.float32(1.0)), np.float32(1.0))
+            np.minimum(noise, _IGN_MAX, out=noise)
             block = pixels[rows]
             block.fill(0xff000000)
             for (start, end), mask in channels.items():
-                shade = (start + (end - start) * blend + noise[:len(blend)]).astype(np.uint32)
+                shade = (start + (end - start) * blend + noise).astype(np.uint32)
                 block |= shade * mask
 
         image.setDevicePixelRatio(ratio)
