@@ -106,6 +106,7 @@ class PanoramaPreviewView(ImageView):
                 self._pixmap.setTransform(QtGui.QTransform.fromScale(
                     image.width() / size.width(), image.height() / size.height()))
         if self._pixmap is not None and not self._changing_view:
+            self._fit = True
             self._changing_view = True
             try:
                 self.fitInView(self.sceneRect(), QtCore.Qt.KeepAspectRatio)
@@ -113,6 +114,15 @@ class PanoramaPreviewView(ImageView):
             finally:
                 self._changing_view = False
             self.frame_rotation(self.frame_angle)
+
+    def _refit_if_shown(self):
+        if self.isVisible() and self._fit and self._pixmap is not None:
+            self.fit_image()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._fit and self._pixmap is not None:
+            QtCore.QTimer.singleShot(0, self._refit_if_shown)
 
     def zoom(self, factor):
         if self._fit and self._source_image is not None and self._pixmap is not None:
