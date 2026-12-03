@@ -168,7 +168,7 @@ class ImageView(QGraphicsView):
         try:
             self._scrollbars(fit=True)
             if self._pixmap is not None:
-                self.fitInView(self._pixmap, Qt.KeepAspectRatio)
+                self.fitInView(self.sceneRect(), Qt.KeepAspectRatio)
                 self._show_zoom()
         finally:
             self._changing_view = False
