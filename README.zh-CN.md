@@ -1,12 +1,12 @@
 <p align="center"><img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="72" height="72" alt="MeteorCraft" /></p>
 <h1 align="center">MeteorCraft</h1>
 
-<p align="center">银河全景拼接、Hα 星云叠加与流星合成（Windows 桌面端）</p>
+<p align="center">银河全景拼接、Hα 星云叠加与流星合成（Windows / macOS 桌面端）</p>
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
 </p>
 
-MeteorCraft 面向星空摄影师，可在本地离线完成银河全景拼接（或导入外部全景 TIFF）、Hα 窄带星云对齐叠加与多帧流星合成，并统一导出 8/16 位无损分层成片。原片全程只读，支持深色／浅色双主题切换。
+MeteorCraft 面向星空摄影师，支持 Windows 与 macOS，可在本地离线完成银河全景拼接（或导入外部全景 TIFF）、Hα 窄带星云对齐叠加与多帧流星合成，并统一导出 8/16 位无损分层成片。原片全程只读，支持深色／浅色双主题切换。
 
 ## 实片与界面展示
 
@@ -32,12 +32,21 @@ MeteorCraft 面向星空摄影师，可在本地离线完成银河全景拼接�
 
 ## 下载安装
 
-前往 **[v1.2.1 发布页](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1)** 下载 Windows 64 位独立安装包 **`MeteorCraft-1.2.1-windows-x64.msi`**（内置全部运行环境与拼接工具，未做数字签名，安装后支持双击 `.mcproj` 打开工程）。
+| 平台 | 适用环境 | 安装包与发布页 | 说明 |
+| --- | --- | --- | --- |
+| **Windows** | Windows 64 位（x64） | [**MeteorCraft-1.2.1-windows-x64.msi**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1) | 内置全部运行环境与拼接工具，未做数字签名，支持双击 `.mcproj` 打开工程 |
+| **macOS** | Apple Silicon（M 系列），macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1-macos) | 独立安装包，未经 Developer ID 签名及 Apple 公证，首次打开可能出现系统安全提示（源码见 [`macos`](https://github.com/menh6306-cyber/MeteorCraft/tree/macos) 分支） |
 
-SHA-256 校验：
+SHA-256 校验（对照对应发布页公布的校验值）：
 
 ```powershell
+# Windows (PowerShell)
 Get-FileHash .\MeteorCraft-1.2.1-windows-x64.msi -Algorithm SHA256
+```
+
+```bash
+# macOS (Terminal)
+shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
 ```
 
 ## 核心特性

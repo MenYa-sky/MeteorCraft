@@ -1,12 +1,12 @@
 <p align="center"><img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="72" height="72" alt="MeteorCraft" /></p>
 <h1 align="center">MeteorCraft</h1>
 
-<p align="center">Milky Way Panorama Stitching, Hα Nebula Blending &amp; Meteor Compositing for Windows</p>
+<p align="center">Milky Way Panorama Stitching, Hα Nebula Blending &amp; Meteor Compositing for Windows &amp; macOS</p>
 <p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-MeteorCraft is an offline Windows desktop tool for astrophotographers. Stitch Milky Way panoramas (or import an external panorama TIFF), star-align multi-panel Hα narrowband nebulae and meteors captured across different times onto the same sky, and export 8/16-bit lossless layered TIFFs. Source files stay strictly read-only, with both dark and light themes included.
+MeteorCraft is an offline desktop tool for astrophotographers on Windows and macOS. Stitch Milky Way panoramas (or import an external panorama TIFF), star-align multi-panel Hα narrowband nebulae and meteors captured across different times onto the same sky, and export 8/16-bit lossless layered TIFFs. Source files stay strictly read-only, with both dark and light themes included.
 
 ## Showcase
 
@@ -32,12 +32,21 @@ MeteorCraft is an offline Windows desktop tool for astrophotographers. Stitch Mi
 
 ## Download &amp; Install
 
-Download the standalone Windows x64 installer **`MeteorCraft-1.2.1-windows-x64.msi`** from the **[v1.2.1 Release](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1)** (bundles Python, Qt, stitching tools, and models; unsigned; registers `.mcproj` file association).
+| Platform | Requirements | Installer &amp; Release | Notes |
+| --- | --- | --- | --- |
+| **Windows** | Windows 64-bit (x64) | [**MeteorCraft-1.2.1-windows-x64.msi**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1) | Standalone bundle (Python, Qt, stitching tools &amp; models); unsigned; registers `.mcproj` file association |
+| **macOS** | Apple Silicon (M-series), macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1-macos) | Standalone `.pkg` installer; not Developer ID signed or Apple notarized, so macOS may show a Gatekeeper prompt (source on the [`macos`](https://github.com/menh6306-cyber/MeteorCraft/tree/macos) branch) |
 
-Verify SHA-256 in PowerShell:
+Verify SHA-256 against the checksum on the corresponding release page:
 
 ```powershell
+# Windows (PowerShell)
 Get-FileHash .\MeteorCraft-1.2.1-windows-x64.msi -Algorithm SHA256
+```
+
+```bash
+# macOS (Terminal)
+shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
 ```
 
 ## Key Features
