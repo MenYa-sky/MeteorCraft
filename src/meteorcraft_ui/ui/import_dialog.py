@@ -1,9 +1,10 @@
 """Batch purpose chooser shared by both import buttons."""
 from PyQt5.QtCore import QEvent, Qt, pyqtSignal
 from PyQt5.QtGui import QColor
-from PyQt5.QtWidgets import QDialog, QGraphicsDropShadowEffect, QHBoxLayout, QPushButton, QVBoxLayout
+from PyQt5.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
 
 from .theme import TOKENS
+from .motion import PanelEntranceShadow
 from .widgets import HomeTile, frame, label
 
 
@@ -24,7 +25,7 @@ class ImportMaterialsDialog(QDialog):
         outer.setContentsMargins(32, 20, 32, 40)
         panel = frame("importMaterialsPanel")
         panel.setFixedSize(640, 320)
-        shadow = QGraphicsDropShadowEffect(panel)
+        shadow = PanelEntranceShadow(panel)
         shadow.setBlurRadius(32)
         shadow.setOffset(0, 12)
         shadow.setColor(QColor(TOKENS["float_shadow"]))
@@ -80,6 +81,11 @@ class ImportMaterialsDialog(QDialog):
         super().showEvent(event)
         self.move(self.parentWidget().frameGeometry().center() - self.rect().center())
         self.initial_card.setFocus(Qt.OtherFocusReason)
+        self._panel_shadow.play()
+
+    def hideEvent(self, event):
+        self._panel_shadow.finish()
+        super().hideEvent(event)
 
     def _choose(self, purpose):
         self.accept()

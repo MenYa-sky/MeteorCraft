@@ -7,6 +7,7 @@ import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets as W
 
 from .manual import scene_point, source_point
+from .motion import highlight
 from .panorama import ImageView
 from .theme import TOKENS
 from .widgets import label
@@ -88,13 +89,16 @@ class StarPairsDialog(W.QDialog):
         body = W.QWidget()
         pair_layout = W.QHBoxLayout(body)
         self.views = []
+        self._titles = []
         for index, name in enumerate(("素材", "共同底图")):
             preview, size, _ = self.images[index]
             view = PointView(self.project.display_rgb(preview), size)
             view.setAccessibleName(name)
             view.picked.connect(lambda point, side=index: self._pick(side, point))
             column = W.QVBoxLayout()
-            column.addWidget(label(name))
+            title = label(name)
+            column.addWidget(title)
+            self._titles.append(title)
             column.addWidget(view, 1)
             pair_layout.addLayout(column, 1)
             self.views.append(view)
@@ -150,6 +154,7 @@ class StarPairsDialog(W.QDialog):
                 point = stars[nearest].tolist()
         self.points[side].append(point)
         self._changed()
+        highlight(self._titles[1 - side])
 
     def _undo(self):
         if self.points[0]:
@@ -364,6 +369,7 @@ class StitchReviewDialog(W.QDialog):
             return
         self._history.pop()
         self._update_buttons()
+        highlight(self.editor.choice)
 
     def finish_selection(self):
         try:
@@ -393,6 +399,7 @@ class StitchReviewDialog(W.QDialog):
             self._load(target)
             self._history.append(previous)
             self._update_buttons()
+            highlight(self.editor.choice)
         except Exception as error:
             self._notice(str(error))
 

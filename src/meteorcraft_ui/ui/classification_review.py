@@ -4,6 +4,7 @@ from PyQt5 import QtWidgets
 
 from ..application.material_tasks import MaterialPreviewThread
 from .materials import Material, MaterialPreview, ROLES
+from .motion import highlight
 from .widgets import label
 
 
@@ -114,6 +115,7 @@ class ClassificationReview(QtWidgets.QDialog):
             self.accept()
         else:
             self._show_current()
+            highlight(self.photo_name)
 
     def done(self, code):
         if self.worker is not None:

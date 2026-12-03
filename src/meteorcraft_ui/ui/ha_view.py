@@ -6,6 +6,7 @@ from PyQt5.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QTransform
 from PyQt5.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QPushButton, QVBoxLayout
 
 from .ha_jobs import HaJob
+from .motion import highlight
 from .panorama import ImageView, PreviewImageView
 from .theme import TOKENS
 from .widgets import label
@@ -168,6 +169,7 @@ class ManualPairsDialog(QDialog):
         self._read_region = read_region
         self._files_dir = files_dir
         self._views = {}
+        self._titles = {}
         self._overview_buttons = {}
         layout = QVBoxLayout(self)
         self.instructions = label(wrap=True)
@@ -176,7 +178,8 @@ class ManualPairsDialog(QDialog):
         for kind, title, size, image in (("ha", "Hα 原图", source_size, source),
                                          ("base", "固定底图", target_size, target)):
             column = QVBoxLayout()
-            column.addWidget(label(title, "groupTitle"))
+            self._titles[kind] = label(title, "groupTitle")
+            column.addWidget(self._titles[kind])
             view = PairView(size, image, title)
             column.addWidget(view, 1)
             fit = QPushButton("适应画面")
@@ -217,6 +220,7 @@ class ManualPairsDialog(QDialog):
         self._pending = point
         self.source.show_overview()
         self._refresh()
+        highlight(self._titles["base"])
 
     def _target_point(self, x, y):
         if self._pending is not None:
@@ -228,6 +232,7 @@ class ManualPairsDialog(QDialog):
             self._pending = None
             self.target.show_overview()
             self._refresh()
+            highlight(self._titles["ha"])
 
     def _restore_overview(self, view):
         view.show_overview()

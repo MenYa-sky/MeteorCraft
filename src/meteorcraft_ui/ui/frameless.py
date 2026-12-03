@@ -3,10 +3,13 @@ import ctypes
 from ctypes import wintypes as wt
 import sys
 
+from PyQt5 import sip
 from PyQt5.QtCore import QEvent, QPoint, Qt
 from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPainter
 from PyQt5.QtWidgets import QApplication, QAbstractButton, QHBoxLayout, QWidget
 
+from .motion import HOVER_SETTLE_MS, SpringValue
+from .press_ripple import ripple_for
 from .theme import TOKENS
 
 
@@ -14,8 +17,11 @@ class CaptionButton(QAbstractButton):
     def __init__(self, action, window):
         super().__init__()
         self.action = action
+        self.setProperty("rippleRadius", 0)
         self.owner = window
         self.native_hover = False
+        self.pointer_hover = False
+        self.hover_fade = SpringValue(self, lambda _: self.update(), settle_ms=HOVER_SETTLE_MS)
         self.setFixedSize(46, TOKENS["header_height"])
         self.setFocusPolicy(Qt.TabFocus)
         families = QFontDatabase().families()
@@ -30,7 +36,7 @@ class CaptionButton(QAbstractButton):
         self.update()
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.WindowStateChange, QEvent.ActivationChange):
+        if event.type() in (QEvent.WindowStateChange, QEvent.ActivationChange) and not sip.isdeleted(self.owner):
             self.sync()
         return False
 
@@ -39,17 +45,38 @@ class CaptionButton(QAbstractButton):
         if event.type() in (QEvent.PaletteChange, QEvent.StyleChange):
             self.update()
 
+    def set_native_hover(self, active):
+        self.native_hover = active
+        self.hover_fade.move_to(float(active or self.pointer_hover))
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.pointer_hover = True
+        self.hover_fade.move_to(1)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.pointer_hover = False
+        self.hover_fade.move_to(float(self.native_hover))
+
+    def hideEvent(self, event):
+        self.pointer_hover = self.native_hover = False
+        self.hover_fade.snap(0)
+        super().hideEvent(event)
+
     def paintEvent(self, event):
         p = QPainter(self)
-        hover = self.native_hover or self.underMouse()
-        color = TOKENS["text_secondary" if self.owner.isActiveWindow() else "text_tertiary"]
-        if hover or self.isDown():
+        amount = 1.0 if self.isDown() else self.hover_fade.value
+        color = QColor(TOKENS["text_secondary" if self.owner.isActiveWindow() else "text_tertiary"])
+        if amount > 0:
+            p.setOpacity(amount)
             if self.action == "close":
                 p.fillRect(self.rect(), QColor(196, 43, 28, 204 if self.isDown() else 255))
-                color = "#ffffff"
+                color = QColor(*(round(c + (255 - c) * amount) for c in color.getRgb()[:3]))
             else:
                 p.fillRect(self.rect(), QColor(TOKENS["caption_press" if self.isDown() else "caption_hover"]))
-        p.setPen(QColor(color))
+            p.setOpacity(1)
+        p.setPen(color)
         restored = self.action == "max" and self.owner.isMaximized()
         if self.family:
             font = QFont(self.family)
@@ -194,12 +221,10 @@ class NativeFrame:
     def hover(self, button):
         if button is not self.hovered:
             if self.hovered:
-                self.hovered.native_hover = False
-                self.hovered.update()
+                self.hovered.set_native_hover(False)
             self.hovered = button
             if button:
-                button.native_hover = True
-                button.update()
+                button.set_native_hover(True)
 
     def event(self, kind, message):
         if not self.hwnd or bytes(kind) != b"windows_generic_MSG":
@@ -238,6 +263,7 @@ class NativeFrame:
             elif code in (0xA1, 0xA3) and button:
                 self.pressed = button
                 button.setDown(True)
+                ripple_for(button).start(button.mapFrom(self.window, self.local_point(msg.lParam)))
                 self.user.SetCapture(self.hwnd)
                 return True, 0
         elif code == 0x2A2:
@@ -252,6 +278,7 @@ class NativeFrame:
                 return True, 0
             self.pressed = None
             button.setDown(False)
+            ripple_for(button).release()
             self.hover(None)
             if code != 0x215:
                 self.user.ReleaseCapture()

@@ -1,10 +1,10 @@
 """The MeteorCraft home screen and project workspace."""
 
 from pathlib import Path
-from PyQt5.QtCore import QEvent, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
 from PyQt5.QtWidgets import (
-    QBoxLayout, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsView, QHBoxLayout, QLineEdit, QMainWindow, QMenu,
+    QBoxLayout, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPushButton, QShortcut, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -12,8 +12,10 @@ from .. import diagnostics
 from .export import ExportPage
 from .frameless import NativeFrame, WindowControls
 from .ha import HaPage
+from .home_motion import HomeBrand
 from .import_dialog import ImportMaterialsDialog
 from .materials import MaterialsPage, _can_preview_drop, _collect_dropped_tiffs
+from .navigation_motion import ChromeTransition, NavigationMarker
 from .meteors import MeteorPage
 from .preparation import PanoramaPreparation
 from .settings import SettingsPage
@@ -21,8 +23,10 @@ from .tasks import TasksPage
 from .task_progress import TaskProgress
 from .theme import TOKENS
 from .widgets import (
-    BRAND_ASSET, HomeBackdrop, HomeTile, NavigationButton, ProjectTitle, bind_glyph, brand_pixmap, frame, label,
+    BRAND_ASSET, ErrorStripe, HomeBackdrop, HomeTile, NavigationButton, ProjectTitle, SaveStatus,
+    bind_glyph, brand_pixmap, frame, label,
 )
+from .workflow_motion import MaterialDropOverlay
 
 
 PAGES = {
@@ -205,12 +209,16 @@ class MainWindow(QMainWindow):
         if not self._tasks_open:
             self._tasks_open = True
             self._drop_overlay.hide()
+            self._page_cue.cancel()
+            self._drawer_cue.cancel()
+            self._header_cue.cancel()
             self._materials.set_active(False)
             self._meteors.set_active(False)
             self._export.set_active(False)
             self._nav_buttons["settings"].setChecked(True)
             self._stage_pages.setCurrentWidget(self._tasks)
             self._update_responsive_layout()
+            self._nav_marker.select("settings", animate=True)
             self._tasks.back_button.setFocus(Qt.OtherFocusReason)
         self.tasks_requested.emit()
 
@@ -361,9 +369,8 @@ class MainWindow(QMainWindow):
         self.import_materials_requested.emit("meteor")
 
     def _build_drop_overlay(self):
-        overlay = frame("materialsDropOverlay")
-        overlay.setParent(self._workspace)
-        overlay.setAttribute(Qt.WA_TransparentForMouseEvents)
+        overlay = MaterialDropOverlay(self._workspace)
+        overlay.setObjectName("materialsDropOverlay")
         layout = QVBoxLayout(overlay)
         layout.setContentsMargins(12, 12, 12, 20)
         layout.addStretch()
@@ -427,6 +434,7 @@ class MainWindow(QMainWindow):
 
         event.setDropAction(Qt.CopyAction)
         event.accept()
+        self._drop_overlay.confirm_drop()
         default_purpose = {"ha": "ha", "meteors": "meteor"}.get(self._current_page, "base")
         project_path = self._project_path
         dialog = ImportMaterialsDialog(default_purpose, self)
@@ -452,14 +460,11 @@ class MainWindow(QMainWindow):
         self.undo_button.setEnabled(can_undo and not self._task_kind)
         self.redo_button.setEnabled(can_redo and not self._task_kind)
 
-    def set_save_state(self, dirty: bool, saved_at: str = ""):
-        text = "● 有未保存修改" if dirty else f"已保存 {saved_at}".strip()
-        self._save_state.setText(text)
-        self._save_state.setProperty("role", "dirty" if dirty else "caption")
-        self._save_state.style().unpolish(self._save_state)
-        self._save_state.style().polish(self._save_state)
+    def set_save_state(self, dirty: bool, saved_at: str = "", *, confirmed_change=False):
+        self._save_state.set_state(dirty, saved_at, confirmed_change=confirmed_change)
 
     def show_error(self, message: str):
+        changed = not self._banner.isVisible() or self._banner_text.text() != message
         if message:
             diagnostics.record("界面报错", message)
         self._banner_text.setText(message)
@@ -467,6 +472,8 @@ class MainWindow(QMainWindow):
         if message:
             self._position_banner()
             self._banner.raise_()
+            if changed:
+                self._error_stripe.announce()
 
     def _position_banner(self):
         root = self.centralWidget()
@@ -487,6 +494,9 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, "_workspace"):
+            self._drawer_cue.cancel()
+            self._header_cue.cancel()
+            self._page_cue.cancel()
             self._update_responsive_layout()
         if hasattr(self, "_loading"):
             self._loading.setGeometry(self.centralWidget().rect())
@@ -504,10 +514,8 @@ class MainWindow(QMainWindow):
         self._banner_shadow = shadow
         row = QHBoxLayout(container)
         row.setContentsMargins(10, 10, 10, 10)
-        stripe = QWidget()
-        stripe.setObjectName("errorStripe")
-        stripe.setFixedWidth(3)
-        row.addWidget(stripe)
+        self._error_stripe = ErrorStripe()
+        row.addWidget(self._error_stripe)
         self._banner_text = label(role="error", wrap=True)
         self._banner_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         row.addWidget(self._banner_text, 1)
@@ -526,9 +534,7 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
         layout.addStretch(1)
 
-        icon = label()
-        icon.setFixedSize(68, 68)
-        icon.setPixmap(brand_pixmap(68))
+        icon = HomeBrand(BRAND_ASSET)
         shadow = QGraphicsDropShadowEffect(icon)
         shadow.setBlurRadius(24)
         shadow.setOffset(0, 10)
@@ -543,7 +549,8 @@ class MainWindow(QMainWindow):
         title.setFont(title_font)
         layout.addWidget(title, 0, Qt.AlignHCenter)
         layout.addSpacing(6)
-        layout.addWidget(label("星空全景拼接与流星合成", "muted"), 0, Qt.AlignHCenter)
+        subtitle = label("星空全景拼接与流星合成", "muted")
+        layout.addWidget(subtitle, 0, Qt.AlignHCenter)
         layout.addSpacing(31)
 
         actions = QHBoxLayout()
@@ -559,7 +566,9 @@ class MainWindow(QMainWindow):
         layout.addLayout(actions)
 
         layout.addSpacing(24)
-        layout.addWidget(label("支持 8／16 位 RGB TIFF · 原片只读", "homeFoot"), 0, Qt.AlignHCenter)
+        foot = label("支持 8／16 位 RGB TIFF · 原片只读", "homeFoot")
+        layout.addWidget(foot, 0, Qt.AlignHCenter)
+        icon.bind_content(title, subtitle, new, open_project, foot)
         layout.addStretch(1)
         self._home_bar = QWidget(home)
         self._home_bar.setGeometry(0, 0, home.width(), TOKENS["header_height"])
@@ -600,7 +609,7 @@ class MainWindow(QMainWindow):
         self._export.choose_directory_requested.connect(self.export_choose_directory_requested.emit)
         self._export.open_directory_requested.connect(self.export_open_directory_requested.emit)
         self._export.navigation_requested.connect(self.export_navigation_requested.emit)
-        self._export.expanded_requested.connect(self._update_responsive_layout)
+        self._export.expanded_requested.connect(self._canvas_expansion_changed)
         self._export.issue_located.connect(self._show_export_issue)
 
 
@@ -637,11 +646,11 @@ class MainWindow(QMainWindow):
         self._meteors.preview_requested.connect(self.meteor_preview_requested.emit)
         self._meteors.import_requested.connect(self._import_meteors)
         self._meteors.navigate_requested.connect(self._navigate_from_meteors)
-        self._meteors.expand_requested.connect(self._update_responsive_layout)
+        self._meteors.expand_requested.connect(self._canvas_expansion_changed)
         self._meteors.cancel_requested.connect(self.cancel_processing_requested.emit)
         self._stage_pages.addWidget(self._meteors)
         self._ha = HaPage()
-        self._ha.expanded_changed.connect(self._update_responsive_layout)
+        self._ha.expanded_changed.connect(self._canvas_expansion_changed)
         self._ha.processing_changed.connect(self.set_processing_state)
         self._ha.task_failed.connect(self.show_error)
         self._stage_pages.addWidget(self._ha.stage)
@@ -657,6 +666,9 @@ class MainWindow(QMainWindow):
         body.addWidget(self._stage_pages, 1)
         self._inspector = self._build_inspector()
         body.addWidget(self._inspector)
+        self._drawer_cue = ChromeTransition(workspace, QPoint(4, 0))
+        self._header_cue = ChromeTransition(workspace, QPoint(0, -4))
+        self._page_cue = ChromeTransition(workspace, QPoint(-4, 0))
 
         # Let TIFF drops reach the window when they land on a graphics canvas.
         for view in workspace.findChildren(QGraphicsView):
@@ -726,6 +738,7 @@ class MainWindow(QMainWindow):
         self._summary.hide()
         self._summary.clicked.connect(lambda: self._navigate("materials"))
         self._set_material_count(0)
+        self._nav_marker = NavigationMarker(sidebar, self._nav_buttons)
         return sidebar
 
     def _set_material_count(self, count):
@@ -755,7 +768,7 @@ class MainWindow(QMainWindow):
         title_row.setSpacing(10)
         self._name = ProjectTitle()
         title_row.addWidget(self._name)
-        self._save_state = label(role="caption")
+        self._save_state = SaveStatus()
         self._save_state.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._save_state.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
         title_row.addWidget(self._save_state)
@@ -764,12 +777,18 @@ class MainWindow(QMainWindow):
 
         self._drawer_button = QPushButton("上下文面板")
         self._drawer_button.setCheckable(True)
-        self._drawer_button.toggled.connect(self._toggle_drawer)
+        self._drawer_button.clicked.connect(lambda visible: self._toggle_drawer(visible, animate=True))
         row.addWidget(self._drawer_button)
-        self.undo_button = QPushButton("撤销")
-        self.redo_button = QPushButton("重做")
-        for button, key in ((self.undo_button, "Ctrl+Z"), (self.redo_button, "Ctrl+Y")):
-            button.setToolTip(f"{button.text()}（{key}）")
+        self.undo_button = QPushButton()
+        self.redo_button = QPushButton()
+        for button, glyph, name, key in ((self.undo_button, "undo", "撤销", "Ctrl+Z"),
+                                         (self.redo_button, "redo", "重做", "Ctrl+Y")):
+            bind_glyph(button, glyph, 18, disabled_token="text_tertiary")
+            button.setIconSize(QSize(18, 18))
+            button.setFixedWidth(TOKENS["control_md"])
+            button.setAccessibleName(name)
+            button.setToolTip(f"{name}（{key}）")
+            button.setProperty("historyIcon", True)
             button.setProperty("headerSecondary", True)
             button.clicked.connect(lambda checked=False, redo=button is self.redo_button: self.history_requested.emit(redo))
             row.addWidget(button)
@@ -798,9 +817,12 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(14, 14, 14, 14)
         self._inspector_pages = QStackedWidget()
         self._inspector_pages.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self._inspector_titles = {}
         for page in (self._materials.inspector, self._panorama.context, self._ha.inspector,
                      self._meteors.inspector, self._export.inspector):
             self._inspector_pages.addWidget(page)
+            self._inspector_titles[page] = next(
+                (title for title in page.findChildren(QLabel) if title.property("role") == "tileTitle"), None)
         outer.addWidget(self._inspector_pages)
         return inspector
 
@@ -813,24 +835,27 @@ class MainWindow(QMainWindow):
     def _navigate(self, key):
         if self._tasks_open or key != self._current_page:
             if self._ha.busy and self._current_page == "ha":
-                self._nav_buttons["ha"].setChecked(True)
+                self._nav_buttons["settings" if self._tasks_open else "ha"].setChecked(True)
                 self.show_error("Hα 任务正在运行，请等待完成或取消任务后切换页面。")
                 return
             if self._meteors.block_manual_draft():
-                self._nav_buttons[self._current_page].setChecked(True)
+                self._nav_buttons["settings" if self._tasks_open else self._current_page].setChecked(True)
                 return
             changed = key != self._current_page
-            self._select_page(key)
+            self._select_page(key, animate=True)
             if changed:
                 self.page_requested.emit(key)
 
-    def _select_page(self, key):
+    def _select_page(self, key, *, animate=False):
         entering_settings = key == "settings" and self._stage_pages.currentWidget() != self._settings
         changing_page = self._tasks_open or key != self._current_page
         self._tasks_open = False
         if changing_page:
             self._drawer_open = False
             self._drop_overlay.hide()
+            self._drawer_cue.cancel()
+            self._header_cue.cancel()
+            self._page_cue.cancel()
         self._current_page = key
         self._meteors.set_active(key == "meteors")
         self._export.set_active(key == "export")
@@ -846,20 +871,37 @@ class MainWindow(QMainWindow):
         self._stage_pages.setCurrentWidget(stages[key])
         if key in inspectors:
             self._inspector_pages.setCurrentWidget(inspectors[key])
-        self._update_responsive_layout()
+        if animate and changing_page and key in inspectors:
+            self._page_cue.switch(self._inspector_titles[inspectors[key]], True, self._update_responsive_layout)
+        else:
+            self._update_responsive_layout()
+        self._nav_marker.select(key, animate=animate and changing_page)
         nav = self._nav_buttons[key]
         if changing_page and (not nav.hasFocus() or key == "ha" and not nav.property("keyboardFocus")):
             stages[key].setFocus(Qt.OtherFocusReason)
         if entering_settings:
             self.settings_requested.emit()
 
+    def _canvas_expansion_changed(self, expanded):
+        current = {"ha": self._ha, "meteors": self._meteors, "export": self._export}.get(self._current_page)
+        if current is self.sender() and self._workspace.isVisible():
+            self._header_cue.switch(self._save_state, not expanded, self._update_responsive_layout)
+        else:
+            self._update_responsive_layout()
+
     def _show_export_issue(self):
         if self._drawer_open:
-            self._drawer_button.setChecked(False)
+            self._toggle_drawer(False)
 
-    def _toggle_drawer(self, visible):
+    def _toggle_drawer(self, visible, *, animate=False):
+        changed = self._drawer_open != visible
         self._drawer_open = visible
-        self._update_responsive_layout()
+        self._page_cue.cancel()
+        if animate and changed and self._drawer_button.isVisible():
+            title = self._inspector_titles.get(self._inspector_pages.currentWidget())
+            self._drawer_cue.switch(title, visible, self._update_responsive_layout)
+        else:
+            self._update_responsive_layout()
 
     def _update_responsive_layout(self):
         width = self.width()

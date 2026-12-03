@@ -11,13 +11,16 @@ from PyQt5.QtCore import (
 from PyQt5.QtGui import QColor, QImage, QPixmap
 from PyQt5.QtWidgets import (
     QAction, QAbstractItemView, QBoxLayout, QButtonGroup, QComboBox, QHeaderView, QHBoxLayout,
-    QLineEdit, QMenu, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate, QTableView,
-    QToolButton, QVBoxLayout, QWidget,
+    QLineEdit, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
+    QVBoxLayout, QWidget,
 )
 
 from .import_dialog import ImportMaterialsDialog
+from .item_hover import HoverMenu
+from .motion import highlight
 from .theme import TOKENS
 from .widgets import bind_glyph, frame, glyph_pixmap, label, scroll_area, set_action_height
+from .workflow_motion import DisclosureArrow, DisclosureButton, MaterialTable
 
 
 PURPOSES = {"base": "底图照片", "ha": "Hα 照片", "meteor": "流星照片", "unknown": "用途待确认"}
@@ -404,8 +407,8 @@ def detail_group(title, *, expanded=True, hint="", summary=None):
     card = frame("group")
     layout = QVBoxLayout(card)
     layout.setContentsMargins(12, 7, 12, 8)
-    layout.setSpacing(8)
-    toggle = QToolButton()
+    layout.setSpacing(0)
+    toggle = DisclosureButton()
     toggle.setAccessibleName(title)
     toggle.setProperty("role", "group")
     toggle.setFixedHeight(24)
@@ -416,7 +419,7 @@ def detail_group(title, *, expanded=True, hint="", summary=None):
     toggle_row.setContentsMargins(0, 0, 0, 0)
     toggle_row.setSpacing(6)
     caption = label(title, "groupTitle")
-    arrow = label("⌄" if expanded else "›", "groupArrow")
+    arrow = DisclosureArrow()
     for child in (caption, arrow):
         child.setAttribute(Qt.WA_TransparentForMouseEvents)
     toggle_row.addWidget(caption)
@@ -429,15 +432,13 @@ def detail_group(title, *, expanded=True, hint="", summary=None):
     toggle_row.addWidget(arrow)
     layout.addWidget(toggle)
     if hint:
+        layout.addSpacing(8)
         layout.addWidget(label(hint, "groupHint", wrap=True))
     body = QWidget()
     body_layout = QVBoxLayout(body)
     body_layout.setContentsMargins(0, 0, 0, 0)
     body_layout.setSpacing(8)
-    layout.addWidget(body)
-    body.setVisible(expanded)
-    toggle.toggled.connect(body.setVisible)
-    toggle.toggled.connect(lambda opened: arrow.setText("⌄" if opened else "›"))
+    layout.addWidget(toggle.bind_body(body, arrow))
     return card, body_layout
 
 
@@ -811,7 +812,7 @@ class MaterialsPage(QWidget):
 
         self.stack = QStackedWidget()
         self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
-        self.table = QTableView()
+        self.table = MaterialTable()
         self.table.setObjectName("materialsTable")
         self.table.setAccessibleName("工程素材")
         self.table.setShowGrid(False)
@@ -828,6 +829,7 @@ class MaterialsPage(QWidget):
         self.model = MaterialsModel(self)
         self.model.enabled_requested.connect(self.enabled_requested.emit)
         self.table.setModel(self.model)
+        self.model.modelAboutToBeReset.connect(self.table.stop_import_feedback)
         self.table.setItemDelegateForColumn(self.model.THUMBNAIL, MaterialThumbnailDelegate(self.table))
         self.table.setMouseTracking(True)
         self._hover_row = -1
@@ -847,7 +849,7 @@ class MaterialsPage(QWidget):
         self.remove_materials_action.triggered.connect(self.remove_requested.emit)
         self.relink_material_action = QAction("重关联原照片…", self)
         self.relink_material_action.triggered.connect(self.relink_requested.emit)
-        self.manage_menu = QMenu(self.inspector.manage_materials)
+        self.manage_menu = HoverMenu(self.inspector.manage_materials)
         self.manage_menu.addAction(self.remove_materials_action)
         self.manage_menu.addAction(self.relink_material_action)
         self.inspector.manage_materials.setMenu(self.manage_menu)
@@ -898,6 +900,22 @@ class MaterialsPage(QWidget):
         self.toolbar.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
         self.search.setMaximumWidth(200 if horizontal else 16777215)
 
+    def import_completed(self, purpose, source_ids):
+        if not self.isVisible() or not source_ids:
+            return
+        if self.table.isVisible():
+            affected = set(source_ids)
+            viewport = self.table.viewport().rect()
+            first = max(0, self.table.rowAt(0))
+            for row in range(first, self.model.rowCount()):
+                if self.table.rowViewportPosition(row) >= viewport.height():
+                    break
+                if self.model.rows[row].source_id in affected:
+                    self.table.confirm_import(row)
+                    return
+        if purpose in self.purpose_buttons:
+            highlight(self.purpose_buttons[purpose])
+
     def eventFilter(self, watched, event):
         if watched is self.table.viewport() and event.type() in (QEvent.MouseMove, QEvent.Leave):
             row = self.table.indexAt(event.pos()).row() if event.type() == QEvent.MouseMove else -1
@@ -906,8 +924,6 @@ class MaterialsPage(QWidget):
                     button = self.table.indexWidget(self.model.index(number, self.model.REMOVE))
                     if button is not None:
                         button.setProperty("rowHover", active)
-                        button.style().unpolish(button)
-                        button.style().polish(button)
                 self._hover_row = row
         if event.type() in (QEvent.Show, QEvent.Resize) and watched is self.table.viewport():
             self._queue_visible_thumbnails()

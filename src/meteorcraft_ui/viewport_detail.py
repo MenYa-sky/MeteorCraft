@@ -10,6 +10,8 @@ from tempfile import TemporaryDirectory
 from PyQt5 import QtCore, QtGui, QtWidgets, sip
 from meteor_align import storage
 
+from .ui.motion import reduced_motion
+
 
 @dataclass(frozen=True)
 class _Request:
@@ -162,7 +164,8 @@ class _DetailWaitHint(QtWidgets.QWidget):
         self.clock.start()
         self.show()
         self.raise_()
-        self.spinner.start()
+        if not reduced_motion():
+            self.spinner.start()
 
     def hideEvent(self, event):
         self.spinner.stop()

@@ -12,6 +12,8 @@ from PyQt5.QtWidgets import (
 from meteor_align.desktop_stitch import export_requirements, export_size
 from meteor_align.panorama_output import DEFAULTS, normalize
 
+from .motion import highlight
+
 
 class StitchExportDialog(QDialog):
     def __init__(self, native_size, parent=None, *, composition=None, default_directory=None, source_profile_name=None, pair_plan=None):
@@ -157,8 +159,11 @@ class StitchExportDialog(QDialog):
         self._form.addWidget(field, row, 1)
 
     def _show_row(self, field, show):
+        newly_exposed = show and field.isHidden() and self.isVisible()
         self._labels[field].setVisible(show)
         field.setVisible(show)
+        if newly_exposed:
+            highlight(field)
 
     def _select_workspace(self, index):
         value = self.work_drive.itemData(index)

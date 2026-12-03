@@ -4,6 +4,7 @@ from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QAbstractItemView, QFrame, QListView, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
 
 from .ha_thumbnails import ThumbnailLoader
+from .item_hover import IndexHover
 from .theme import TOKENS
 
 
@@ -42,14 +43,16 @@ class LayerCard(QStyledItemDelegate):
         thumbs = view.loader.get(key) if key else None
         enabled = index.data(Qt.CheckStateRole) == Qt.Checked
         selected = bool(option.state & QStyle.State_Selected)
-        hovered = bool(option.state & QStyle.State_MouseOver)
         painter.save()
         painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         card = card_rect(option.rect)
         shape = QPainterPath()
         shape.addRoundedRect(QRectF(card), 7, 7)
         painter.setClipPath(shape)
-        painter.fillPath(shape, QColor(TOKENS["surface_card_hover" if hovered else "surface_card"]))
+        painter.fillPath(shape, QColor(TOKENS["surface_card"]))
+        hover = QColor(TOKENS["surface_card_hover"])
+        hover.setAlphaF(view.card_hover.value(index))
+        painter.fillPath(shape, hover)
         image = QRect(card.left(), card.top(), card.width(), card.height() - 43)
         painter.fillRect(image, QColor(TOKENS["recessed"]))
         if thumbs:
@@ -122,7 +125,7 @@ class HaStrip(QListWidget):
         self.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.setAcceptDrops(False)
         self.viewport().setAcceptDrops(False)
-        self.setMouseTracking(True)
+        self.card_hover = IndexHover(self)
         self.loader = ThumbnailLoader(self)
         self.loader.ready.connect(self._thumbnail_ready)
         self.setItemDelegate(LayerCard(self))

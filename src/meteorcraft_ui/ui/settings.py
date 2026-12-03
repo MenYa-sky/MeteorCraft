@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import (
 
 from .. import __version__
 from .materials import detail_group
+from .motion import highlight
 from .theme import TOKENS
 from .widgets import bind_glyph, frame, label, scroll_area
 
@@ -181,8 +182,11 @@ class StorageCard(QWidget):
             text += f" · 全项目占用 {_byte_text(result['project_cache_bytes'])}"
         if "filesystem_free_bytes" in result:
             text += f" · 可用 {_byte_text(result['filesystem_free_bytes'])}"
+        changed = self.usage.text() != text
         self.usage.setText(text)
         self.usage.show()
+        if changed:
+            highlight(self.usage)
 
     def set_access(self, loaded, busy):
         self.limit.setEnabled(loaded and not busy)
@@ -395,7 +399,10 @@ class SettingsPage(QWidget):
         self._refresh_access()
 
     def set_message(self, text):
+        changed = self.feedback.text() != text
         self.feedback.setText(text)
+        if changed and text:
+            highlight(self.feedback)
 
     def _changed(self):
         if not self._updating:

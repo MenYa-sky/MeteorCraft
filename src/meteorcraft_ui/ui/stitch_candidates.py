@@ -7,6 +7,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets as W
 from meteor_align.display_color import display_pixels, embedded_profile, tiff_is_linear_srgb
 from meteor_align.detail_cache import read_window
 from ..application.manual import validate_polygon
+from .workflow_motion import confirm_review
 
 
 class Vertex(W.QGraphicsEllipseItem):
@@ -120,9 +121,10 @@ class CandidateEditor(W.QWidget):
         self.redraw()
 
     def decide(self, decision):
-        if self.index >= 0:
+        if self.index >= 0 and self.rows[self.index].get("decision", "pending") != decision:
             self.rows[self.index]["decision"] = decision
             self.redraw()
+            confirm_review(self.status)
 
     def decisions(self):
         for row in self.rows:

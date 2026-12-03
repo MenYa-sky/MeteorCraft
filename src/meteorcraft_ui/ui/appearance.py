@@ -5,6 +5,7 @@ from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import QApplication, QWidget
 
 from meteor_align.storage import settings_home
+from .motion import reduced_motion
 from .theme import apply_theme
 from .widgets import refresh_glyphs
 
@@ -59,7 +60,7 @@ def change_theme(window, mode):
 
     host = window.centralWidget()
     # On a quick second change, grab the visible mixture before retiring the first fade.
-    snapshot = host.grab() if host.isVisible() else None
+    snapshot = host.grab() if host.isVisible() and not reduced_motion() else None
     for earlier in host.findChildren(_ThemeFade, options=Qt.FindDirectChildrenOnly):
         earlier.close()
     fade = _ThemeFade(host, snapshot) if snapshot is not None else None

@@ -248,7 +248,13 @@ class MaterialControllerTests(unittest.TestCase):
         self.assertIs(page.switch_canvas.parentWidget(), page.adopt_button.parentWidget())
         body = page.external_import.parentWidget()
         self.assertIs(body, page.calibrate_reference.parentWidget())
-        self.assertEqual(body.parentWidget().findChild(QtWidgets.QToolButton).accessibleName(), "底图来源")
+        source_toggle, = (button for button in page.context.findChildren(QtWidgets.QToolButton)
+                          if button.accessibleName() == "底图来源")
+        source_toggle.setChecked(False)
+        self.assertFalse(page.external_import.isVisible())
+        self.assertTrue(page.switch_canvas.isVisible())
+        source_toggle.setChecked(True)
+        self.assertTrue(page.external_import.isVisible())
         self.assertFalse(page.toolbar.isAncestorOf(page.switch_canvas))
         for external_view in (False, True, False):
             page.switch_canvas.click()
@@ -285,12 +291,18 @@ class MaterialControllerTests(unittest.TestCase):
         self.assertEqual(self.window.current_page, "meteors")
         self.assertEqual(self.window._ha._target, record)
         self.assertEqual(self.window._ha._state["base"]["kind"], "project")
-        self.assertTrue(self.window._ha.empty_canvas.isHidden())
         self.assertTrue(self.window._ha.panorama_button.isHidden())
         meteor = self.window._meteors
         self.assertEqual(meteor.action_state()[0], "导入流星照片")
         self.assertFalse(meteor.reference_button.isEnabled())
         self.assertTrue(meteor.sky_mask_button.isVisible())
+
+        self.window._navigate("ha")
+        ha = self.window._ha
+        self.wait_until(lambda: ha._overview is not None and not ha.busy)
+        self.assertTrue(ha.empty_canvas.isHidden())
+        self.assertTrue(ha.image.isVisible())
+        self.assertEqual(ha._overview[1], "base")
 
     def test_ha_page_import_adopt_restore_and_material_participation(self):
         from meteor_align import target_sky

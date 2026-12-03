@@ -100,6 +100,7 @@ class TasksUiTests(unittest.TestCase):
             bar = self.window.progress_overlay.total_progress
             self.assertTrue(bar.isVisible())
             self.assertEqual((bar.value(), bar.maximum()), (1, 100))
+            self.assertFalse(bar._complete)
             self.window.set_processing_state(True, 78, 100, "写入文件")
             self.assertEqual((bar.value(), bar.maximum()), (78, 100))
             self.assertRegex(self.window.progress_overlay.elapsed_label.text(), r"^78%\s+\d{2}:\d{2}$")
@@ -107,6 +108,8 @@ class TasksUiTests(unittest.TestCase):
             self.window.set_processing_state(False)
             self.assertTrue(bar.isVisible())
             self.assertEqual(bar.value(), 100)
+            self.assertTrue(bar._complete)
+            self.assertFalse(bar._timer.isActive())
             self.assertRegex(self.window.progress_overlay.elapsed_label.text(), r"^100%\s+\d{2}:\d{2}$")
 
     def test_current_stop_uses_the_existing_cancel_lifecycle(self):

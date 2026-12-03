@@ -3,9 +3,11 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from ..application.panorama import PROJECTION_LABELS
 from .materials import detail_group
+from .motion import highlight, reveal
 from .panorama import ImageView
 from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, frame, label, scroll_area, set_action_height
+from .workflow_motion import EmptyPreviewExit
 
 
 class PanoramaChoice(QtWidgets.QComboBox):
@@ -36,6 +38,7 @@ class _LocalAngleSlider(QtWidgets.QSlider):
 class PanoramaPreviewView(ImageView):
     """Keep the display raster matched to the viewport's physical pixels."""
     image_replaced = QtCore.pyqtSignal()
+    first_preview = QtCore.pyqtSignal()
 
     def __init__(self):
         self._source_image = None
@@ -47,8 +50,10 @@ class PanoramaPreviewView(ImageView):
         self.empty_state = CanvasEmptyState("panorama", "生成底图预览后在此显示")
         self.empty_message = self.empty_state.hint
         empty.addWidget(self.empty_state)
+        self.empty_exit = EmptyPreviewExit(self.viewport(), self.empty_state)
 
     def set_image(self, image, frame_scale=1.):
+        leaving_empty = self.empty_exit.prepare(image is not None and not image.isNull())
         self.image_replaced.emit()
         self._source_image = image
         self.frame_angle = 0.
@@ -56,6 +61,9 @@ class PanoramaPreviewView(ImageView):
         self._fit = True
         super().set_image(image)
         self.empty_state.setVisible(self._pixmap is None)
+        if leaving_empty:
+            self.empty_exit.play()
+            self.first_preview.emit()
 
     def replace_framed_image(self, image):
         if self._fit or self._source_image is None:
@@ -177,10 +185,13 @@ class PanoramaPreparation(QtCore.QObject):
         self.view.empty_state.add_action(self.empty_materials)
         self.preview_stack = QtWidgets.QStackedWidget()
         self.external_view = PanoramaPreviewView()
+        for view in (self.view, self.external_view):
+            view.first_preview.connect(lambda pane=view: reveal(self.status) if pane.isVisible() else None)
         self.preview_stack.addWidget(self.view)
         self.preview_stack.addWidget(self.external_view)
         canvas.body.addWidget(self.preview_stack, 1)
         self._external_key = None
+        self._project_path = None
         self._external_job = None
         self._layout_state = None
         self.detail_toggle = QtWidgets.QCheckBox("滚轮放大时显示高清细节")
@@ -329,6 +340,10 @@ class PanoramaPreparation(QtCore.QObject):
             self.update(*self._layout_state)
 
     def set_shared_reference(self, record, project_path):
+        if self._project_path != project_path:
+            self._project_path = project_path
+            self.view.empty_exit.reset()
+            self.external_view.empty_exit.reset()
         key = (project_path, tuple(record["image_signature"])) if record else None
         if key == self._external_key:
             return
@@ -351,6 +366,8 @@ class PanoramaPreparation(QtCore.QObject):
             self.external_view.set_image(image)
             self.external_view.empty_message.setText(error)
 
+    def confirm_base_adoption(self):
+        highlight(self.step if self.step.isVisible() else self.status)
 
     def show_detail_error(self, message=""):
         if message and "接缝" in message:

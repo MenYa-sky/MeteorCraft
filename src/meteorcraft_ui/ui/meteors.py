@@ -16,9 +16,11 @@ from ..application.relative_tools import reference_for
 from ..application.session import ProjectError
 from .manual import ManualDialog, manual_outline, scene_point, source_point
 from .materials import _record, _text, detail_group
+from .motion import highlight, reveal
 from .panorama import CanvasZoomBar, PreviewImageView, ResetLabel
 from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, PhotoStepper, frame, label, scroll_area, set_action_height
+from .workflow_motion import EmptyPreviewExit, confirm_review
 
 
 VIEWS = {
@@ -273,6 +275,7 @@ class MeteorCanvas(CanvasStage):
         self.retry.hide()
         empty.add_action(self.retry)
         self.stack.addWidget(empty)
+        self.empty_exit = EmptyPreviewExit(self.stack, empty)
         image_area = QWidget()
         layers = QGridLayout(image_area)
         layers.setContentsMargins(0, 0, 0, 0)
@@ -319,6 +322,7 @@ class MeteorCanvas(CanvasStage):
     def set_preview(self, image, source_size, title, message=""):
         self.show_detail_error()
         ready = image is not None and not image.isNull()
+        leaving_empty = self.empty_exit.prepare(ready)
         self.image.set_preview(image, source_size)
         self.image.setAccessibleDescription(title)
         self.placeholder.setText(message)
@@ -327,6 +331,9 @@ class MeteorCanvas(CanvasStage):
         self.legend.setVisible(ready and self.width() >= 378)
         for control in (self.fit, self.pixels, self.minus, self.plus):
             control.setEnabled(ready)
+        if leaving_empty:
+            self.empty_exit.play()
+            reveal(self.scale)
 
 
 class MeteorInspector(QWidget):
@@ -943,8 +950,11 @@ class MeteorPage(QWidget):
         self._discard_manual_draft()
         self.candidate_id = f"manual:{index}" if index >= 0 else ""
         self._last_preview = self._preview_key()
+        confirm_review(self.inspector.manual_hint)
 
     def reset(self):
+        self.canvas.empty_exit.reset()
+        self.dialog.canvas.empty_exit.reset()
         self._adopted_preview = None
         self.dialog.hide()
         self.manual_dialog.reject()
@@ -1313,6 +1323,9 @@ class MeteorPage(QWidget):
         if not (self.busy or self.working or self.block_manual_draft()):
             self.navigate("panorama")
 
+    def confirm_base_adoption(self):
+        highlight(self.inspector.action if self.inspector.action.isVisible() else self.compact_action)
+
     def keep_candidate(self):
         self.decide("accepted")
 
@@ -1329,11 +1342,18 @@ class MeteorPage(QWidget):
         if self.block_manual_draft():
             return
         if self.can_decide and self._candidate and not self.is_manual_selected:
+            old = self._candidate.get("status")
             self.decision_requested.emit(self.source_id, self.candidate_id, status)
+            if old != status and self._candidate.get("status") == status:
+                inspector = self.dialog.inspector if self.dialog.isVisible() else self.inspector
+                confirm_review(inspector.badge)
 
     def batch_decide(self, status):
         if self.can_decide:
+            summary = self.dialog.counts.text()
             self.batch_requested.emit("", status)
+            if self.dialog.counts.text() != summary:
+                confirm_review(self.dialog.counts)
 
     def edit_parameter(self, key, value):
         if self.manual_draft:
@@ -1355,6 +1375,8 @@ class MeteorPage(QWidget):
                         (index == len(ids) - 1 and self.stepper.next.hasFocus())):
                     self.canvas.setFocus(Qt.OtherFocusReason)
                 self.select(ids[index])
+                if self.source_id == ids[index] and delta:
+                    highlight(self.stepper.filename)
 
     def select(self, source_id, candidate_id=""):
         if (source_id, candidate_id) == (self.source_id, self.candidate_id):

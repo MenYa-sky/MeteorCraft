@@ -605,7 +605,10 @@ class HaPageTests(unittest.TestCase):
             self.assertAlmostEqual((b @ luma)/(a @ luma), .28, delta=.015)
             self.assertEqual(inactive.pixelColor(4, 45).alpha(), 0)
 
-    def _load_live_preview_project(self, root, *, view="composite"):
+    def _load_live_preview_project(self, root, *, view="composite", reduced_motion=False):
+        previous = self.app.property("meteorcraftReducedMotion")
+        self.addCleanup(self.app.setProperty, "meteorcraftReducedMotion", previous)
+        self.app.setProperty("meteorcraftReducedMotion", reduced_motion)
         base, source = root / "base.tif", root / "cloud.tif"
         tifffile.imwrite(base, np.full((12, 16, 3), 9000, np.uint16), photometric="rgb")
         tifffile.imwrite(source, np.full((12, 16), 18000, np.uint16))
@@ -647,6 +650,20 @@ class HaPageTests(unittest.TestCase):
         self.assertEqual(page._overview, (preview, view))
         self.assertEqual(page.image._pixmap.pixmap().cacheKey(), preview.cacheKey())
         return preview.toImage().pixelColor(8, 6).red()
+
+    def test_reduced_motion_shows_first_preview_and_static_loading_status(self):
+        with TemporaryDirectory() as directory:
+            page = self._load_live_preview_project(Path(directory), reduced_motion=True)
+            self.assertTrue(page.empty_exit.seen)
+            self.assertFalse(page.empty_exit.isVisible())
+            self.assertTrue(page.image.isVisible())
+            self.assertTrue(page.zoom_bar.isVisible())
+            page.strength.setValue(35)
+            pill = page.preview_status
+            self.assertTrue(pill.isVisible())
+            self.assertEqual(pill.message.text(), "正在更新合成预览…")
+            self.assertFalse(pill._spinner.isActive())
+            self._wait_live_done("composite")
 
     def test_separation_refreshes_current_emission_and_resets_on_double_click(self):
         with TemporaryDirectory() as directory:

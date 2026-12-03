@@ -11,6 +11,8 @@ from .application.ha import adopted_record, shared_state
 from .application.session import ProjectError, ProjectSession
 from .application.material_tasks import MaterialPreviewThread, MaterialScanThread
 from .ui.dialogs import NewProjectDialog, UnsavedChangesDialog
+from .ui.item_hover import HoverMenu
+from .ui.motion import highlight
 from .ui.theme import apply_theme
 from .ui.appearance import saved_theme
 from .ui.window import MainWindow
@@ -117,11 +119,16 @@ class ProjectController(QtCore.QObject):
             return
         try:
             if self.session.history_step(redo=redo):
+                opposite = self.window.undo_button if redo else self.window.redo_button
+                available = opposite.isEnabled()
                 self._refresh()
+                if not available and opposite.isEnabled():
+                    highlight(opposite)
         except (ValueError, ProjectError) as error:
             self.window.show_error(str(error))
 
     def _apply_ha(self, effect):
+        previous = self.window._ha._adoption
         try:
             self.session.set_ha_adoption(effect)
         except (ValueError, OSError, ProjectError) as error:
@@ -130,6 +137,10 @@ class ProjectController(QtCore.QObject):
         self._refresh()
         if effect:
             self.window._navigate("meteors")
+            if previous != effect and self.window.current_page == "meteors":
+                self.window._meteors.confirm_base_adoption()
+        elif previous:
+            self.window._ha.confirm_base_adoption()
 
     def _save_ha_state(self, state):
         if self.session.path:
@@ -305,6 +316,8 @@ class ProjectController(QtCore.QObject):
             self.tasks.finish({"state": state, "message": message})
             self.window.set_import_state(False, message=message)
             worker.deleteLater()
+        if state == "completed" and affected_ids:
+            self.window._materials.import_completed(worker.purpose, affected_ids)
         if issues:
             self._show_import_issues(issues)
         if (state == "completed" and affected_ids and worker.purpose == "meteor"
@@ -483,13 +496,14 @@ class ProjectController(QtCore.QObject):
         )
         if not target:
             return
+        was_dirty = self.session.dirty
         def finished(retirement, error):
             if error:
                 self.window.show_error(f"无法另存项目：{error}")
                 return
             self._first_save = None
             self._refresh()
-            self.window.set_save_state(False, datetime.now().strftime("%H:%M"))
+            self.window.set_save_state(False, datetime.now().strftime("%H:%M"), confirmed_change=was_dirty)
             self.recovery.retire(retirement)
 
         if self.recovery._start(lambda: self.session.save_as(target), finished, loading=True):
@@ -505,7 +519,7 @@ class ProjectController(QtCore.QObject):
             return
         if not page.table.selectionModel().isSelected(index):
             page.table.setCurrentIndex(index)
-        menu = QtWidgets.QMenu(page)
+        menu = HoverMenu(page)
         menu.addAction(page.remove_materials_action)
         material = page.model.rows[index.row()]
         if len(page.selected_material_ids()) == 1 and not Path(material.path).is_file():
@@ -513,7 +527,7 @@ class ProjectController(QtCore.QObject):
         menu.exec_(page.table.viewport().mapToGlobal(point))
 
     def _import_report_menu(self, widget, point):
-        menu = QtWidgets.QMenu(widget)
+        menu = HoverMenu(widget)
         menu.addAction("查看上次导入报告…", self.show_last_import_report)
         menu.exec_(widget.mapToGlobal(point))
 
@@ -594,6 +608,7 @@ class ProjectController(QtCore.QObject):
         if self.busy:
             self.window.show_error("当前工程任务仍在运行，暂不能保存。")
             return False
+        was_dirty = self.session.dirty
         try:
             if self._first_save == self.session.path:
                 target, _ = QtWidgets.QFileDialog.getSaveFileName(
@@ -613,7 +628,7 @@ class ProjectController(QtCore.QObject):
         except ProjectError as error:
             self.window.show_error(f"保存失败：{error}")
             return False
-        self.window.set_save_state(False, datetime.now().strftime("%H:%M"))
+        self.window.set_save_state(False, datetime.now().strftime("%H:%M"), confirmed_change=was_dirty)
         return True
 
     @QtCore.pyqtSlot(str)

@@ -10,6 +10,7 @@ from PyQt5.QtWidgets import (
 )
 
 from ..sky_hints import DEFAULT_RADIUS, REGIONS, UNKNOWN_SKY, hint_settings, merge_hint_settings, named_regions
+from .motion import highlight
 
 
 class NewProjectDialog(QDialog):
@@ -79,9 +80,11 @@ class NewProjectDialog(QDialog):
         self.name_edit.setFocus()
         self.name_edit.selectAll()
 
-    def set_error(self, message: str):
+    def set_error(self, message: str, field=None):
         self._error.setText(message)
         self._error.setVisible(bool(message))
+        if message:
+            highlight(field if field is not None else self._error, error=True)
 
     def _browse(self):
         directory = QFileDialog.getExistingDirectory(
@@ -94,10 +97,10 @@ class NewProjectDialog(QDialog):
         name = self.name_edit.text().strip()
         directory = self.directory_edit.text().strip()
         if not name:
-            self.set_error("请输入项目名称。")
+            self.set_error("请输入项目名称。", self.name_edit)
             self.name_edit.setFocus()
         elif not directory:
-            self.set_error("请选择项目的保存位置。")
+            self.set_error("请选择项目的保存位置。", self.directory_edit)
             self.directory_edit.setFocus()
         else:
             self.create_requested.emit(name, directory)
@@ -245,6 +248,8 @@ class SolverSettingsDialog(QDialog):
             edit = self.fields[key]
             edit.setVisible(enabled)
             self.hints.labelForField(edit).setVisible(enabled)
+        if enabled:
+            highlight(self.fields[self._HINT_FIELDS[0][0]])
         self._clear_error()
 
     def _show_error(self, key, message):
@@ -252,6 +257,7 @@ class SolverSettingsDialog(QDialog):
         self._error.show()
         field = self.sky_hint if key == "sky_hint" else self.fields[key]
         field.setFocus(Qt.OtherFocusReason)
+        highlight(field, error=True)
 
     def _confirm(self):
         day = self.fields["date"].text().strip()

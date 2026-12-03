@@ -12,6 +12,8 @@ from PyQt5.QtWidgets import (
 from ..application.export import HA_OUTPUTS
 from .materials import detail_group
 from .meteors import MeteorImageView
+from .motion import highlight
+from .workflow_motion import EmptyPreviewExit
 from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, frame, label, scroll_area, set_action_height
 
@@ -207,6 +209,7 @@ class ExportPage(QWidget):
         self.retry_preview = _button("重试预览", self._retry_preview)
         self.empty_overlay.add_action(self.retry_preview)
         self.canvas_stack.addWidget(self.empty_overlay)
+        self._empty_exit = EmptyPreviewExit(self.canvas_stack, self.empty_overlay)
         canvas.body.addWidget(self.canvas_stack, 1)
         self.canvas_tag = label(role="badge")
         self.canvas_tag.setParent(self.image.viewport())
@@ -363,6 +366,7 @@ class ExportPage(QWidget):
             self.width_edit.setText(str((self.context.get("size") or [1600])[0]))
             self.width_edit.setFocus()
             self.width_edit.selectAll()
+            highlight(self.width_edit)
             self._change_width()
         else:
             self.settings_requested.emit({"percent": percent, "width": None})
@@ -372,6 +376,7 @@ class ExportPage(QWidget):
             self.settings_requested.emit({"width": int(self.width_edit.text())})
 
     def reset(self):
+        self._empty_exit.reset()
         self._preview_timer.stop()
         self.view = "base"
         self.busy = False
@@ -433,6 +438,8 @@ class ExportPage(QWidget):
             return
         kind = result.get("kind")
         state = result.get("state")
+        newly_delivered = (kind == "export_run" and state == "completed"
+                           and self._output_result != result)
         self.task_result = result
         if kind == "export_run":
             self._output_result = result
@@ -443,6 +450,25 @@ class ExportPage(QWidget):
                 self._preview_failed = True
                 self._preview_loading = False
         self._refresh()
+        if newly_delivered and self.isVisible():
+            overlay = getattr(self.window(), "progress_overlay", None)
+            if not overlay or not overlay.progress_card.isVisible():
+                self._mark_delivery()
+
+    def _mark_delivery(self):
+        from .task_progress import _ShimmerProgressBar
+        for row in self.output_rows.values():
+            if row.filename.isVisible() and row.filename.isEnabled():
+                mark = _ShimmerProgressBar()
+                mark.setParent(row)
+                mark.setAttribute(Qt.WA_TransparentForMouseEvents)
+                mark.resize(18, 12)
+                mark.move(row.number.x(), row.height() - mark.height())
+                mark.show()
+                mark.complete()
+                QTimer.singleShot(800, mark.deleteLater)
+                return
+        highlight(self.open_output)
 
     def set_busy(self, running):
         if self.busy == running:
@@ -616,8 +642,11 @@ class ExportPage(QWidget):
             tag = "待准备"
             message = "正在检查工程底图与流星选区。" if self.context.get("stitch_group") else "采用底图后，可在此预览导出效果。"
         no_image = self.image._pixmap is None
+        departing = self._empty_exit.prepare(not no_image and not self._preview_loading)
         self.empty_overlay.hint.setText(message or "等待导出预览。")
         self.canvas_stack.setCurrentWidget(self.empty_overlay if no_image else self.image)
+        if departing:
+            self._empty_exit.play()
         self.preview_notice.setText(message)
         self.preview_notice.setVisible(bool(message) and not no_image)
         show_status = self._preview_loading or self._preview_failed or bool(self._detail_error_message)
@@ -722,3 +751,4 @@ class ExportPage(QWidget):
         self.image.fit_image()
         self._show_issue()
         self.issue_located.emit()
+        highlight(self.views["range"])

@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (
     QTreeWidgetItem, QVBoxLayout,
 )
 
+from .motion import highlight
 from .widgets import label
 
 
@@ -72,7 +73,10 @@ class RecoveryDialog(QDialog):
 
     def _show_selection(self, item, previous):
         record = self.selection
+        was_enabled = self.restore.isEnabled()
         self.restore.setEnabled(bool(record.get("can_restore")))
+        if previous is not None and self.restore.isEnabled() and not was_enabled:
+            highlight(self.restore)
         lines = [record.get("source_path"), record.get("message")]
         self.note.setText("\n".join(str(value) for value in lines if value) or "尚无可恢复快照。")
 

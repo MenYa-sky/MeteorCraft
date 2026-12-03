@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .motion import highlight
 from .theme import TOKENS
 from .widgets import bind_glyph, frame, label
 
@@ -165,7 +166,12 @@ class TasksPage(QWidget):
         running = bool(current)
         stopping = current.get("stopping") or current.get("state") == "stopping"
         state = "stopping" if stopping else current.get("state", "running" if running else "idle")
+        previous = self.current_status.property("taskState")
         _set_badge(self.current_status, state, current.get("status") if not stopping else None)
+        if previous != state:
+            self.current_status.setProperty("taskState", state)
+            if previous and running:
+                highlight(self.current_status)
         name = current.get("name", "")
         details = " · ".join(dict.fromkeys(filter(None, (current.get("phase"), current.get("message")))))
         total = current.get("total", 0) or 0
