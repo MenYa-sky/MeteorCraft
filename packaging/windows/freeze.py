@@ -15,7 +15,7 @@ from packaging.utils import canonicalize_name
 
 REPO = Path(__file__).resolve().parents[2]
 RECIPE = Path(__file__).resolve().parent
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 HUGIN_SHA = "045e304ad231cd6db6836f4395940ca65ab67f0d5d9d6bbee936ff0782a611f6"
 
 
