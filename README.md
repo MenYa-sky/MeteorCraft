@@ -34,14 +34,14 @@ MeteorCraft is an offline desktop tool for astrophotographers on Windows and mac
 
 | Platform | Requirements | Installer &amp; Release | Notes |
 | --- | --- | --- | --- |
-| **Windows** | Windows 64-bit (x64) | [**MeteorCraft-1.2.1-windows-x64.msi**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1) | Standalone bundle (Python, Qt, stitching tools &amp; models); unsigned; registers `.mcproj` file association |
-| **macOS** | Apple Silicon (M-series), macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1-macos) | Standalone `.pkg` installer; not Developer ID signed or Apple notarized, so macOS may show a Gatekeeper prompt (source on the [`macos`](https://github.com/menh6306-cyber/MeteorCraft/tree/macos) branch) |
+| **Windows** | Windows 64-bit (x64) | [**MeteorCraft-1.2.1-windows-x64.exe**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1) | Standalone installer (Python, Qt, stitching tools &amp; models); unsigned; registers `.mcproj` file association |
+| **macOS** | Apple Silicon (M-series), macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1-macos) | Standalone `.pkg` installer; not Developer ID signed or Apple notarized, so macOS may show a Gatekeeper prompt (source on the [`macos`](https://github.com/MenYa-sky/MeteorCraft/tree/macos) branch) |
 
 Verify SHA-256 against the checksum on the corresponding release page:
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\MeteorCraft-1.2.1-windows-x64.msi -Algorithm SHA256
+Get-FileHash .\MeteorCraft-1.2.1-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash

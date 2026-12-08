@@ -34,14 +34,14 @@ MeteorCraft 面向星空摄影师，支持 Windows 与 macOS，可在本地离�
 
 | 平台 | 适用环境 | 安装包与发布页 | 说明 |
 | --- | --- | --- | --- |
-| **Windows** | Windows 64 位（x64） | [**MeteorCraft-1.2.1-windows-x64.msi**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1) | 内置全部运行环境与拼接工具，未做数字签名，支持双击 `.mcproj` 打开工程 |
-| **macOS** | Apple Silicon（M 系列），macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/menh6306-cyber/MeteorCraft/releases/tag/v1.2.1-macos) | 独立安装包，未经 Developer ID 签名及 Apple 公证，首次打开可能出现系统安全提示（源码见 [`macos`](https://github.com/menh6306-cyber/MeteorCraft/tree/macos) 分支） |
+| **Windows** | Windows 64 位（x64） | [**MeteorCraft-1.2.1-windows-x64.exe**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1) | 内置全部运行环境与拼接工具，未做数字签名，支持双击 `.mcproj` 打开工程 |
+| **macOS** | Apple Silicon（M 系列），macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1-macos) | 独立安装包，未经 Developer ID 签名及 Apple 公证，首次打开可能出现系统安全提示（源码见 [`macos`](https://github.com/MenYa-sky/MeteorCraft/tree/macos) 分支） |
 
 SHA-256 校验（对照对应发布页公布的校验值）：
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash .\MeteorCraft-1.2.1-windows-x64.msi -Algorithm SHA256
+Get-FileHash .\MeteorCraft-1.2.1-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
