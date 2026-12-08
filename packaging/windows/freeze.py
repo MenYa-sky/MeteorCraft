@@ -148,7 +148,7 @@ def freeze(destination):
         copy(REPO / name, app / name)
     for name in ("pyproject.toml", "requirements-lock.txt"):
         copy(REPO / name, destination / "recipe" / name)
-    for name in ("freeze.py", "make_msi.py", "Launcher.cs", "README.md"):
+    for name in ("freeze.py", "make_msi.py", "make_setup.py", "Launcher.cs", "Setup.cs", "README.md"):
         copy(RECIPE / name, destination / "recipe" / name)
     assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
     for pkg in ("meteor_align", "src/meteorcraft_ui"):
