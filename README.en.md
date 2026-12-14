@@ -8,10 +8,11 @@
 <p align="center">Stitch and blend offline. Your original photos stay on your computer, unchanged.</p>
 
 <p align="center">
-  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/latest"><img src="https://img.shields.io/github/v/release/MenYa-sky/MeteorCraft?label=release&amp;color=5268d9&amp;style=flat-square" alt="Latest release" /></a>
-  <a href="#download"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-5268d9?style=flat-square" alt="Windows and macOS" /></a>
+<!-- installers:badges -->
+  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3"><img src="https://img.shields.io/badge/Windows-v1.2.3-5268d9?style=flat-square" alt="Windows v1.2.3" /></a>
+  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3-macos"><img src="https://img.shields.io/badge/macOS-v1.2.3-5268d9?style=flat-square" alt="macOS v1.2.3" /></a>
+<!-- /installers:badges -->
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-5268d9?style=flat-square" alt="GPL v3" /></a>
-  <a href="./docs/releases/v1.2.3.md"><img src="https://img.shields.io/badge/Windows%20EXE-430.8%20MiB-5268d9?style=flat-square" alt="Windows installer, 430.8 MiB" /></a>
 </p>
 
 <p align="center">
@@ -23,21 +24,27 @@
 
 ## Download
 
-| Platform | Installer | Requirements |
-| --- | --- | --- |
-| Windows | [Latest public release · standalone EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | 64-bit Windows (x64) |
-| macOS | [Download v1.2.3 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.3-macos/MeteorCraft-1.2.3-macOS-arm64.pkg) | Apple Silicon, macOS 14 or later |
+<!-- installers:table -->
 
-**Windows** — Under **Assets**, download the file ending in `-windows-x64.exe`. Open the setup wizard and choose an installation folder. Python, Qt, Hugin, Enblend, the star catalogue and the sky segmentation model are included. You can skip the source archives.
+| Platform and release notes | Installer | Size | Requirements |
+| --- | --- | ---: | --- |
+| [Windows v1.2.3](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3) | [Download EXE](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.3/MeteorCraft-1.2.3-windows-x64.exe) | 430.8 MiB | 64-bit Windows (x64) |
+| [macOS v1.2.3](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3-macos) | [Download PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.3-macos/MeteorCraft-1.2.3-macOS-arm64.pkg) | 506.9 MiB | Apple Silicon, macOS 14 or later |
 
-**macOS** — The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately. The PKG is unsigned and has not been notarized by Apple. Check its SHA-256 on the [macOS v1.2.3 release page](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3-macos).
+<!-- /installers:table -->
 
-The Windows installer is unsigned. Before running it, compare its SHA-256 with the value on the corresponding release page. Versions and features may differ across platforms.
+**Windows** — Open the EXE and choose an installation folder. Python, Qt, Hugin, Enblend, the star catalogue and the sky segmentation model are included. You can skip the source archives.
+
+**macOS** — Open the PKG to install the app. The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately.
+
+Versions and features may differ across platforms. Both installers are unsigned and the Mac package has not been notarized by Apple. Verify the SHA-256 before installing.
 
 <details>
 <summary>Verify a download</summary>
 
-Run the command in your downloads folder, substituting the filename of your installer.
+Run the command for your platform in your downloads folder and compare the result with the installer’s SHA-256.
+
+<!-- installers:checks -->
 
 ```powershell
 Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
@@ -46,6 +53,8 @@ Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```bash
 shasum -a 256 MeteorCraft-1.2.3-macOS-arm64.pkg
 ```
+
+<!-- /installers:checks -->
 
 </details>
 

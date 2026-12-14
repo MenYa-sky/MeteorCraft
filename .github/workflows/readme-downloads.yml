@@ -1,0 +1,65 @@
+name: Update installer links
+
+on:
+  release:
+    types: [published, released, edited, unpublished, deleted]
+  # A macOS tag may point to a branch without this workflow. Also catch late uploads.
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: readme-installers
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'MenYa-sky/MeteorCraft' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check both platform downloads
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I -B scripts/update_readme_downloads.py
+          if [[ -n "$(git diff --name-only -- README.md README.en.md)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  update:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      # Re-read main and the releases instead of trusting a patch from another job.
+      - name: Refresh both READMEs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I -B scripts/update_readme_downloads.py
+          git add -- README.md README.en.md
+          git diff --cached --check
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'docs: refresh Windows and macOS installer links' -- README.md README.en.md
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/main
