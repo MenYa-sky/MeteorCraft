@@ -1,87 +1,110 @@
-<p align="center"><img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="72" height="72" alt="MeteorCraft" /></p>
+<p align="center">
+  <img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="116" height="116" alt="MeteorCraft" />
+</p>
+
 <h1 align="center">MeteorCraft</h1>
 
-<p align="center">Milky Way Panorama Stitching, Hα Nebula Blending &amp; Meteor Compositing for Windows &amp; macOS</p>
+<p align="center"><strong>Stitch Milky Way panoramas and blend Hα nebulae and meteors</strong></p>
+<p align="center">Stitch and blend offline. Your original photos stay on your computer, unchanged.</p>
+
+<p align="center">
+  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/latest"><img src="https://img.shields.io/github/v/release/MenYa-sky/MeteorCraft?label=release&amp;color=5268d9&amp;style=flat-square" alt="Latest release" /></a>
+  <a href="#download"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-5268d9?style=flat-square" alt="Windows and macOS" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-5268d9?style=flat-square" alt="GPL v3" /></a>
+  <a href="./docs/releases/v1.2.3.md"><img src="https://img.shields.io/badge/Windows%20EXE-430.8%20MiB-5268d9?style=flat-square" alt="Windows installer, 430.8 MiB" /></a>
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> · <a href="#features">Features</a> · <a href="#screenshots">Screenshots</a> · <a href="#run-from-source">Run from source</a> · <a href="#roadmap">Roadmap</a>
+</p>
 <p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
-MeteorCraft is an offline desktop tool for astrophotographers on Windows and macOS. Stitch Milky Way panoramas (or import an external panorama TIFF), star-align multi-panel Hα narrowband nebulae and meteors captured across different times onto the same sky, and export 8/16-bit lossless layered TIFFs. Source files stay strictly read-only, with both dark and light themes included.
+## Download
 
-## Showcase
+| Platform | Installer | Requirements |
+| --- | --- | --- |
+| Windows | [Latest public release · standalone EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | 64-bit Windows (x64) |
+| macOS | [Download v1.2.1 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.1-macos/MeteorCraft-1.2.1-macOS-arm64.pkg) | Apple Silicon, macOS 14 or later |
 
-<img src="./docs/images/panorama-meteor-composite.jpg" width="100%" alt="360-degree Milky Way panorama and meteor composite over Dunhuang" />
+**Windows** — Under **Assets**, download the file ending in `-windows-x64.exe`. Open the setup wizard and choose an installation folder. Python, Qt, Hugin, Enblend, the star catalogue and the sky segmentation model are included. You can skip the source archives.
 
-*360° Milky Way panorama with multi-frame star-aligned meteors (source photography: Roger_Niu)*
+**macOS** — The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately. The current PKG is unsigned and has not been notarized by Apple.
 
-| 100% Detail · Star Alignment &amp; Blending (Before / After) | 100% Detail · Foreground Sky Mask Occlusion (Before / After) |
-| --- | --- |
-| <img src="./docs/images/meteor-blend-100pct.jpg" width="456" alt="100% meteor alignment and blending comparison" /> | <img src="./docs/images/meteor-occlusion-100pct.jpg" width="456" alt="100% foreground sky mask occlusion comparison" /> |
+The Windows installer is unsigned. Before running it, compare its SHA-256 with the value on the corresponding release page. Versions and features may differ across platforms.
 
-### Hα Nebula Alignment &amp; Blending
+<details>
+<summary>Verify a download</summary>
 
-<img src="./docs/images/ha-nebula-blend.jpg" width="100%" alt="Barnard's Loop and Orion H-alpha before and after comparison" />
-
-*Barnard's Loop &amp; Orion region: base winter Milky Way panorama (left) vs. star-aligned Hα nebula blend (right), preserving stars and foreground*
-
-### Workspace Preview
-
-| Source &amp; Nebula (Thumbnail Strip &amp; Background Separation) | Composite Preview (Blending &amp; Active Layer Count) |
-| --- | --- |
-| ![H-alpha source and nebula workspace](./docs/images/workflow-ha-emission.jpg) | ![H-alpha composite preview workspace](./docs/images/workflow-ha-composite.jpg) |
-
-## Download &amp; Install
-
-| Platform | Requirements | Installer &amp; Release | Notes |
-| --- | --- | --- | --- |
-| **Windows** | Windows 64-bit (x64) | [**MeteorCraft-1.2.1-windows-x64.exe**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1) | Standalone installer (Python, Qt, stitching tools &amp; models); unsigned; registers `.mcproj` file association |
-| **macOS** | Apple Silicon (M-series), macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1-macos) | Standalone `.pkg` installer; not Developer ID signed or Apple notarized, so macOS may show a Gatekeeper prompt (source on the [`macos`](https://github.com/MenYa-sky/MeteorCraft/tree/macos) branch) |
-
-Verify SHA-256 against the checksum on the corresponding release page:
+Run the command in your downloads folder, substituting the filename of your installer.
 
 ```powershell
-# Windows (PowerShell)
-Get-FileHash .\MeteorCraft-1.2.1-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
-# macOS (Terminal)
 shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
 ```
 
-## Key Features
+</details>
 
-- **Panorama Base (Stitch or Import)**: Local multi-projection and 360° stitching with direct-TIFF star alignment, 16-bit faint-star matching, and live framing/rotation—or import an external stitched panorama TIFF directly.
-- **Hα Narrowband Alignment &amp; Blending**: Batch star registration with local warp correction and pixel-level blink verification; per-layer **Background Separation** (`0%–100%`), star protection, live auto-refresh preview, and hold `Space` to compare against the base.
-- **Meteor Detection &amp; AI Sky Mask**: Automatic projection recognition and spherical star alignment (including ±180° seam-crossing 360° meteors), bright/faint trail review with manual polygon tools, and AI foreground occlusion masking (DirectML GPU with CPU fallback).
-- **Single-File Projects &amp; Transparent TIFFs**: Self-contained `.mcproj` projects (Save As, Undo/Redo, crash recovery), drag-and-drop import with purpose selection from any workspace page, and full 8/16-bit RGB, grayscale, and transparent TIFF support (straight &amp; premultiplied alpha).
-- **Lossless Layered 16-Bit Export**: Export panorama base, merged or per-panel aligned Hα layers, transparent meteor layer, and final composite in one pass (8/16-bit LZW BigTIFF, preserving source ICC or converting to sRGB).
+## Features
 
-## 5-Step Workflow
+Start with overlapping nightscapes or a stitched TIFF. MeteorCraft uses stars to align meteor trails and Hα exposures taken at different times. If all you need is a Milky Way panorama, export it directly.
 
-| Step | Action |
+**Automatic cloud occlusion in Windows 1.2.3.** Meteor trails fade behind thin clouds and can disappear behind dense clouds. MeteorCraft estimates cloud transmission from the final panorama you select. It attenuates only the meteor layer, leaving the panorama and Hα brightness intact. There are no extra controls. Manually imported sky masks take priority. [See all changes since 1.2.1](./docs/releases/v1.2.3.md)
+
+| Step | What you can do |
 | --- | --- |
-| **1. Materials** | Create a `.mcproj` project and import or drag-and-drop base, Hα (optional), and meteor (optional) TIFFs. |
-| **2. Panorama** | Stitch a local or 360° panorama and refine framing, or import an external panorama TIFF. |
-| **3. Hα Align &amp; Blend** | Batch-register Hα panels, blink-check stars, tune per-layer background separation &amp; blending, then adopt (skipped automatically if no Hα). |
-| **4. Meteors** | Run spherical star alignment and trail detection, review/refine meteors, and inspect the AI foreground mask. |
-| **5. Review &amp; Export** | Select desired panorama, Hα, and meteor outputs, pick bit depth and resolution, and export in one pass. |
+| **1 · Organize** | Drag in 8/16-bit TIFFs, including straight or premultiplied alpha. Group panorama, Hα and meteor frames in a `.mcproj` project. Undo edits, recover a session or relink moved originals. Keep the source files. |
+| **2 · Stitch** | Build a partial or 360° panorama. Use the suggested projection or choose your own. Adjust framing live, then blend with automatic seams and multiband blending. You can also import a panorama TIFF. |
+| **3 · Blend Hα** | Register narrowband frames in batches, blink between images to check star alignment and tune background separation and star protection per frame. Skip this step if you have no Hα data. |
+| **4 · Add meteors** | Review candidate trails, keep or reject them, or trace a missed trail by hand. Trails can cross the 360° seam. AI sky segmentation masks the foreground and uses DirectML with a CPU fallback. |
+| **5 · Inspect and export** | Zoom in for detail rendered from the original frames. Export a panorama, merged or individually aligned Hα images, a transparent meteor layer and the final composite. Choose 8/16-bit LZW TIFF or BigTIFF for large images. Keep the source ICC profile or convert to sRGB. |
 
-> Shortcuts: `F` expand/collapse canvas · `0` fit to window · `1` 100% pixels · `Space` hide overlays or compare base · `Ctrl+Z / Ctrl+Y` undo &amp; redo.
+> Hold the mouse button on the panorama for a 50% detail loupe. Press `F` to expand the canvas, `0` to fit, `1` for 100%, or hold `Space` to compare the background or hide annotations.
 
-## Run from Source
+## Screenshots
 
-Requires Windows x64, Python 3.10, and Hugin 2026 / Enblend (automatically resolved via `HUGIN_BIN` → `PATH` → `Program Files\Hugin\bin` when not bundled):
+### Dunhuang · 360° Milky Way panorama and meteors
+
+<img src="./docs/images/panorama-meteor-composite.jpg" width="100%" alt="Milky Way and meteor trails above the stone pillars of Dunhuang, photographed by Roger_Niu" />
+
+*Source photographs by Roger_Niu. The comparisons below show 100% crops.*
+
+| Star alignment and meteor blending | Foreground occlusion |
+| --- | --- |
+| ![Background on the left, aligned meteor on the right](./docs/images/meteor-blend-100pct.jpg) | ![A foreground mask hides the trail behind a pillar](./docs/images/meteor-occlusion-100pct.jpg) |
+
+### Orion and Barnard’s Loop · Hα blend
+
+<img src="./docs/images/ha-nebula-blend.jpg" width="100%" alt="Winter Milky Way before and after adding registered Hα data around Orion and Barnard’s Loop" />
+
+| Separate nebular emission from the background | Inspect the composite |
+| --- | --- |
+| ![Hα frames and background separation](./docs/images/workflow-ha-emission.jpg) | ![Hα composite preview and layers](./docs/images/workflow-ha-composite.jpg) |
+
+## Run from source
+
+The `main` branch targets Windows x64. Install 64-bit Python 3.10 and Hugin 2026 with Enblend. The source tree excludes these binaries. If MeteorCraft cannot find Hugin, set `HUGIN_BIN` to its `bin` directory or add that directory to `PATH`.
+
+Run these PowerShell commands from the repository root. Initial setup downloads dependencies and resources. Photo processing works offline.
 
 ```powershell
 py -3.10-64 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe scripts/prepare_resources.py
+.\.venv\Scripts\python.exe launch.py --check
 .\.venv\Scripts\python.exe launch.py
 ```
 
-For MSI packaging and dependency provenance, see [packaging/windows/README.md](packaging/windows/README.md) and [docs/development/第三方来源与资源清单.md](docs/development/第三方来源与资源清单.md).
+`--check` verifies the startup environment. Stitching also requires Hugin and Enblend. See the [Windows EXE build instructions](./packaging/windows/README.md) and [third-party resource manifest](./docs/development/第三方来源与资源清单.md).
 
-## Acknowledgments
+## Roadmap
 
-Thanks to the authors and maintainers of Hugin, Enblend, Qt, PyQt, OpenCV, sky segmentation, and star catalog projects, as well as community contributors. License summaries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The [Windows 1.2.3 release notes](./docs/releases/v1.2.3.md) cover all changes since 1.2.1. Follow or suggest improvements in [GitHub Issues](https://github.com/MenYa-sky/MeteorCraft/issues). Please include your OS, app version and steps to reproduce a problem. You can keep your original photos private.
+
+## License and credits
+
+MeteorCraft is licensed under the [GNU GPL v3](./LICENSE). Thanks to the maintainers of Hugin, Enblend, Qt, PyQt, OpenCV, the sky segmentation model and star catalogues, and to the photographers who shared their work and feedback. See [third-party notices](./THIRD_PARTY_NOTICES.md).

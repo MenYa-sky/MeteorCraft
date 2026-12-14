@@ -1,87 +1,110 @@
-<p align="center"><img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="72" height="72" alt="MeteorCraft" /></p>
+<p align="center">
+  <img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="116" height="116" alt="MeteorCraft" />
+</p>
+
 <h1 align="center">MeteorCraft</h1>
 
-<p align="center">银河全景拼接、Hα 星云叠加与流星合成（Windows / macOS 桌面端）</p>
+<p align="center"><strong>银河全景拼接、Hα 星云叠加与流星合成工具</strong></p>
+<p align="center">原片只读，照片留在本机，离线完成拼接与合成</p>
+
+<p align="center">
+  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/latest"><img src="https://img.shields.io/github/v/release/MenYa-sky/MeteorCraft?label=release&amp;color=5268d9&amp;style=flat-square" alt="Latest release" /></a>
+  <a href="#下载"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-5268d9?style=flat-square" alt="Windows and macOS" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-5268d9?style=flat-square" alt="GPL v3" /></a>
+  <a href="./docs/releases/v1.2.3.md"><img src="https://img.shields.io/badge/Windows%20EXE-430.8%20MiB-5268d9?style=flat-square" alt="Windows installer, 430.8 MiB" /></a>
+</p>
+
+<p align="center">
+  <a href="#下载">下载</a> · <a href="#功能">功能</a> · <a href="#截图">截图</a> · <a href="#从源码运行">从源码运行</a> · <a href="#路线图">路线图</a>
+</p>
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
 </p>
 
-MeteorCraft 面向星空摄影师，支持 Windows 与 macOS，可在本地离线完成银河全景拼接（或导入外部全景 TIFF）、Hα 窄带星云对齐叠加与多帧流星合成，并统一导出 8/16 位无损分层成片。原片全程只读，支持深色／浅色双主题切换。
+## 下载
 
-## 实片与界面展示
+| 平台 | 安装包 | 系统要求 |
+| --- | --- | --- |
+| Windows | [下载最新公开版 · 独立 EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | Windows 64 位（x64） |
+| macOS | [下载 v1.2.1 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.1-macos/MeteorCraft-1.2.1-macOS-arm64.pkg) | Apple Silicon，macOS 14 或更高版本 |
 
-<img src="./docs/images/panorama-meteor-composite.jpg" width="100%" alt="敦煌石柱上空的银河与流星轨迹" />
+**Windows**　在发布页的 **Assets** 中选择以 `-windows-x64.exe` 结尾的文件。双击启动向导，选择安装位置即可。安装包内置 Python、Qt、Hugin、Enblend、星表和天空分割模型，无需另外安装，也无需下载源码。
 
-*360° 银河全景与多帧流星对齐合成实片效果（素材来源：Roger_Niu）*
+**macOS**　由 [macos 分支](https://github.com/MenYa-sky/MeteorCraft/tree/macos) 单独维护。当前 PKG 未经 Apple 签名和公证。
 
-| 100% 局部 · 星点对齐与流星融合（左：底图 / 右：合成后） | 100% 局部 · 前景天空遮罩遮挡（左：遮罩前 / 右：遮罩后） |
-| --- | --- |
-| <img src="./docs/images/meteor-blend-100pct.jpg" width="456" alt="星点对齐与流星融合 100% 对照" /> | <img src="./docs/images/meteor-occlusion-100pct.jpg" width="456" alt="前景天空遮罩 100% 对照" /> |
+Windows 安装包未签名。请在运行前核对下载文件的 SHA-256 与对应发布页一致。两个平台的版本和功能可能不同。
 
-### Hα 星云对齐与叠加对照
+<details>
+<summary>查看校验命令</summary>
 
-<img src="./docs/images/ha-nebula-blend.jpg" width="100%" alt="巴纳德环与猎户座天区 Hα 叠加前后对照" />
-
-*星辰山冬季银河巴纳德环天区：左为原底图，右为星点对齐并叠加 Hα 星云后（星点与地景完好保留）*
-
-### 工作台预览
-
-| 原图与星云（选片、覆盖范围与背景分离） | 合成预览（星云融合与参数调节） |
-| --- | --- |
-| ![原图与星云界面](./docs/images/workflow-ha-emission.jpg) | ![合成预览界面](./docs/images/workflow-ha-composite.jpg) |
-
-## 下载安装
-
-| 平台 | 适用环境 | 安装包与发布页 | 说明 |
-| --- | --- | --- | --- |
-| **Windows** | Windows 64 位（x64） | [**MeteorCraft-1.2.1-windows-x64.exe**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1) | 内置全部运行环境与拼接工具，未做数字签名，支持双击 `.mcproj` 打开工程 |
-| **macOS** | Apple Silicon（M 系列），macOS 14+ | [**MeteorCraft-1.2.1-macOS-arm64.pkg**](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.1-macos) | 独立安装包，未经 Developer ID 签名及 Apple 公证，首次打开可能出现系统安全提示（源码见 [`macos`](https://github.com/MenYa-sky/MeteorCraft/tree/macos) 分支） |
-
-SHA-256 校验（对照对应发布页公布的校验值）：
+在下载目录运行命令，按实际下载的版本替换文件名。
 
 ```powershell
-# Windows (PowerShell)
-Get-FileHash .\MeteorCraft-1.2.1-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
-# macOS (Terminal)
 shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
 ```
 
-## 核心特性
+</details>
 
-- **全景底图（自拼或外部导入）**：支持局部多投影接片与 360° 全景，直读原 TIFF 对齐与 16 位暗星补配，实时调节构图与旋转；也支持直接导入外部全景 TIFF 作为统一底图。
-- **Hα 窄带对齐与叠加**：批量自动星点配准、局部形变校正与「原像素闪烁」核验；支持逐张调节「背景分离」（`0%–100%`）、底图星点保护与实时自动预览，长按 `Space` 对比原底图。
-- **流星检测与 AI 前景遮罩**：自动识别投影并按球面星点对齐（支持 360° 跨缝流星），逐条审阅亮／弱轨迹或手工补选，内置 AI 天空遮罩自动处理前景遮挡（DirectML GPU + CPU 回退）。
-- **单文件工程与全格式 TIFF**：采用 `.mcproj` 单文件工程（支持另存为、撤销／重做与中断恢复），任意页面拖拽即可弹窗分类导入，全流程兼容 8/16 位 RGB、灰度及透明 TIFF（直通／预乘 Alpha）。
-- **16 位无损分层统一导出**：一次输出全景底图、合并／独立对齐 Hα 图层、透明流星层与完整合成图（8/16 位 LZW BigTIFF，保留源 ICC 或转 sRGB）。
+## 功能
 
-## 五步工作流
+将多张照片拼成一幅银河全景，或从已拼好的 TIFF 开始。MeteorCraft 用星点把不同时刻拍到的流星和 Hα 星云对齐到同一片天空。只拍了银河，也可以单独导出全景。
 
-| 步骤 | 说明 |
+**Windows 1.2.3 支持自动云层遮挡。** 流星穿过薄云时会逐渐变暗，进入厚云时可被遮住。程序依据已采用的最终底图在后台估算透过率，只调整流星层，保留底图和 Hα 的亮度。无需调节参数。手动导入的天空遮罩优先。[查看自 1.2.1 以来的更新](./docs/releases/v1.2.3.md)
+
+| 工作步骤 | 可以做什么 |
 | --- | --- |
-| **1. 素材** | 新建 `.mcproj` 工程，点击或拖入底图、Hα（可选）与流星（可选）TIFF。 |
-| **2. 全景底图** | 拼接局部或 360° 全景并调构图，或直接导入外部全景 TIFF。 |
-| **3. Hα 对齐与叠加** | 批量自动配准与闪烁核验，逐张调节背景分离与融合参数后采用（无 Hα 时自动跳过）。 |
-| **4. 流星处理** | 自动星点对齐与轨迹检测，审阅／补选流星并核验 AI 天空遮罩。 |
-| **5. 检查与导出** | 按需勾选全景、Hα 与流星分层输出，统一设置位深与尺寸一次导出。 |
+| **1 · 导入素材** | 按底图、Hα 和流星分组，支持拖放和 8/16 位 TIFF，兼容直通和预乘 Alpha。保存为 `.mcproj` 工程，支持撤销、恢复和移动原片后的重新关联。请保留原片。 |
+| **2 · 拼接全景** | 选择局部接片或 360° 全景。自动推荐或手动选择投影，实时调整构图，自动选缝并进行多频段融合。也可导入外部全景 TIFF。 |
+| **3 · 叠加 Hα** | 批量对齐窄带素材，闪烁对比星点，逐张调节背景分离和恒星保护。没有 Hα 素材可跳过。 |
+| **4 · 合成流星** | 逐条保留、排除或手工补选轨迹，支持跨越 360° 接缝的流星。AI 天空遮罩隔开前景，支持 DirectML 加速，设备不可用时回退到 CPU。 |
+| **5 · 检查与导出** | 滚轮放大后查看原片局部细节。按需输出全景底图、合并或逐张对齐的 Hα 图、透明流星层和完整合成图，支持 8/16 位 LZW TIFF 和大幅 BigTIFF，可保留源 ICC 或转为 sRGB。 |
 
-> 常用快捷键：`F` 展开／收起画布 · `0` 适应窗口 · `1` 查看 100% · `Space` 临时隐藏标记或对比原底图 · `Ctrl+Z / Ctrl+Y` 撤销与重做。
+> 在全景底图上按住鼠标可查看 50% 原片细节。常用快捷键有 `F` 展开画布、`0` 适应窗口、`1` 还原 100%、`Space` 对比底图或暂时隐藏标记。
 
-## 开发者源码运行
+## 截图
 
-需要 Windows x64、Python 3.10 与 Hugin 2026 / Enblend（未内置时自动按 `HUGIN_BIN` → `PATH` → `Program Files\Hugin\bin` 查找）：
+### 敦煌 · 360° 银河与流星
+
+<img src="./docs/images/panorama-meteor-composite.jpg" width="100%" alt="敦煌石柱上空的银河全景与多帧流星合成，摄影 Roger_Niu" />
+
+*原始摄影素材由 Roger_Niu 提供。下图为 100% 局部对照。*
+
+| 星点对齐与流星融合 | 石柱等前景的遮挡效果 |
+| --- | --- |
+| ![左侧是底图，右侧是对齐后的流星](./docs/images/meteor-blend-100pct.jpg) | ![前景遮罩生效前后，流星在石柱处被遮住](./docs/images/meteor-occlusion-100pct.jpg) |
+
+### 猎户座与巴纳德环 · Hα 叠加
+
+<img src="./docs/images/ha-nebula-blend.jpg" width="100%" alt="左侧为冬季银河底图，右侧为对齐并叠加 Hα 后的巴纳德环与猎户座" />
+
+| 逐张分离星云与背景 | 在同一画布检查合成 |
+| --- | --- |
+| ![Hα 原片缩略图与背景分离](./docs/images/workflow-ha-emission.jpg) | ![Hα 合成预览与参与图层数](./docs/images/workflow-ha-composite.jpg) |
+
+## 从源码运行
+
+`main` 分支面向 Windows x64。准备 64 位 Python 3.10 及 Hugin 2026（含 Enblend）。源码仓库不包含这些工具的二进制文件。若程序无法找到 Hugin，可将 `HUGIN_BIN` 指向它的 `bin` 目录，或把该目录加入 `PATH`。
+
+在仓库根目录运行以下 PowerShell 命令。首次安装依赖和准备资源需要联网，处理照片时可以离线运行。
 
 ```powershell
 py -3.10-64 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe scripts/prepare_resources.py
+.\.venv\Scripts\python.exe launch.py --check
 .\.venv\Scripts\python.exe launch.py
 ```
 
-构建 MSI 请参考 [Windows 构建说明](packaging/windows/README.md) 与 [第三方来源与资源清单](docs/development/第三方来源与资源清单.md)。
+`--check` 检查启动环境。实际拼接还需要 Hugin 和 Enblend。详情见 [Windows EXE 构建说明](./packaging/windows/README.md) 和 [第三方来源与资源清单](./docs/development/第三方来源与资源清单.md)。
 
-## 致谢
+## 路线图
 
-感谢 Hugin、Enblend、Qt、PyQt、OpenCV、天空分割与星表项目作者，以及所有社区贡献者。许可摘要见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[Windows 1.2.3 更新记录](./docs/releases/v1.2.3.md) 汇总了自 1.2.1 以来的变化。想了解后续方向或提出需求，可查看 [GitHub Issues](https://github.com/MenYa-sky/MeteorCraft/issues)。反馈时请注明系统、软件版本和复现步骤，无需公开原片。
+
+## 许可与致谢
+
+项目采用 [GNU GPL v3](./LICENSE)。感谢 Hugin、Enblend、Qt、PyQt、OpenCV、天空分割与星表项目的维护者，以及提供实拍素材和反馈的摄影师。详见[第三方声明](./THIRD_PARTY_NOTICES.md)。
