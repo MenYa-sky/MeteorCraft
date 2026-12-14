@@ -26,11 +26,11 @@
 | Platform | Installer | Requirements |
 | --- | --- | --- |
 | Windows | [Latest public release · standalone EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | 64-bit Windows (x64) |
-| macOS | [Download v1.2.1 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.1-macos/MeteorCraft-1.2.1-macOS-arm64.pkg) | Apple Silicon, macOS 14 or later |
+| macOS | [Download v1.2.3 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.3-macos/MeteorCraft-1.2.3-macOS-arm64.pkg) | Apple Silicon, macOS 14 or later |
 
 **Windows** — Under **Assets**, download the file ending in `-windows-x64.exe`. Open the setup wizard and choose an installation folder. Python, Qt, Hugin, Enblend, the star catalogue and the sky segmentation model are included. You can skip the source archives.
 
-**macOS** — The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately. The current PKG is unsigned and has not been notarized by Apple.
+**macOS** — The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately. The PKG is unsigned and has not been notarized by Apple. Check its SHA-256 on the [macOS v1.2.3 release page](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3-macos).
 
 The Windows installer is unsigned. Before running it, compare its SHA-256 with the value on the corresponding release page. Versions and features may differ across platforms.
 
@@ -44,7 +44,7 @@ Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
-shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
+shasum -a 256 MeteorCraft-1.2.3-macOS-arm64.pkg
 ```
 
 </details>

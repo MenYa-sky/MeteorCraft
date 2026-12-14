@@ -26,11 +26,11 @@
 | 平台 | 安装包 | 系统要求 |
 | --- | --- | --- |
 | Windows | [下载最新公开版 · 独立 EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | Windows 64 位（x64） |
-| macOS | [下载 v1.2.1 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.1-macos/MeteorCraft-1.2.1-macOS-arm64.pkg) | Apple Silicon，macOS 14 或更高版本 |
+| macOS | [下载 v1.2.3 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.3-macos/MeteorCraft-1.2.3-macOS-arm64.pkg) | Apple Silicon，macOS 14 或更高版本 |
 
 **Windows**　在发布页的 **Assets** 中选择以 `-windows-x64.exe` 结尾的文件。双击启动向导，选择安装位置即可。安装包内置 Python、Qt、Hugin、Enblend、星表和天空分割模型，无需另外安装，也无需下载源码。
 
-**macOS**　由 [macos 分支](https://github.com/MenYa-sky/MeteorCraft/tree/macos) 单独维护。当前 PKG 未经 Apple 签名和公证。
+**macOS**　由 [macos 分支](https://github.com/MenYa-sky/MeteorCraft/tree/macos) 单独维护。当前 PKG 未经 Developer ID 签名和 Apple 公证。请在 [macOS v1.2.3 发布页](https://github.com/MenYa-sky/MeteorCraft/releases/tag/v1.2.3-macos) 核对 SHA-256。
 
 Windows 安装包未签名。请在运行前核对下载文件的 SHA-256 与对应发布页一致。两个平台的版本和功能可能不同。
 
@@ -44,7 +44,7 @@ Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
-shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
+shasum -a 256 MeteorCraft-1.2.3-macOS-arm64.pkg
 ```
 
 </details>
