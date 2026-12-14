@@ -7,10 +7,8 @@ from PyQt5 import QtCore
 
 
 def publish_new_file(staged, destination):
-    if os.name == "nt":
-        staged.rename(destination)
-    else:
-        os.link(staged, destination)
+    from meteor_align import storage
+    storage.publish_new_file(staged, destination)
 
 
 class StitchExportWorker(QtCore.QThread):

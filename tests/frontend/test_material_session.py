@@ -75,6 +75,14 @@ class MaterialSessionTest(unittest.TestCase):
         self.session.open(path)
         source = self.session.project["sources"][0]
         self.assertNotIn("stitch_alignment", source)
+        for shift, visible in ((24, True), (50, False)):
+            with self.subTest(shift=shift):
+                shifted = dict(chart, center=[39.5 - shift, 31.5])
+                found = _detect_for_stitch(source.copy(), dict(chart=shifted, camera=camera),
+                                           str(image), lambda: False, project.signature)
+                self.assertEqual([r["decision"] for r in found], ["pending", "rejected"])
+                self.assertEqual(bool(found[0]["target"]), visible)
+                self.assertEqual(found[0]["outline"], outline)
         found = _detect_for_stitch(source, dict(chart=chart, camera=camera), str(image), lambda: False, project.signature)
         self.assertEqual([r["decision"] for r in found], ["accepted", "rejected"])
         self.assertEqual(found[0]["outline"], outline)

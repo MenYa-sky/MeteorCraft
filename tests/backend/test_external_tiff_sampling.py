@@ -64,6 +64,21 @@ class ExternalSamplingTests(unittest.TestCase):
                     np.testing.assert_array_equal(tifffile.imread(output), expected)
                     np.testing.assert_array_equal(tifffile.imread(self.path), stored)
 
+    def test_preview_decodes_tall_strip_once_across_filter_windows(self):
+        from meteor_align.external_tiff import preview_rgba
+
+        pixels = np.random.default_rng(7).integers(0, 65536, (520, 1024, 3), dtype=np.uint16)
+        tifffile.imwrite(self.path, pixels, photometric="rgb")
+        with tifffile.TiffFile(self.path) as tif:
+            expected = preview_rgba(self.path, tif.pages[0], lambda: False, max_edge=640)
+        tifffile.imwrite(self.path, pixels, photometric="rgb", compression="lzw", rowsperstrip=520)
+        with tifffile.TiffFile(self.path) as tif:
+            page = tif.pages[0]
+            with patch.object(page, "decode", wraps=page.decode) as decode:
+                actual = preview_rgba(self.path, page, lambda: False, max_edge=640)
+                self.assertEqual(decode.call_count, 1)
+        np.testing.assert_array_equal(actual, expected)
+
     def test_detail_windows_follow_resized_overview_grid_at_edges_and_across_blocks(self):
         from meteor_align.external_tiff import preview_rgba, viewport_rgba
         raw = np.random.default_rng(15).integers(0, 65536, (419, 2301, 4), dtype=np.uint16)

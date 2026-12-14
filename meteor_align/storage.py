@@ -209,6 +209,41 @@ def persistent_path(path):
     return path
 
 
+def publish_new_file(staged, destination):
+    """Publish a completed file on the same volume without claiming an existing name."""
+    if os.name == "nt":
+        os.rename(staged, destination)
+        return
+    try:
+        os.link(staged, destination)
+        return
+    except OSError as error:
+        if error.errno != errno.ENOTSUP:
+            raise
+
+    # exFAT on macOS supports neither hard links nor RENAME_EXCL. Reserve the
+    # name exclusively, then replace only our empty reservation with the TIFF or project.
+    destination = Path(destination)
+    with destination.open("xb") as reservation:
+        identity = os.fstat(reservation.fileno())
+
+        def still_reserved():
+            try:
+                current = destination.lstat()
+            except FileNotFoundError:
+                return False
+            return current.st_size == 0 and os.path.samestat(identity, current)
+
+        if not still_reserved():
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(destination))
+        try:
+            os.replace(staged, destination)
+        except OSError:
+            if still_reserved():
+                destination.unlink(missing_ok=True)
+            raise
+
+
 def task_data_path(path):
     """Allow task data in a managed project's files directory or outside the cache."""
     path = Path(path)

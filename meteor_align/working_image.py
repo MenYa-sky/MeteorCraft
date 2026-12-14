@@ -6,6 +6,7 @@ import tifffile
 from PIL import Image
 from .image_input import associated_alpha, normalize, validate_page
 from .project import signature
+from .storage import publish_new_file
 
 
 def prepare_working_image(source, destination):
@@ -119,7 +120,6 @@ def create_srgb_working_copy(source, destination):
     """Publish one persistent 16-bit RGB TIFF from its embedded Adobe RGB ICC."""
     import hashlib
     import io
-    import os
     from tempfile import NamedTemporaryFile
 
     import imagecodecs
@@ -211,10 +211,7 @@ def create_srgb_working_copy(source, destination):
                 raise ValueError('颜色工作副本的尺寸、格式或元数据核对失败')
         if signature(source) != before:
             raise ValueError('写入期间原片发生变化')
-        if os.name == 'nt':
-            staged.rename(destination)  # Windows rename does not replace an existing file.
-        else:
-            os.link(staged, destination)
+        publish_new_file(staged, destination)
     finally:
         if staged is not None:
             staged.unlink(missing_ok=True)

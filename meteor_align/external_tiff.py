@@ -93,14 +93,19 @@ def _straight_rgba(filtered):
 
 def viewport_rgba(path, native, size, box, cancelled):
     """Read just the TIFF ROI and Lanczos support on the centered preview grid."""
-    from .detail_cache import read_window
+    from .detail_cache import window_reader
 
+    with tifffile.TiffFile(path) as tif:
+        return _viewport_rgba(window_reader(path, tif.pages[0]), native, size, box, cancelled)
+
+
+def _viewport_rgba(read_window, native, size, box, cancelled):
     left, top, right, bottom = box
     if not (0 <= left < right <= size[0] and 0 <= top < bottom <= size[1]):
         raise ValueError("局部预览范围超出外部底图。")
     check(cancelled)
     if tuple(native) == tuple(size):
-        return _rgba(read_window(path, box), False)
+        return _rgba(read_window(box), False)
 
     pitch, offset = coordinates(native, size)
     y_origin = offset[1] + (1 - pitch) / 2
@@ -117,7 +122,7 @@ def viewport_rgba(path, native, size, box, cancelled):
             r = min(right, x + step)
             x0, x1 = x*pitch, min(native[0], r*pitch)
             l0, r1 = max(0, int(np.floor(x0))-margin), min(native[0], int(np.ceil(x1))+margin)
-            pixels = read_window(path, (l0, max(0, first), r1, min(native[1], last)))
+            pixels = read_window((l0, max(0, first), r1, min(native[1], last)))
             samples = _rgba(pixels, False).astype(np.float32)
             if first < 0 or last > native[1]:
                 samples = np.pad(samples, ((max(0,-first), max(0,last-native[1])), (0,0), (0,0)), mode="edge")
@@ -132,7 +137,7 @@ def viewport_rgba(path, native, size, box, cancelled):
     return output
 
 
-def _horizontal(pixels, first, last, width, cancelled, associated, window_path):
+def _horizontal(pixels, first, last, width, cancelled, associated, read_window):
     """Filter premultiplied samples in small batches, including extreme downscales."""
     h, w = pixels.shape[:2]
     rows = max(1, (4 * 1024**2) // (16 * max(width, w)))
@@ -141,14 +146,13 @@ def _horizontal(pixels, first, last, width, cancelled, associated, window_path):
         check(cancelled)
         bottom = min(top + rows, last)
         indices = np.clip(np.arange(top, bottom), 0, h - 1)
-        if window_path is None:
+        if read_window is None:
             block = _rgba(pixels[indices], associated)
         else:
-            from .detail_cache import read_window
             # read_window already normalizes premultiplied alpha. Decode a
             # contiguous band once even when edge pixels repeat.
             start, end = int(indices[0]), int(indices[-1]) + 1
-            band = read_window(window_path, (0, start, w, end))
+            band = read_window((0, start, w, end))
             block = _rgba(band[indices - start], False)
         samples = block.astype(np.float32)
         samples[..., 3] /= 65535
@@ -162,6 +166,9 @@ def _horizontal(pixels, first, last, width, cancelled, associated, window_path):
 
 def bands(pixels, size, rows, cancelled, *, associated=False, window_path=None):
     """Filter straight RGBA through premultiplied color, in bounded output strips."""
+    from .detail_cache import window_reader
+
+    read_window = window_reader(window_path, pixels) if window_path is not None else None
     height, width = pixels.shape[:2]
     pitch, offset = coordinates((width, height), size)
     native = (width, height) == tuple(size)
@@ -178,7 +185,7 @@ def bands(pixels, size, rows, cancelled, *, associated=False, window_path=None):
         end = start + (bottom - top) * pitch
         first = int(np.floor(start)) - margin
         last = int(np.ceil(end)) + margin
-        source = _horizontal(pixels, first, last, size[0], cancelled, associated, window_path)
+        source = _horizontal(pixels, first, last, size[0], cancelled, associated, read_window)
         filtered = np.empty((bottom - top, size[0], 4), np.float32)
         box = (0, start - first, size[0], end - first)
         for channel in range(4):

@@ -1,4 +1,5 @@
 """Regression checks for standalone panorama publication and task transitions."""
+import errno
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,6 +41,24 @@ class StitchPublicationTests(unittest.TestCase):
                 publish_new_file(staged, final)
             self.assertEqual(final.read_bytes(), b"other writer")
             self.assertEqual(staged.read_bytes(), b"new")
+
+    @unittest.skipIf(os.name == "nt", "Windows uses exclusive rename")
+    def test_publication_without_hard_links(self):
+        with TemporaryDirectory() as temp, patch("os.link", side_effect=OSError(errno.ENOTSUP, "exFAT")):
+            root = Path(temp)
+            staged, final = root / "staged.tif", root / "final.tif"
+            staged.write_bytes(b"new")
+            with patch("os.replace", side_effect=OSError(errno.ENOSPC, "full")):
+                with self.assertRaises(OSError) as error:
+                    publish_new_file(staged, final)
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+            self.assertFalse(final.exists())
+            publish_new_file(staged, final)
+            staged.write_bytes(b"second")
+            with self.assertRaises(FileExistsError):
+                publish_new_file(staged, final)
+            self.assertEqual(final.read_bytes(), b"new")
+            self.assertEqual(staged.read_bytes(), b"second")
 
     def test_finishing_classification_restores_current_panorama_action(self):
         controller = Mock()

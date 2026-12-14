@@ -1,5 +1,4 @@
 """Render the adopted composition once at the fixed native output resolution."""
-import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -8,6 +7,7 @@ import tifffile
 from . import desktop_framing, desktop_stitch
 from .project import signature
 from .reuse_cache import fingerprint
+from .storage import publish_new_file
 from .stitch_meteor import check, geometry
 
 
@@ -31,10 +31,7 @@ def _check_inputs(observed):
 
 def _publish(staged, target):
     try:
-        if os.name == "nt":
-            staged.rename(target)
-        else:
-            os.link(staged, target)
+        publish_new_file(staged, target)
     except FileExistsError:
         pass  # Another renderer published this same immutable composition.
 

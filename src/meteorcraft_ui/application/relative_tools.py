@@ -247,9 +247,10 @@ def _restore_review(source, model, signature):
         decision = item.get("decision", "pending")
         if decision == "accepted":
             try:
-                boxes, _ = projected_regions(polygon, model, model["chart"]["size"])
-                if not boxes:
+                boxes, clipped = projected_regions(polygon, model, model["chart"]["size"])
+                if clipped or not boxes:
                     decision = "pending"
+                if not boxes:
                     points = []
             except ValueError:
                 decision = "pending"

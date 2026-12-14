@@ -288,7 +288,7 @@ def _generate(record, cancelled, *, meteors, saved=None):
 def _native_masks(path, size, masks, cancelled):
     """Return native canvas mattes with the source TIFF's exact clear pixels."""
     from .external_tiff import coordinates
-    from .detail_cache import read_window
+    from .detail_cache import window_reader
     small = masks[0].shape[::-1]
     pitch, offset = coordinates(size, small)
     # Nearest-neighbor sampling preserves the binary flags and the same pixel
@@ -297,12 +297,13 @@ def _native_masks(path, size, masks, cancelled):
     y = np.rint((np.arange(size[1]) - offset[1]) / pitch).astype(int).clip(0, small[1] - 1)
     native = tuple(np.empty(size[::-1], np.uint8) for _ in masks)
     with tifffile.TiffFile(path) as tif:
-        has_alpha = tif.pages[0].samplesperpixel == 4
-    for start in range(0, size[1], 128):
-        check(cancelled)
-        rows = slice(start, min(size[1], start + 128))
-        box = (0, start, size[0], rows.stop)
-        valid = read_window(path, box, channel=3) != 0 if has_alpha else True
-        for mask, output in zip(masks, native):
-            output[rows] = mask[y[rows, None], x] * valid
+        page = tif.pages[0]
+        alpha = window_reader(path, page, channel=3) if page.samplesperpixel == 4 else None
+        for start in range(0, size[1], 128):
+            check(cancelled)
+            rows = slice(start, min(size[1], start + 128))
+            box = (0, start, size[0], rows.stop)
+            valid = alpha(box) != 0 if alpha else True
+            for mask, output in zip(masks, native):
+                output[rows] = mask[y[rows, None], x] * valid
     return native

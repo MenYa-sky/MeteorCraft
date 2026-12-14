@@ -169,12 +169,11 @@ def _write_material_stale(project: dict, purposes: set[str]) -> dict:
 
 
 def _publish_new(staged: Path, path: Path) -> None:
-    """Publish atomically without overwriting a concurrently created project."""
+    """Publish without overwriting a concurrently created project."""
+    from meteor_align.storage import publish_new_file
+
     try:
-        if os.name == "nt":
-            staged.rename(path)
-        else:
-            os.link(staged, path)
+        publish_new_file(staged, path)
     except FileExistsError as error:
         raise ProjectError(f"已有同名项目文件：{path}") from error
 

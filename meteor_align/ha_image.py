@@ -4,7 +4,6 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 import hashlib
 from itertools import combinations
-import os
 from pathlib import Path
 import tempfile
 
@@ -17,6 +16,7 @@ from .ha_preview_cache import PreviewCache
 from .image_input import associated_alpha, normalize, unpremultiply, validate_page
 from .performance import workers
 from .project import signature
+from .storage import publish_new_file
 
 scratch_directory = ContextVar("ha_scratch_directory", default=None)
 _preview_cache = PreviewCache()
@@ -232,10 +232,7 @@ def _output(path, shape, dtype, photometric, extra, color, *, delivery_bits=None
                 _encode_delivery(output, tmp, photometric, extra, color, delivery_bits, cancelled)
         finally:
             output._mmap.close()
-        if os.name == 'nt':
-            os.rename(tmp, path)
-        else:
-            os.link(tmp, path)
+        publish_new_file(tmp, path)
 
 
 def export_aligned(base_path, ha_path, model, output_path, *, inverse_map=None, cancelled=None, monochrome=False,

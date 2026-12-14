@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 import json
-import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -314,7 +313,8 @@ class CoveragePublished(str):
 
 def export_coverage(session, captured, path, cancelled):
     backend = session._backend
-    module = backend._verified_imports(("sky_coverage",))["sky_coverage"]
+    modules = backend._verified_imports(("sky_coverage", "storage"))
+    module = modules["sky_coverage"]
     frames, signatures = [], {}
     for source in captured[2]["sources"]:
         if cancelled():
@@ -345,10 +345,7 @@ def export_coverage(session, captured, path, cancelled):
                 return
             if any(backend.signature(path) != signature for path, signature in signatures.items()):
                 raise ProjectError("检查期间原图已变化，请重新导出。")
-            if os.name == "nt":
-                staged.rename(destination)
-            else:
-                os.link(staged, destination)
+            modules["storage"].publish_new_file(staged, destination)
     finally:
         staged.unlink(missing_ok=True)
     solved = sum(frame["status"] == "solved" for frame in frames)
