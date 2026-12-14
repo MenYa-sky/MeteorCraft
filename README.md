@@ -2,20 +2,19 @@
   <img src="./src/meteorcraft_ui/assets/meteorcraft-icon.svg" width="116" height="116" alt="MeteorCraft" />
 </p>
 
-<h1 align="center">MeteorCraft</h1>
+<h1 align="center">MeteorCraft for macOS</h1>
 
 <p align="center"><strong>Stitch Milky Way panoramas and blend Hα nebulae and meteors</strong></p>
 <p align="center">Stitch and blend offline. Your original photos stay on your computer, unchanged.</p>
 
 <p align="center">
-  <a href="https://github.com/MenYa-sky/MeteorCraft/releases/latest"><img src="https://img.shields.io/github/v/release/MenYa-sky/MeteorCraft?label=release&amp;color=5268d9&amp;style=flat-square" alt="Latest release" /></a>
-  <a href="#download"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-5268d9?style=flat-square" alt="Windows and macOS" /></a>
+  <a href="#whats-new"><img src="https://img.shields.io/badge/macos-1.2.3-5268d9?style=flat-square" alt="macos branch 1.2.3" /></a>
+  <a href="#download"><img src="https://img.shields.io/badge/macOS%2014%2B-Apple%20Silicon-5268d9?style=flat-square" alt="macOS 14 or later on Apple Silicon" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-GPL%20v3-5268d9?style=flat-square" alt="GPL v3" /></a>
-  <a href="./docs/releases/v1.2.3.md"><img src="https://img.shields.io/badge/Windows%20EXE-430.8%20MiB-5268d9?style=flat-square" alt="Windows installer, 430.8 MiB" /></a>
 </p>
 
 <p align="center">
-  <a href="#download">Download</a> · <a href="#features">Features</a> · <a href="#screenshots">Screenshots</a> · <a href="#run-from-source">Run from source</a> · <a href="#roadmap">Roadmap</a>
+  <a href="#download">Download</a> · <a href="#whats-new">What’s new</a> · <a href="#features">Features</a> · <a href="#screenshots">Screenshots</a> · <a href="#run-from-source">Run from source</a> · <a href="#feedback">Feedback</a>
 </p>
 <p align="center">
   <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
@@ -23,44 +22,42 @@
 
 ## Download
 
-| Platform | Installer | Requirements |
-| --- | --- | --- |
-| Windows | [Latest public release · standalone EXE](https://github.com/MenYa-sky/MeteorCraft/releases/latest) | 64-bit Windows (x64) |
-| macOS | [Download v1.2.1 · PKG](https://github.com/MenYa-sky/MeteorCraft/releases/download/v1.2.1-macos/MeteorCraft-1.2.1-macOS-arm64.pkg) | Apple Silicon, macOS 14 or later |
+**Requires an Apple Silicon Mac running macOS 14 or later.** On [GitHub Releases](https://github.com/MenYa-sky/MeteorCraft/releases), look for a tag ending in `-macos`. Under **Assets**, download the installer ending in `-macOS-arm64.pkg`. For Windows, see the [main branch](https://github.com/MenYa-sky/MeteorCraft/tree/main).
 
-**Windows** — Under **Assets**, download the file ending in `-windows-x64.exe`. Open the setup wizard and choose an installation folder. Python, Qt, Hugin, Enblend, the star catalogue and the sky segmentation model are included. You can skip the source archives.
-
-**macOS** — The [macos branch](https://github.com/MenYa-sky/MeteorCraft/tree/macos) is maintained separately. The current PKG is unsigned and has not been notarized by Apple.
-
-The Windows installer is unsigned. Before running it, compare its SHA-256 with the value on the corresponding release page. Versions and features may differ across platforms.
+The installer has no Developer ID signature or Apple notarization. Check the SHA-256 for your version before installing.
 
 <details>
-<summary>Verify a download</summary>
-
-Run the command in your downloads folder, substituting the filename of your installer.
-
-```powershell
-Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
-```
+<summary>Verify the v1.2.3-macos installer (about 507 MiB)</summary>
 
 ```bash
-shasum -a 256 MeteorCraft-1.2.1-macOS-arm64.pkg
+shasum -a 256 ~/Downloads/MeteorCraft-1.2.3-macOS-arm64.pkg
 ```
 
+SHA-256 `82238e4fdcc23830b53a2ca5061f9ae6bac72d179a7b4dd4d1f44216b6b04a90`
+
 </details>
+
+Double-click the package to install MeteorCraft in Applications. At first launch, you can grant Full Disk Access or continue without it. Double-click a `.mcproj` file in Finder to open a project.
+
+## What's new
+
+**Upgrade directly from 1.2.1 to 1.2.3.** This version includes the changes from the 1.2.2 test build.
+
+- **Meteors behind clouds.** MeteorCraft estimates cloud transmission from the final panorama. Trails fade behind thin clouds and can disappear behind dense clouds. Preview and export use the same mask, keeping panorama and Hα brightness intact. Imported sky masks take priority.
+- **Hα export.** Choose a scale or target width and 8- or 16-bit output for Hα alone. With an external panorama TIFF, combined exports use the same dimensions, bit depth and lossless LZW compression for the composite, merged monochrome image and individual aligned frames.
+- **Relink originals.** Relink and realign moved meteor frames to restore outlines and review decisions. Relinking Hα keeps manual control points and background samples. Register and adopt affected frames again before exporting.
+- **Undo and recovery.** Undo or redo a batch import and automatic classification together. Returning to the last saved state retires outdated recovery snapshots.
 
 ## Features
 
 Start with overlapping nightscapes or a stitched TIFF. MeteorCraft uses stars to align meteor trails and Hα exposures taken at different times. If all you need is a Milky Way panorama, export it directly.
-
-**Automatic cloud occlusion in Windows 1.2.3.** Meteor trails fade behind thin clouds and can disappear behind dense clouds. MeteorCraft estimates cloud transmission from the final panorama you select. It attenuates only the meteor layer, leaving the panorama and Hα brightness intact. There are no extra controls. Manually imported sky masks take priority. [See all changes since 1.2.1](./docs/releases/v1.2.3.md)
 
 | Step | What you can do |
 | --- | --- |
 | **1 · Organize** | Drag in 8/16-bit TIFFs, including straight or premultiplied alpha. Group panorama, Hα and meteor frames in a `.mcproj` project. Undo edits, recover a session or relink moved originals. Keep the source files. |
 | **2 · Stitch** | Build a partial or 360° panorama. Use the suggested projection or choose your own. Adjust framing live, then blend with automatic seams and multiband blending. You can also import a panorama TIFF. |
 | **3 · Blend Hα** | Register narrowband frames in batches, blink between images to check star alignment and tune background separation and star protection per frame. Skip this step if you have no Hα data. |
-| **4 · Add meteors** | Review candidate trails, keep or reject them, or trace a missed trail by hand. Trails can cross the 360° seam. AI sky segmentation masks the foreground and uses DirectML with a CPU fallback. |
+| **4 · Add meteors** | Review candidate trails, keep or reject them, or trace a missed trail by hand. Trails can cross the 360° seam. AI sky segmentation masks the foreground and can use Core ML with a CPU fallback. |
 | **5 · Inspect and export** | Zoom in for detail rendered from the original frames. Export a panorama, merged or individually aligned Hα images, a transparent meteor layer and the final composite. Choose 8/16-bit LZW TIFF or BigTIFF for large images. Keep the source ICC profile or convert to sRGB. |
 
 > Hold the mouse button on the panorama for a 50% detail loupe. Press `F` to expand the canvas, `0` to fit, `1` for 100%, or hold `Space` to compare the background or hide annotations.
@@ -87,23 +84,25 @@ Start with overlapping nightscapes or a stitched TIFF. MeteorCraft uses stars to
 
 ## Run from source
 
-The `main` branch targets Windows x64. Install 64-bit Python 3.10 and Hugin 2026 with Enblend. The source tree excludes these binaries. If MeteorCraft cannot find Hugin, set `HUGIN_BIN` to its `bin` directory or add that directory to `PATH`.
+Install arm64 Python 3.10 and [Hugin for Apple Silicon](./packaging/macos/README.md) with Enblend. Adjust the example path if you extracted Hugin somewhere other than `/Applications/Hugin`. Initial setup downloads dependencies and resources. Photo processing works offline.
 
-Run these PowerShell commands from the repository root. Initial setup downloads dependencies and resources. Photo processing works offline.
-
-```powershell
-py -3.10-64 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
-.\.venv\Scripts\python.exe scripts/prepare_resources.py
-.\.venv\Scripts\python.exe launch.py --check
-.\.venv\Scripts\python.exe launch.py
+```bash
+git clone --branch macos https://github.com/MenYa-sky/MeteorCraft.git
+cd MeteorCraft
+python3.10 -m venv .venv
+.venv/bin/python -m pip install -r packaging/macos/requirements-arm64.txt
+.venv/bin/python scripts/prepare_resources.py
+export HUGIN_BIN="/Applications/Hugin/tools_mac"
+export PATH="$HUGIN_BIN:$PATH"
+.venv/bin/python launch.py --check
+.venv/bin/python launch.py
 ```
 
-`--check` verifies the startup environment. Stitching also requires Hugin and Enblend. See the [Windows EXE build instructions](./packaging/windows/README.md) and [third-party resource manifest](./docs/development/第三方来源与资源清单.md).
+`--check` verifies the startup environment. Stitching also requires Hugin and Enblend. See the [macOS app and PKG build instructions](./packaging/macos/README.md) and [third-party resource manifest](./docs/development/第三方来源与资源清单.md).
 
-## Roadmap
+## Feedback
 
-The [Windows 1.2.3 release notes](./docs/releases/v1.2.3.md) cover all changes since 1.2.1. Follow or suggest improvements in [GitHub Issues](https://github.com/MenYa-sky/MeteorCraft/issues). Please include your OS, app version and steps to reproduce a problem. You can keep your original photos private.
+Report problems or suggest improvements in [GitHub Issues](https://github.com/MenYa-sky/MeteorCraft/issues). Please include your macOS version, chip, app version and steps to reproduce the problem. You can keep your original photos private.
 
 ## License and credits
 
