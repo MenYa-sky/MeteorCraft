@@ -31,6 +31,21 @@ class ProjectRecoveryTest(unittest.TestCase):
         self.session = ProjectSession(self.root)
         self.addCleanup(self.session.close)
 
+    def test_undo_to_saved_retires_snapshot_and_redo_starts_new_epoch(self):
+        self.session.create("undo", self.folder)
+        self.session.set_panorama_mode("surround")
+        snapshot = self.session.capture_recovery_snapshot()
+        self.store.write(snapshot)
+        self.assertTrue(self.session.history_step())
+        self.assertFalse(self.session.dirty)
+        self.assertIsNone(self.store.write(snapshot))
+        with patch.object(self.store, "_owner", return_value="available"):
+            self.assertEqual(self.store.list_snapshots(), [])
+        self.assertTrue(self.session.history_step(redo=True))
+        fresh = self.session.capture_recovery_snapshot()
+        self.assertNotEqual(snapshot["session_id"], fresh["session_id"])
+        self.assertTrue(self.store.write(fresh))
+
     def _child(self, path):
         code = '''
 import os, sys

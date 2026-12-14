@@ -15,7 +15,9 @@ from packaging.utils import canonicalize_name
 
 REPO = Path(__file__).resolve().parents[2]
 RECIPE = Path(__file__).resolve().parent
-VERSION = "1.2.1"
+SOURCE = RECIPE.parent / "payload" if RECIPE.name == "recipe" else REPO
+VERSION = re.search(r'^__version__ = "([0-9]+\.[0-9]+\.[0-9]+)"$',
+                    (SOURCE / "src/meteorcraft_ui/__init__.py").read_text("utf8"), re.M)[1]
 HUGIN_SHA = "045e304ad231cd6db6836f4395940ca65ab67f0d5d9d6bbee936ff0782a611f6"
 
 
@@ -148,7 +150,7 @@ def freeze(destination):
         copy(REPO / name, app / name)
     for name in ("pyproject.toml", "requirements-lock.txt"):
         copy(REPO / name, destination / "recipe" / name)
-    for name in ("freeze.py", "make_msi.py", "Launcher.cs", "README.md"):
+    for name in ("freeze.py", "make_msi.py", "make_setup.py", "Launcher.cs", "Setup.cs", "README.md"):
         copy(RECIPE / name, destination / "recipe" / name)
     assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
     for pkg in ("meteor_align", "src/meteorcraft_ui"):

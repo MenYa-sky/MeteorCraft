@@ -229,13 +229,13 @@ class ProjectSession:
         return active.files_dir if active else None
 
     @contextmanager
-    def edit(self):
+    def edit(self, *, importing=False):
         with self._mutex:
             active = self._active
             if active is None:
                 yield
             else:
-                with active.history.edit(active):
+                with active.history.edit(active, importing=importing):
                     yield
 
     @property
@@ -253,13 +253,22 @@ class ProjectSession:
             active = self._active
             if not active or busy or not active.history.move(active, redo):
                 return False
+            dirty = active.files_dirty or _write_last_page(active.original, active.last_page) != active.saved_document
+            if not dirty:
+                try:
+                    self.discard_recovery_snapshot()
+                except (OSError, ValueError) as error:
+                    active.history.move(active, not redo)
+                    raise ProjectError(f"无法停用旧恢复快照，未更改工程：{error}") from error
+                active.recovery_fence = SnapshotFence()
+                active.recovery_fence.source_path = str(active.path)
             active.material_token = object()
             active.meteor_token = object()
             active.export_token = object()
             active.manual_tokens.clear()
             active.export_inspection = active.export_delivery = None
             active.changed()
-            active.dirty = active.files_dirty or _write_last_page(active.original, active.last_page) != active.saved_document
+            active.dirty = dirty
             return True
 
     def mark_files_changed(self, files_dir: Path) -> None:
@@ -334,7 +343,7 @@ class ProjectSession:
                                             for row in self._active.loaded["sources"])
         return self._backend.read_material_preview(path, **({"allow_ha": True} if allow_ha else {}))
 
-    @tracked
+    @tracked(importing=True)
     def apply_material_import(self, result: dict, purpose: str, token: object) -> dict:
         """Apply a completed scan to the project that requested it."""
         if purpose not in (*_MATERIAL_PURPOSES, "ha"):
@@ -375,6 +384,9 @@ class ProjectSession:
                                                                        bit_depth=item["bit_depth"])
                                     changed = True
                             if changed:
+                                active.meteor_token = object()
+                                active.export_token = object()
+                                active.export_inspection = active.export_delivery = None
                                 active.changed()
                     elif purpose == "ha" or existing.get("usage") not in _MATERIAL_PURPOSES:
                         summary["duplicates"] += 1
@@ -482,8 +494,15 @@ class ProjectSession:
                 loaded[index] = {**source, **updates}
                 original[index] = {**original[index], **updates}
                 self._replace_material_sources(active, original, loaded, set())
+                active.meteor_token = object()
+                active.export_token = object()
+                active.export_inspection = active.export_delivery = None
                 return True
             groups = self._backend._verified_imports(("groups",))["groups"]
+            # Loading a project with a missing file may already have removed the
+            # alignment from the runtime document. Retain only source-space edits.
+            from .material_actions import relinked_review
+            review = relinked_review(active.original["sources"][index], signature)
             original, loaded = copy.deepcopy(active.original), copy.deepcopy(active.loaded)
             for document in (original, loaded):
                 anchor_groups = {row["id"] for row in document.get("groups", []) if row.get("anchor_id") == source_id}
@@ -500,6 +519,9 @@ class ProjectSession:
                     if not current:
                         continue
                     item.update(updates)
+                    item.pop("stitch_migration_error", None)
+                    if review:
+                        item["relinked_review"] = copy.deepcopy(review)
                     if item.get("original_path") and (active.path.parent / item["original_path"]).resolve() == Path(previous):
                         item["original_path"] = str(path)
                     for key in ("astrometry", "last_catalog_solve", "manual_points", "classification_suggestion",
@@ -541,6 +563,7 @@ class ProjectSession:
             active.export_inspection = active.export_delivery = None
         active.changed()
 
+    @tracked
     def set_material_role(self, source_id: str, role: str) -> None:
         if role not in ROLES:
             raise ProjectError("无法识别素材分类。")
@@ -1128,7 +1151,10 @@ class ProjectSession:
                         "message": "工程或输入素材已变化，本次结果未应用。"}
             if kind in METEOR_KINDS:
                 return self._apply_meteor_processing(active, request, result, summary)
-            if kind in ("classify", "solve"):
+            if kind == "classify":
+                with active.history.edit(active, classified=set(result.get("_source_patches", {}))):
+                    self._apply_material_processing(active, request, result, summary)
+            elif kind == "solve":
                 self._apply_material_processing(active, request, result, summary)
             return summary
 

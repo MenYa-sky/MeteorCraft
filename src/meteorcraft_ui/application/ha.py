@@ -1,5 +1,6 @@
 """File bindings used by the Hα page and by project Save As."""
 from copy import deepcopy
+from pathlib import Path
 import hashlib
 import json
 
@@ -80,22 +81,32 @@ def remap_bindings(original, rebound, map_path):
                 copied["base"]["signature"] = signature
 
 
+def _reset_registration(metadata, row):
+    effect = metadata.get("ha_adoption") or {}
+    # An older frozen gain plane does not record individual input paths.
+    if (any(Path(layer["source"][0]) == Path(row["path"]) for layer in effect.get("layers", []))
+            or (effect.get("plane") and row.get("include", True))):
+        metadata.pop("ha_adoption", None)
+    state = metadata["ha"]
+    state.pop("composite", None)
+    row.update(status="pending", model=None, coverage=None, metrics=None,
+               error="", output=None, export_error="")
+
+
 def refresh_reimport(document, item, stamp):
     """Keep the user's controls, but register replacement pixels afresh."""
-    from pathlib import Path
     path = Path(item["path"])
     state = document.get("meteorcraft_ui", {}).get("ha", {})
     for layer in state.get("layers", []):
         if Path(layer["path"]) == path and layer.get("signature") != stamp:
-            layer.update(signature=stamp, status="pending", model=None, coverage=None,
-                         metrics=None, error="", output=None, export_error="")
+            _reset_registration(document["meteorcraft_ui"], layer)
+            layer["signature"] = stamp
             return True
     return False
 
 
 def sync_material_layers(document, before, after):
-    """Change only material rows touched by the operation; keep the registration payload."""
-    from pathlib import Path
+    """Retain registration only while the corresponding input stays bound."""
 
     previous = {s["id"]: s for s in before if s.get("usage") == "ha"}
     current = {s["id"]: s for s in after if s.get("usage") == "ha"}
@@ -118,6 +129,8 @@ def sync_material_layers(document, before, after):
         if row is None:
             row = {"path": str(path)}
             layers.append(row)
+        elif Path(row["path"]) != path:
+            _reset_registration(metadata, row)
         if "signature" not in row or Path(row["path"]) != path:
             try:
                 stat = path.stat()

@@ -187,6 +187,22 @@ class ExternalLayerExportTests(unittest.TestCase):
                 np.testing.assert_array_equal(tifffile.imread(independent[1]["path"])[..., 0], 31000)
                 np.testing.assert_array_equal(tifffile.imread(products["ha_merged"]), signal)
                 self.assertEqual(tifffile.imread(products["ha_rgb"]).shape[:2], signal.shape)
+            for bits, include in ((16, True), (8, False)):
+                if not include:
+                    session.set_ha_adoption(None)
+                session.set_export_settings(dict(include_meteors=include, percent=50, bits=bits))
+                for kind in ("export_inspect", "export_run"):
+                    req = session.create_processing_request(kind)
+                    result = session.apply_processing_result(req, session.run_processing_request(req))
+                    self.assertEqual(result["state"], "completed", result.get("message"))
+                    if kind == "export_inspect":
+                        self.assertEqual(tuple(result["inspection"]["size"]), (40, 32))
+                for product in result["delivery"]["files"]:
+                    with tifffile.TiffFile(product["path"]) as tif:
+                        page = tif.pages[0]
+                        self.assertEqual((page.imagewidth, page.imagelength), (40,32))
+                        self.assertEqual((page.bitspersample, page.compression.name), (bits, "LZW"))
+                        self.assertTrue(page.asarray().any())
             pending = session.create_processing_request("export_run")
             staged = session.run_processing_request(pending)
             stage = Path(staged["staging_directory"])

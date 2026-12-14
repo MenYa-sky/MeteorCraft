@@ -187,15 +187,14 @@ def write_rgb(base_path, destination, effect, size, transform, work, bits, cance
     from contextlib import nullcontext
     from .display_color import tiff_color_options
     from .ha_adoption import enhanced, is_recipe
-    from .panorama_encoding import encode_panorama
     if ha_image.base_size(base_path) != size:
         raise ValueError("Hα 与交付画布不一致。")
     width, height = size
-    intermediate = destination if bits is None else work / "ha-composite.tif"
     context = sampling(effect, cancelled) if is_recipe(effect) else nullcontext()
     with context as sampler, ha_image._open(base_path, "base") as (base, page):
         extras = ("unassalpha",) if page.extrasamples else ()
-        with ha_image._output(intermediate, base.shape, base.dtype, "rgb", extras, tiff_color_options(page)) as output:
+        with ha_image._output(destination, base.shape, base.dtype, "rgb", extras, tiff_color_options(page),
+                              delivery_bits=bits, cancelled=cancelled) as output:
             for top in range(0,height,128):
                 bottom = min(height,top+128)
                 check(cancelled)
@@ -204,6 +203,4 @@ def write_rgb(base_path, destination, effect, size, transform, work, bits, cance
                     output[top:bottom] = enhanced(base[top:bottom], effect, bounds, transform)
                 else:
                     output[top:bottom] = sampler.paint(base, (0, 0), bounds, transform)
-    if bits is not None:
-        encode_panorama(intermediate, destination, dict(format="tiff", bits=bits, color="source"), cancelled=cancelled)
     return destination

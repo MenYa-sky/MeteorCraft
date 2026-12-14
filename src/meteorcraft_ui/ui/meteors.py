@@ -1064,7 +1064,8 @@ class MeteorPage(QWidget):
         self.reference_button.setVisible(bool(self.target_name))
         self._project_stamp = (self.review.get("status"), reference,
                                _record(metadata.get("target_sky_mask")).get("digest"),
-                               _record(metadata.get("target_sky_mask")).get("uncertain_digest"))
+                               _record(metadata.get("target_sky_mask")).get("uncertain_digest"),
+                               _record(_record(metadata.get("target_sky_mask")).get("clouds")).get("digest"))
         self._ha_effect_stamp = metadata.get("ha_adoption")
         self._composite_stamp = tuple(
             (source_id, source.get("path"), source.get("binding"), source.get("polygons"), source.get("polygons_enabled"),

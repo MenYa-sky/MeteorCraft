@@ -178,6 +178,23 @@ def _separate(rgb, valid, probability, peak, low, views, cancelled, *, radial=Fa
 
 def generate(record, cancelled):
     """Return a draft matte and review flags, both uint8 in the adopted pixel grid."""
+    return _generate(record, cancelled, meteors=False)
+
+
+def meteor_mask(record, cancelled, saved=None):
+    """Calculate both layers in the same background task, reading the TIFF once."""
+    from . import target_sky
+    if saved is not None and "origin" not in saved:
+        target_sky.load_mask({"meteorcraft_ui": {
+            "selected_reference": record, "target_sky_mask": saved}})
+        return saved
+    if target_sky.cloud_key(record) is None:
+        return target_sky.automatic_mask(record, *generate(record, cancelled))
+    return _generate(record, cancelled, meteors=True, saved=saved)
+
+
+def _generate(record, cancelled, *, meteors, saved=None):
+    from . import target_sky
     check(cancelled)
     path = Path(record["image"])
     stamp = signature(path)
@@ -223,11 +240,41 @@ def generate(record, cancelled):
             chart,_,_ = geometry(record)
             rotate = (chart["kind"]==4 and record.get("mode")!="local" and
                       np.all(np.abs(np.asarray(chart["center"])-np.array(valid.shape[::-1])/2)<np.array(valid.shape[::-1])*.12))
-        probability = _radial(raw,valid,chart,cancelled) if rotate else _whole(raw,valid,cancelled)
-        rgb = display_pixels(raw,linear,icc)
-        result = _separate(rgb,valid,*probability,cancelled,radial=rotate)
-        if external and tuple(record["size"]) != valid.shape[::-1]:
-            result = _native_masks(path, record["size"], result, cancelled)
+        reduced = external and tuple(record["size"]) != valid.shape[::-1]
+        if saved is None:
+            probability = _radial(raw,valid,chart,cancelled) if rotate else _whole(raw,valid,cancelled)
+            rgb = display_pixels(raw,linear,icc)
+            result = _separate(rgb,valid,*probability,cancelled,radial=rotate)
+            terrain = result[0]
+            if reduced:
+                result = _native_masks(path, record["size"], result, cancelled)
+        else:
+            # Upgrade the old automatic matte without re-running sky segmentation.
+            terrain = target_sky.load_mask({"meteorcraft_ui": {
+                "selected_reference": record, "target_sky_mask": saved}})
+            if reduced:
+                from .external_tiff import coordinates
+                grid = coordinates(record["size"], valid.shape[::-1])
+                terrain = target_sky.sample_mask(terrain, grid, np.s_[0:len(valid), 0:valid.shape[1]])
+        if meteors:
+            from .cloud_occlusion import transmission
+            if external:
+                from .external_panorama import verified_chart
+                from .external_tiff import coordinates
+                chart = verified_chart(record)
+                if chart is not None:
+                    pitch, offset = coordinates(record["size"], valid.shape[::-1])
+                    chart = dict(chart, size=valid.shape[::-1], scale=chart["scale"]/pitch,
+                                 center=(np.asarray(chart["center"])-offset)/pitch)
+            sky = np.float32(terrain > 127)*valid
+            coverage = transmission(pixels, sky, chart, cancelled)
+            if reduced:
+                # Native terrain and alpha are applied after resampling. Do not
+                # expand a foreground edge into adjacent sky at reduced resolution.
+                coverage = np.where(sky > 0, coverage, 1.)
+            if saved is None:
+                saved = target_sky.automatic_mask(record, *result)
+            result = target_sky.with_clouds(record, saved, np.rint(coverage*255).astype(np.uint8))
     except InterruptedError:
         raise
     except (cv2.error,OSError,RuntimeError,MemoryError) as error:
@@ -240,9 +287,8 @@ def generate(record, cancelled):
 
 def _native_masks(path, size, masks, cancelled):
     """Return native canvas mattes with the source TIFF's exact clear pixels."""
-    from .external_tiff import coordinates, mapped_pixels
-    from .storage import cache_dir
-    from tempfile import TemporaryDirectory
+    from .external_tiff import coordinates
+    from .detail_cache import read_window
     small = masks[0].shape[::-1]
     pitch, offset = coordinates(size, small)
     # Nearest-neighbor sampling preserves the binary flags and the same pixel
@@ -250,12 +296,13 @@ def _native_masks(path, size, masks, cancelled):
     x = np.rint((np.arange(size[0]) - offset[0]) / pitch).astype(int).clip(0, small[0] - 1)
     y = np.rint((np.arange(size[1]) - offset[1]) / pitch).astype(int).clip(0, small[1] - 1)
     native = tuple(np.empty(size[::-1], np.uint8) for _ in masks)
-    with tifffile.TiffFile(path) as tif, TemporaryDirectory(dir=cache_dir("meteor-stitch")) as work:
-        with mapped_pixels(path, tif.pages[0], work) as source:
-            for start in range(0, size[1], 128):
-                check(cancelled)
-                rows = slice(start, start + 128)
-                valid = source[rows, :, 3] != 0 if source.shape[2] == 4 else True
-                for mask, output in zip(masks, native):
-                    output[rows] = mask[y[rows, None], x] * valid
+    with tifffile.TiffFile(path) as tif:
+        has_alpha = tif.pages[0].samplesperpixel == 4
+    for start in range(0, size[1], 128):
+        check(cancelled)
+        rows = slice(start, min(size[1], start + 128))
+        box = (0, start, size[0], rows.stop)
+        valid = read_window(path, box, channel=3) != 0 if has_alpha else True
+        for mask, output in zip(masks, native):
+            output[rows] = mask[y[rows, None], x] * valid
     return native

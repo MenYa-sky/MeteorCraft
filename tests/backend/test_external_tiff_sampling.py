@@ -49,7 +49,11 @@ class ExternalSamplingTests(unittest.TestCase):
                     with tifffile.TiffFile(self.path) as tif:
                         with self.assertRaises(ValueError):
                             validate_page(tif.pages[0], allow_alpha=False, allow_associated=True)
-                        actual = preview_rgba(self.path, tif.pages[0], lambda:False, max_edge=35)
+                        with patch.object(tifffile.TiffPage, "asarray", side_effect=AssertionError("full decode")):
+                            actual = preview_rgba(self.path, tif.pages[0], lambda:False, max_edge=35)
+                            from meteor_align.auto_target_sky import _native_masks
+                            mask, = _native_masks(self.path, (70, 50), [np.ones((25,35), np.uint8)], lambda: False)
+                            np.testing.assert_array_equal(mask, stored[...,3] != 0)
                     straight = self.path.with_name("straight.tif")
                     tifffile.imwrite(straight, ref, photometric="rgb", extrasamples="unassalpha")
                     with tifffile.TiffFile(straight) as tif:

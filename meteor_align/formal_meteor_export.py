@@ -73,7 +73,7 @@ def reviewed_plan(project, *, preview=False, base_only=False):
         raise ValueError("请先在流星原片上确认至少一个保留选区。")
     if any(signature(s[0]) != s for s in observed):
         raise ValueError("底图或素材已变化，请重新核对。")
-    plan.sky = target_sky.load_mask(project, formal=not preview)
+    plan.sky = target_sky.load_meteor_mask(project, formal=not preview)
     return plan
 
 

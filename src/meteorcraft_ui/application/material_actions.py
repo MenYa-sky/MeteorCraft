@@ -4,6 +4,23 @@ import os
 from pathlib import Path
 
 
+def relinked_review(source, signature):
+    saved = source.get("relinked_review") or {}
+    alignment = source.get("stitch_alignment") or {}
+    candidates = alignment.get("candidates") or saved.get("candidates")
+    if not candidates:
+        return None
+    binding = source.get("binding") or []
+    old = binding[1] if len(binding) == 3 else saved.get("signature")
+    rows = []
+    for item in candidates:
+        row = {k: item[k] for k in ("id", "source", "outline", "decision") if k in item}
+        if (not old or old[1:] != signature[1:]) and row.get("decision") == "accepted":
+            row["decision"] = "pending"
+        rows.append(row)
+    return {"signature": signature, "candidates": rows}
+
+
 def replace_material_path(backend, source, path, sources):
     """Check TIFF geometry and current selection bounds before binding the new path."""
     signature = backend.signature(path)

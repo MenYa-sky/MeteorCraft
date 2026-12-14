@@ -1,6 +1,6 @@
 # Apple Silicon 本地构建
 
-此构建保留 MeteorCraft 1.2.1 的 PyQt5 界面，最低系统版本为 macOS 14。需要 Xcode Command Line Tools，以及包含 `lib/libpython3.10.dylib` 的可移动 arm64 CPython 3.10 发行目录。已验证 Astral python-build-standalone 3.10.22。
+此构建沿用 MeteorCraft 的 PyQt5 界面，应用与安装包版本取自 `src/meteorcraft_ui/__init__.py`，最低系统版本为 macOS 14。需要 Xcode Command Line Tools，以及包含 `lib/libpython3.10.dylib` 的可移动 arm64 CPython 3.10 发行目录。已验证 Astral python-build-standalone 3.10.22。
 
 1. 将本目录的 requirements-arm64.txt 安装至独立 Python 发行目录。
 2. 准备上游 resources 清单中的三个文件。构建脚本用上游 SHA-256 核验已有文件，也可从原始地址下载。

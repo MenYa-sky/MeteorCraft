@@ -187,8 +187,31 @@ def _blocks(xs, ys, cancelled):
         yield section, *np.meshgrid(xs, ys[section])
 
 
+def _encode_delivery(pixels, path, photometric, extra, color, bits, cancelled):
+    """Encode one bounded strip at a time, including grayscale and untagged TIFFs."""
+    from .imagecodecs_runtime import require_codec
+    from .panorama_encoding import needs_bigtiff
+    encode = require_codec("LZW").lzw_encode
+    rows = max(1, min(256, 192000 // pixels.shape[1]))
+    dtype = np.uint16 if bits == 16 else np.uint8
+
+    def strips():
+        for start in range(0, len(pixels), rows):
+            _check(cancelled)
+            band = pixels[start:start + rows]
+            if band.dtype != dtype:
+                band = (band.astype(np.uint16) * 257 if bits == 16 else
+                        ((band.astype(np.uint32) + 128) // 257).astype(np.uint8))
+            yield encode(np.ascontiguousarray(band))
+
+    tifffile.imwrite(path, strips(), shape=pixels.shape, dtype=dtype, rowsperstrip=rows,
+                     compression="lzw", photometric=photometric, extrasamples=extra,
+                     bigtiff=needs_bigtiff(pixels.shape[1::-1], bits), resolution=(300, 300), **color)
+    _check(cancelled)
+
+
 @contextmanager
-def _output(path, shape, dtype, photometric, extra, color):
+def _output(path, shape, dtype, photometric, extra, color, *, delivery_bits=None, cancelled=None):
     """Publish only complete TIFFs; preserve sources and earlier exports."""
     path = Path(path)
     if path.suffix.lower() not in ('.tif', '.tiff'):
@@ -204,6 +227,9 @@ def _output(path, shape, dtype, photometric, extra, color):
         try:
             yield output
             output.flush()
+            if delivery_bits is not None:
+                tmp = Path(work) / 'delivery.tif'
+                _encode_delivery(output, tmp, photometric, extra, color, delivery_bits, cancelled)
         finally:
             output._mmap.close()
         if os.name == 'nt':
@@ -212,14 +238,16 @@ def _output(path, shape, dtype, photometric, extra, color):
             os.link(tmp, path)
 
 
-def export_aligned(base_path, ha_path, model, output_path, *, inverse_map=None, cancelled=None, monochrome=False):
+def export_aligned(base_path, ha_path, model, output_path, *, inverse_map=None, cancelled=None, monochrome=False,
+                   canvas_size=None, delivery_bits=None):
     """Write aligned Hα as straight-alpha red, or as coverage-weighted monochrome."""
     observed = [signature(base_path), signature(ha_path)]
-    w, h = base_size(base_path)
+    w, h = canvas_size or base_size(base_path)
     with ExitStack() as stack:
         [(pixels, model)] = _open_layers(stack, [(ha_path, model)], (h, w))
         shape, photo, extras = ((h, w), 'minisblack', ()) if monochrome else ((h, w, 4), 'rgb', ['unassalpha'])
-        out = stack.enter_context(_output(output_path, shape, np.uint16, photo, extras, dict(metadata=None)))
+        out = stack.enter_context(_output(output_path, shape, np.uint16, photo, extras, dict(metadata=None),
+                                          delivery_bits=delivery_bits, cancelled=cancelled))
         for section, x, y in _blocks(*_grid(w, h, None), cancelled):
             signal, alpha, _, _ = _sample(pixels, model, x, y, inverse_map)
             if monochrome:
@@ -234,15 +262,17 @@ def export_aligned(base_path, ha_path, model, output_path, *, inverse_map=None, 
     return Path(output_path)
 
 
-def export_merged(base_path, layers, output_path, *, overlap="max", cancelled=None):
-    """Merge aligned monochrome samples at native scale, retaining fractional edge coverage."""
+def export_merged(base_path, layers, output_path, *, overlap="max", cancelled=None,
+                  canvas_size=None, delivery_bits=None):
+    """Merge monochrome samples on the requested canvas, retaining fractional edge coverage."""
     if overlap not in ("max", "mean"):
         raise ValueError("无法识别 Hα 重叠区合并方式。")
     observed = [signature(base_path), *(signature(path) for path, _ in layers)]
-    w, h = base_size(base_path)
+    w, h = canvas_size or base_size(base_path)
     with ExitStack() as stack:
         sources = _open_layers(stack, layers, (h, w))
-        out = stack.enter_context(_output(output_path, (h, w), np.uint16, "minisblack", (), dict(metadata=None)))
+        out = stack.enter_context(_output(output_path, (h, w), np.uint16, "minisblack", (), dict(metadata=None),
+                                          delivery_bits=delivery_bits, cancelled=cancelled))
         for section, x, y in _blocks(*_grid(w, h, None), cancelled):
             merged = np.zeros(x.shape, np.float32)
             if overlap == "mean":
