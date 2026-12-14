@@ -46,13 +46,21 @@
 
 <!-- installers:checks -->
 
+**Windows v1.2.3**
+
 ```powershell
 Get-FileHash .\MeteorCraft-1.2.3-windows-x64.exe -Algorithm SHA256
 ```
 
+SHA-256 `1f912a5c420641c1bbb7ad3f51b6b38b1673e8fbdd37396f88d3ae58383b482a`
+
+**macOS v1.2.3**
+
 ```bash
 shasum -a 256 MeteorCraft-1.2.3-macOS-arm64.pkg
 ```
+
+SHA-256 `82238e4fdcc23830b53a2ca5061f9ae6bac72d179a7b4dd4d1f44216b6b04a90`
 
 <!-- /installers:checks -->
 
