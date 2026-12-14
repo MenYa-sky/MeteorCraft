@@ -592,7 +592,7 @@ class ExportPage(QWidget):
             choice.setChecked(bool(available and self.context.get(key, False)))
             choice.setEnabled(not self.busy and bool(available))
         self.views["meteors"].setVisible(not ha_only)
-        self.group_spec.setVisible(group and (not ha_only or self.context.get("ha_project", False)))
+        self.group_spec.setVisible(group)
         self.include_base.setVisible(not ha_only)
         self.legacy_spec.setVisible(not group)
         if group:

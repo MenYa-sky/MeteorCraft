@@ -68,6 +68,8 @@ class WindowsFreezeTests(unittest.TestCase):
 
         recipe = runpy.run_path(str(RECIPE / "make_msi.py"))
         version = runpy.run_path(str(RECIPE / "freeze.py"))["VERSION"]
+        from meteorcraft_ui import __version__
+        self.assertEqual(version, __version__)
         with TemporaryDirectory() as folder:
             root = Path(folder)
             freeze = root / "freeze"
@@ -76,9 +78,12 @@ class WindowsFreezeTests(unittest.TestCase):
             exe.parent.mkdir(parents=True)
             icon.parent.mkdir()
             shutil.copyfile(sys.executable, exe)
+            app = freeze / "payload/src/meteorcraft_ui/__init__.py"
+            app.parent.mkdir(parents=True)
+            app.write_text(f'__version__ = "{version}"\n', encoding="utf8")
             Image.new("RGB", (16, 16)).save(icon)
             manifest = {"version": version, "files": {
-                path.relative_to(freeze).as_posix(): recipe["digest"](path) for path in (exe, icon)}}
+                path.relative_to(freeze).as_posix(): recipe["digest"](path) for path in (exe, icon, app)}}
             (freeze / "manifest.json").write_text(json.dumps(manifest), encoding="utf8")
             output = root / "sample.msi"
             recipe["build"](freeze, output)

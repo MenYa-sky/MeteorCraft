@@ -1,7 +1,6 @@
 """Resample the adopted TIFF on the same centered pixel grid as its spherical chart."""
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import numpy as np
 from PIL import Image
@@ -133,7 +132,7 @@ def viewport_rgba(path, native, size, box, cancelled):
     return output
 
 
-def _horizontal(pixels, first, last, width, cancelled, associated):
+def _horizontal(pixels, first, last, width, cancelled, associated, window_path):
     """Filter premultiplied samples in small batches, including extreme downscales."""
     h, w = pixels.shape[:2]
     rows = max(1, (4 * 1024**2) // (16 * max(width, w)))
@@ -142,7 +141,16 @@ def _horizontal(pixels, first, last, width, cancelled, associated):
         check(cancelled)
         bottom = min(top + rows, last)
         indices = np.clip(np.arange(top, bottom), 0, h - 1)
-        samples = _rgba(pixels[indices], associated).astype(np.float32)
+        if window_path is None:
+            block = _rgba(pixels[indices], associated)
+        else:
+            from .detail_cache import read_window
+            # read_window already normalizes premultiplied alpha. Decode a
+            # contiguous band once even when edge pixels repeat.
+            start, end = int(indices[0]), int(indices[-1]) + 1
+            band = read_window(window_path, (0, start, w, end))
+            block = _rgba(band[indices - start], False)
+        samples = block.astype(np.float32)
         samples[..., 3] /= 65535
         samples[..., :3] *= samples[..., 3:]
         for channel in range(4):
@@ -152,7 +160,7 @@ def _horizontal(pixels, first, last, width, cancelled, associated):
     return result
 
 
-def bands(pixels, size, rows, cancelled, *, associated=False):
+def bands(pixels, size, rows, cancelled, *, associated=False, window_path=None):
     """Filter straight RGBA through premultiplied color, in bounded output strips."""
     height, width = pixels.shape[:2]
     pitch, offset = coordinates((width, height), size)
@@ -170,7 +178,7 @@ def bands(pixels, size, rows, cancelled, *, associated=False):
         end = start + (bottom - top) * pitch
         first = int(np.floor(start)) - margin
         last = int(np.ceil(end)) + margin
-        source = _horizontal(pixels, first, last, size[0], cancelled, associated)
+        source = _horizontal(pixels, first, last, size[0], cancelled, associated, window_path)
         filtered = np.empty((bottom - top, size[0], 4), np.float32)
         box = (0, start - first, size[0], end - first)
         for channel in range(4):
@@ -185,7 +193,7 @@ def strip_rows(native, size):
 
 
 def preview_rgba(path, page, cancelled, *, max_edge=3000):
-    from . import storage
+    from contextlib import nullcontext
     validate_page(page, allow_associated=True)
     native = page.shape[1::-1]
     associated = associated_alpha(page)
@@ -195,10 +203,12 @@ def preview_rgba(path, page, cancelled, *, max_edge=3000):
         return _rgba(page.asarray(), associated)
     rows = strip_rows(native, size)
     output = np.empty((size[1], size[0], 4), dtype=np.uint16)
-    with TemporaryDirectory(dir=storage.cache_dir("meteor-stitch")) as work:
-        with mapped_pixels(path, page, work) as pixels:
-            for i, band in enumerate(bands(pixels, size, rows, cancelled, associated=associated)):
-                output[i*rows:i*rows+len(band)] = band
+    window_path = None if page.is_memmappable else path
+    context = mapped_pixels(path, page, None) if page.is_memmappable else nullcontext(page)
+    with context as pixels:
+        for i, band in enumerate(bands(pixels, size, rows, cancelled,
+                                       associated=associated, window_path=window_path)):
+            output[i*rows:i*rows+len(band)] = band
     return output
 
 

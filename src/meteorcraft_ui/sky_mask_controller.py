@@ -12,8 +12,8 @@ from .ui.task_progress import TaskProgress
 def _mask_key(token, base):
     if not base:
         return (token, None)
-    from meteor_align.target_sky import mask_identity
-    return (token, *mask_identity(base, automatic=True))
+    from meteor_align.target_sky import cloud_key, mask_identity
+    return (token, *mask_identity(base, automatic=True), cloud_key(base))
 
 
 class SkyMasks(QtCore.QObject):
@@ -24,6 +24,7 @@ class SkyMasks(QtCore.QObject):
         self.session = reference.session
         self.page = reference.window._meteors
         self.worker = self.failed = self.checked = None
+        self.valid = self.upgrade = False
         self.adopted = None
         self.requested = self.paused = None
         self.failed_preview = None
@@ -73,10 +74,12 @@ class SkyMasks(QtCore.QObject):
         stamp = self.page._project_stamp
         if not self.checked or not stamp or not self.valid:
             return False
-        _, base, digest, flags = stamp
+        _, base, digest, flags, clouds = stamp
         key, mask = self.checked
+        field = mask.get("clouds")
         return (key == _mask_key(self.session.material_token, base)
-                and (digest,flags) == (mask.get("digest"),mask.get("uncertain_digest")))
+                and (digest, flags) == (mask.get("digest"), mask.get("uncertain_digest"))
+                and clouds == (field.get("digest") if isinstance(field, dict) else None))
 
     def resume_preview(self, key):
         if (self.requested == key == self.current_key() and self.ready
@@ -157,9 +160,11 @@ class SkyMasks(QtCore.QObject):
             changed = self.checked != (key, mask)
             if changed:
                 self.checked = (key,mask)
+                self.upgrade = False
                 try:
                     target_sky.load_mask(project)
-                    self.valid = True
+                    self.valid = target_sky.clouds_ready(base, mask)
+                    self.upgrade = not self.valid
                 except (ValueError, TypeError, KeyError, OSError):
                     self.valid = False
             if self.valid:
@@ -173,7 +178,10 @@ class SkyMasks(QtCore.QObject):
                     self.page._schedule_preview()
                 self.status("")
                 return
-        self.checked = None
+        else:
+            self.checked = None
+            self.upgrade = self.valid = False
+        upgrade = mask if self.upgrade else None
         if self.paused == key:
             self.status("正在停止…" if self.worker else "天空遮罩已停止。点击查看整组合成预览可重试。")
             return
@@ -187,20 +195,20 @@ class SkyMasks(QtCore.QObject):
             self.status("正在后台生成天空遮罩…")
             return
         self.status("等待为当前底图生成天空遮罩…")
-        if self.reference.window.current_page != "meteors" and key != self.adopted:
+        page = self.reference.window.current_page
+        if page != "meteors" and key != self.adopted and not (page == "export" and upgrade is not None):
             return
         if self.controller.busy:
             self.timer.start(500)
             return
         self.status("正在后台生成天空遮罩…")
         def generate(cancelled):
-            from meteor_align.auto_target_sky import generate as segment
+            from meteor_align.auto_target_sky import meteor_mask
             def yield_to_view():
                 while self.foreground.is_set() and not cancelled():
                     sleep(.04)
                 return cancelled()
-            matte, flags = segment(base, yield_to_view)
-            return target_sky.automatic_mask(base, matte, flags)
+            return meteor_mask(base, yield_to_view, upgrade)
         self.started = perf_counter()
         self.previous = mask
         self.worker = CalibrationThread(generate, None, key, "自动天空遮罩", self)

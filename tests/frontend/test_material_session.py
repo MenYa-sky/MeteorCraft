@@ -34,6 +34,65 @@ class MaterialSessionTest(unittest.TestCase):
         tifffile.imwrite(path, pixels, photometric="rgb")
         return path
 
+    def test_import_and_automatic_classification_undo_and_redo_together(self):
+        self.session.create("分类", self.directory)
+        path = self.directory / "meteor.tif"
+        pixels = np.full((64, 80, 4), 60, np.uint8)
+        pixels[..., 3] = 255
+        pixels[:4, :, 3] = 0
+        tifffile.imwrite(path, pixels, photometric="rgb", extrasamples="unassalpha")
+        self.session.apply_material_import(self.session.scan_materials([path]), "meteor", self.session.material_token)
+        request = self.session.create_processing_request("classify", "meteor")
+        result = self.session.run_processing_request(request)
+        self.assertTrue(self.session.apply_processing_result(request, result)["changed"])
+        classified = self.session.project["sources"]
+        self.assertTrue(self.session.history_step())
+        self.assertEqual(self.session.project["sources"], [])
+        self.assertTrue(self.session.history_step(redo=True))
+        self.assertEqual(self.session.project["sources"], classified)
+
+    def test_relink_after_reopening_missing_meteor_keeps_source_review(self):
+        from meteor_align import project
+        from meteorcraft_ui.application.relative_tools import _detect_for_stitch
+        size = [80, 64]
+        image = self.write_rgb("base.tif", size=size[::-1])
+        frame = self.write_rgb("meteor.tif", size=size[::-1])
+        chart = dict(kind=0, center=[39.5,31.5], scale=40, size=size, pose=np.eye(3).tolist())
+        camera = dict(size=size, kind="rectilinear", params=[0]*8, focal=40, orientation=np.eye(3).tolist())
+        polygon = [[14,27],[58,27],[58,35],[14,35]]
+        outline = [[14,27],[42,27],[42,35],[14,35]]
+        review = [dict(id="c", source=polygon, outline=outline, target=[[999,999]], decision="accepted"),
+                  dict(id="d", source=polygon, decision="rejected")]
+        path = self.directory / "moved.mcproj"
+        row = dict(id="m", path=str(frame), image_size=size, usage="meteor", binding=project.binding(frame,image),
+                   stitch_alignment=dict(chart=chart, camera=camera, candidates=review))
+        write_project(path, dict(schema_version=1, sources=[row], reference=str(image)))
+        moved = frame.rename(self.directory / "renamed.tif")
+        self.session.open(path)
+        self.session.relink_material("m", moved)
+        self.session.save()
+        self.session.close()
+        self.session.open(path)
+        source = self.session.project["sources"][0]
+        self.assertNotIn("stitch_alignment", source)
+        found = _detect_for_stitch(source, dict(chart=chart, camera=camera), str(image), lambda: False, project.signature)
+        self.assertEqual([r["decision"] for r in found], ["accepted", "rejected"])
+        self.assertEqual(found[0]["outline"], outline)
+        np.testing.assert_allclose(found[0]["target"], outline, atol=1e-5)
+        self.assertNotIn("relinked_review", source)
+
+    def test_ha_relink_invalidates_recipe_only_for_affected_input(self):
+        from meteorcraft_ui.application.ha import sync_material_layers
+        before = [dict(id="a", path="old.tif", usage="ha")]
+        after = [dict(id="a", path=str(self.write_rgb("new.tif")), usage="ha")]
+        for dependency in ("other.tif", "old.tif"):
+            layer = dict(path="old.tif", status="ready", model={"kind":"identity"})
+            recipe = dict(kind="panorama_recipe_v1", layers=[dict(source=[dependency,1,2])])
+            metadata = dict(ha=dict(layers=[layer]), ha_adoption=recipe)
+            sync_material_layers({"meteorcraft_ui": metadata}, before, after)
+            self.assertEqual("ha_adoption" in metadata, dependency != "old.tif")
+            self.assertEqual(layer["status"], "pending")
+
     def test_ha_grayscale_and_independent_layer_participation(self):
         self.session.create("Hα", self.directory)
         files = []
@@ -47,7 +106,8 @@ class MaterialSessionTest(unittest.TestCase):
         self.assertEqual(report["added"], 2)
         first = report["affected_ids"][0]
         state = self.session.project["meteorcraft_ui"]["ha"]
-        state["layers"][0].update(pairs=[{"source":[1,2],"target":[3,4]}], background_samples=[[4,5]])
+        state["layers"][0].update(pairs=[{"source":[1,2],"target":[3,4]}], background_samples=[[4,5]],
+                                  status="ready", model={"kind":"identity"}, output="old.tif")
         self.session.set_ha_state(state)
         self.session.set_material_enabled(first, "ha", False)
         row = self.session.project["meteorcraft_ui"]["ha"]["layers"][0]
@@ -59,6 +119,9 @@ class MaterialSessionTest(unittest.TestCase):
         row = self.session.project["meteorcraft_ui"]["ha"]["layers"][0]
         self.assertEqual(row["path"], str(moved))
         self.assertEqual(row["background_samples"], [[4,5]])
+        self.assertEqual(row["status"], "pending")
+        self.assertIsNone(row["model"])
+        self.assertIsNone(row["output"])
         tifffile.imwrite(moved, np.full((12, 16), 14000, np.uint16))
         self.session.apply_material_import(self.session.scan_materials([moved], allow_ha=True),
                                             "ha", self.session.material_token)

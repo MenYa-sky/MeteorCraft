@@ -37,7 +37,7 @@ class EditHistory:
         self.recording = False
 
     @contextmanager
-    def edit(self, active):
+    def edit(self, active, *, importing=False, classified=None):
         if self.recording:
             yield
             return
@@ -47,7 +47,19 @@ class EditHistory:
             yield
             changes = list(differences(before, [active.original, active.loaded]))
             if changes:
-                self.past.append((reference_key(active.loaded), changes))
+                reference = reference_key(active.loaded)
+                imported = set()
+                if importing:
+                    report = active.loaded.get("meteorcraft_ui", {}).get("last_import_report", {})
+                    imported = set(report.get("affected_ids", ()))
+                if classified and self.past:
+                    previous, earlier, ids = self.past[-1]
+                    if previous == reference and classified <= ids:
+                        # Replay classification after adding the rows, and undo it
+                        # before checking/removing the original list of imports.
+                        changes = earlier + changes
+                        self.past.pop()
+                self.past.append((reference, changes, imported))
                 self.future.clear()
         finally:
             self.recording = False
@@ -56,12 +68,12 @@ class EditHistory:
         source, destination = (self.future, self.past) if redo else (self.past, self.future)
         if not source:
             return False
-        reference, changes = source[-1]
+        reference, changes, _ = source[-1]
         documents = deepcopy([active.original, active.loaded])
         if reference != reference_key(active.loaded):
             raise ValueError("工程底图已更换，无法恢复旧底图上的编辑。")
         try:
-            for path, old, new in changes:
+            for path, old, new in (changes if redo else reversed(changes)):
                 expected, replacement = (old, new) if redo else (new, old)
                 parent = documents
                 for key in path[:-1]:
@@ -81,9 +93,12 @@ class EditHistory:
         return True
 
 
-def tracked(method):
+def tracked(method=None, *, importing=False):
+    if method is None:
+        return lambda wrapped: tracked(wrapped, importing=importing)
+
     @wraps(method)
     def edit(session, *args, **kwargs):
-        with session.edit():
+        with session.edit(importing=importing):
             return method(session, *args, **kwargs)
     return edit

@@ -1,10 +1,11 @@
-"""Build a per-user x64 MSI from a verified 1.2.1 freeze. Requires CPython 3.10 x64."""
+"""Build a per-user x64 MSI from a verified freeze. Requires CPython 3.10 x64."""
 import ctypes
 import hashlib
 import json
 import msilib
 from msilib import schema, sequence
 from pathlib import Path
+import re
 import struct
 import sys
 import tempfile
@@ -54,7 +55,10 @@ def build(freeze, output):
         if not path.is_relative_to(freeze) or digest(path) != sha:
             raise ValueError(f"Frozen input changed: {key}")
     version = manifest["version"]
-    if version != "1.2.1":
+    application = payload / "src/meteorcraft_ui/__init__.py"
+    if (not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+            or not application.is_file()
+            or f'__version__ = "{version}"' not in application.read_text("utf8").splitlines()):
         raise ValueError("Unexpected release version")
     output.parent.mkdir(parents=True, exist_ok=True)
     db = msilib.init_database(str(output), schema, "MeteorCraft "+version, guid(version), version, "MeteorCraft")

@@ -114,10 +114,9 @@ def run(backend, request, progress, cancelled):
             return _result(kind, "completed", "Hα 预览已生成。", pixels=pixels, record=view,
                            _verified_dependencies=deps, **view)
 
+        native = ref.native if ref else tuple(reference["size"])
         if only:
-            size = (record or {}).get("native_size") or reference["size"]
-            if ref:
-                size = desktop_stitch.export_size(ref.native, {k:settings[k] for k in ("percent","width")})
+            size = desktop_stitch.export_size(native, {k: settings[k] for k in ("percent", "width")})
             report = dict(size=size, issues=[], items=[], can_preview=True, can_export=False, enabled_count=0)
         elif not legacy:
             inspection = backend._stitch_group({**request, "kind": "export_inspect"}, progress, cancelled)
@@ -126,13 +125,16 @@ def run(backend, request, progress, cancelled):
         if not only and not report["can_export"]:
             return _result(kind, "completed" if kind == "export_inspect" else "failed",
                            report["message"], inspection=report, _verified_dependencies=deps)
+        size = tuple(report["size"])
+        bits = 16 if legacy else settings["bits"]
         try:
             parent = _delivery_parent(request, backend.storage.persistent_path)
             if not selected:
                 raise ValueError("请勾选要导出的 Hα TIFF。")
             if not included and any(key != "ha_aligned" for key in selected):
                 raise ValueError("请在 Hα 页勾选至少一个已配准的叠加图层。")
-            report["items"].extend(dict(key=k, label=HA_OUTPUTS[k]) for k in selected)
+            report["items"].extend(dict(key=k, label=HA_OUTPUTS[k], width=size[0], height=size[1], bits=bits)
+                                   for k in selected)
             report.update(can_export=True, message="已就绪。")
         except (OSError, ValueError) as error:
             report.update(can_export=False, message=str(error))
@@ -144,7 +146,8 @@ def run(backend, request, progress, cancelled):
             scope.callback(ha_image.scratch_directory.reset, ha_image.scratch_directory.set(root))
             options = {key: settings[key] for key in ("percent","width","bits")}
             if ref:
-                size = desktop_stitch.export_size(ref.native, options)
+                if size != desktop_stitch.export_size(ref.native, options):
+                    raise ValueError("Hα 与流星的交付画布不一致，请重新检查。")
                 transform = target_sky.coordinates(ref.composition, size)
                 grid_step, grid_origin = ref.map_grid(size)
                 base_path = root / "base.tif"
@@ -161,6 +164,24 @@ def run(backend, request, progress, cancelled):
                 else:
                     ha_panorama.render_base(ref, size, root, base_path, rendering)
                 request = {**request, "_rendered_base": base_path}
+            else:
+                from meteor_align.external_tiff import coordinates, prepare_base
+                source_path = base_path = resolve()
+                transform = coordinates(native, size)
+                grid_step, grid_origin = transform
+                if "ha_rgb" in selected:
+                    # Compute the draft gain in original coordinates so masks, samples
+                    # and star protection stay registered even at a custom width.
+                    recipe = frozen
+                    if not recipe:
+                        pairs, params = ha_output._composition_options(
+                            source_path, included, state["settings"], None, cancelled)
+                        plane = root / "gain.tif"
+                        ha_image.export_composite(source_path, pairs, plane, gain_only=True, **params)
+                        recipe = dict(plane=backend.signature(plane), size=native, grid=[1., [0., 0.]])
+                    base_path = root / "base.tif"
+                    prepare_base(source_path, base_path, size, root, cancelled)
+                    request = {**request, "_rendered_base": base_path}
             start = 45 if ref else 1
             after_meteors = start if only else (70 if ref else 50)
 
@@ -188,10 +209,8 @@ def run(backend, request, progress, cancelled):
                 stage, files = Path(part["staging_directory"]), part["_files"]
             _cancel(cancelled)
             low = after_meteors
-            if not ref:
-                base_path = resolve()
             layers = state["layers"]
-            if ref:
+            if ref or size != native:
                 layers = [dict(row, mode="register", model=dict(kind="output_grid", native=row["model"],
                                grid=[grid_step, grid_origin.tolist()])) for row in layers]
             for index, key in enumerate(selected):
@@ -200,32 +219,29 @@ def run(backend, request, progress, cancelled):
                 progress(level, 100, HA_OUTPUTS[key])
                 if key == "ha_aligned":
                     rows = ha_output.export_layers(base_path, layers, stage, cancelled,
-                                                   lambda text: progress(level, 100, text))
+                                                   lambda text: progress(level, 100, text),
+                                                   canvas_size=size, delivery_bits=bits)
                     _cancel(cancelled)
                     for row in rows:
                         if row.get("export_error"):
                             raise ValueError(row["export_error"])
                     paths = [Path(row["output"]) for row in rows]
                 elif key == "ha_rgb":
-                    if ref:
-                        paths = [ha_recipe.write_rgb(base_path, stage/"Hα_合成.tif", recipe, size, transform,
-                                                     root, options["bits"], cancelled)]
-                    elif frozen:
-                        destination = ha_output._next_output(stage, base_path.stem + "_Ha_合成")
-                        paths = [ha_recipe.write_rgb(base_path, destination, frozen, tuple(frozen["size"]),
-                                                     None, root, None, cancelled)]
-                    else:
-                        paths = [ha_output.compose(base_path, included, state["settings"], cancelled, stage, record=record)]
+                    destination = (stage / "Hα_合成.tif" if ref else
+                                   ha_output._next_output(stage, source_path.stem + "_Ha_合成"))
+                    paths = [ha_recipe.write_rgb(base_path, destination, recipe, size, transform,
+                                                 root, bits, cancelled)]
                 else:
                     pairs = [(row["path"], ha_output._sampling_model(row)) for row in layers if row.get("include", True)]
                     path = stage / "合并_Ha_单通道.tif"
-                    ha_image.export_merged(base_path, pairs, path, overlap=state["settings"]["overlap"], cancelled=cancelled)
+                    ha_image.export_merged(base_path, pairs, path, overlap=state["settings"]["overlap"],
+                                           cancelled=cancelled, canvas_size=size, delivery_bits=bits)
                     paths = [path]
                 for path in paths:
                     with tifffile.TiffFile(path) as tif:
                         page = tif.pages[0]
-                        if ((page.imagewidth, page.imagelength) != tuple(ha_image.base_size(base_path))
-                                or (key != "ha_rgb" and page.bitspersample != 16)
+                        if ((page.imagewidth, page.imagelength) != size
+                                or page.bitspersample != bits or page.compression.name != "LZW"
                                 or (key == "ha_merged" and page.samplesperpixel != 1)
                                 or (key == "ha_aligned" and (page.samplesperpixel != 4 or tuple(page.extrasamples) != (2,)))
                                 or (key == "ha_rgb" and page.samplesperpixel not in (3, 4))):

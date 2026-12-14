@@ -447,7 +447,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
         if not chosen:
             continue
         if sky is None:
-            sky = target_sky.load_mask(project, formal=not preview)
+            sky = target_sky.load_meteor_mask(project, formal=not preview)
         if not current_alignment(row, binding(row["path"], reference), identity):
             raise ValueError(f"{row['id']} 的定位已变化，请重新检查。")
         if transform is not None:

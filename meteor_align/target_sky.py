@@ -83,6 +83,80 @@ def automatic_mask(record, matte, uncertain):
     return result
 
 
+def cloud_key(record):
+    """The parent mask already binds the adopted TIFF and internal PTO.
+
+    An external image can acquire a calibrated projection after adoption.
+    Never reuse an uncalibrated cloud estimate for the calibrated view.
+    """
+    size = record.get("size") or ()
+    if len(size) != 2 or min(size) < 64 or max(size) < 256:
+        return None
+    chart = None
+    if record.get("flavor") == "external" and record.get("external_chart"):
+        from .external_panorama import verified_chart
+        chart = verified_chart(record)
+        if chart is not None:
+            chart = {k: chart[k] for k in ("kind", "center", "scale", "axes") if k in chart}
+    return ["cloud_edges_v1", list(size), chart]
+
+
+def with_clouds(record, mask, coverage):
+    """Keep the terrain digest intact for H-alpha recipes and manual review."""
+    if mask.get("origin") != "auto_v1":
+        raise ValueError("无法替换人工天空遮罩。")
+    data = png_bytes(coverage)
+    return dict(mask, clouds=dict(key=deepcopy(cloud_key(record)), terrain=mask["digest"],
+                                  size=list(coverage.shape[::-1]), digest=sha256(data).hexdigest(),
+                                  png=b64encode(data).decode("ascii")))
+
+
+def _cloud_pixels(record, mask):
+    cloud = mask.get("clouds")
+    if not isinstance(cloud, dict) or cloud.get("key") != cloud_key(record) or cloud.get("terrain") != mask["digest"]:
+        raise ValueError("当前底图的云层遮挡尚未就绪，请在流星处理页生成。")
+    size = record["size"]
+    if record.get("flavor") == "external" and max(size) > 3000:
+        size = [max(2, round(n * (3000 / max(size)))) for n in size]
+    data = b64decode(cloud["png"], validate=True)
+    if cloud.get("size") != list(size) or sha256(data).hexdigest() != cloud.get("digest"):
+        raise ValueError("已保存的云层遮挡损坏，请重新生成。")
+    return _decode(data, size)
+
+
+def clouds_ready(record, mask):
+    if mask.get("base") != mask_identity(record, automatic="origin" in mask):
+        return False
+    if "origin" not in mask or cloud_key(record) is None:
+        return True
+    try:
+        _cloud_pixels(record, mask)
+    except (ValueError, TypeError, KeyError, OSError):
+        return False
+    return True
+
+
+def load_meteor_mask(project, *, formal=False):
+    """A single combined grid shared by preview, viewport and both TIFF layers."""
+    terrain = load_mask(project, formal=formal)
+    meta = project["meteorcraft_ui"]
+    record, mask = meta["selected_reference"], meta["target_sky_mask"]
+    if "origin" not in mask or cloud_key(record) is None:
+        return terrain
+    clouds = _cloud_pixels(record, mask)
+    if clouds.shape == terrain.shape:
+        return np.minimum(terrain, clouds)
+    # Large external TIFFs retain the exact native alpha and terrain edges.
+    # Expand the reduced cloud field by strips, using the preview pixel centres.
+    from .external_tiff import coordinates as external_coordinates
+    pitch, offset = external_coordinates(record["size"], clouds.shape[::-1])
+    inverse = 1./pitch, -offset/pitch
+    for start in range(0, len(terrain), 128):
+        area = np.s_[start:min(len(terrain), start+128), 0:terrain.shape[1]]
+        np.minimum(terrain[area], sample_mask(clouds, inverse, area), out=terrain[area])
+    return terrain
+
+
 def review_flags(record, mask):
     if "origin" not in mask:
         return None

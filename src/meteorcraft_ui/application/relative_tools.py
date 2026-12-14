@@ -9,7 +9,8 @@ from ..backend.relative_tools import RelativeBackend, check_dependencies
 
 
 _FIELDS = ("group_id", "matrix", "metrics", "binding", "manual_points", "calibration",
-           "status", "error", "canvas_status", "last_export", "stitch_alignment", "stitch_migration_error")
+           "status", "error", "canvas_status", "last_export", "stitch_alignment", "stitch_migration_error",
+           "relinked_review")
 
 
 def source_for(project, source_id):
@@ -193,7 +194,9 @@ def manual_result(session, captured, source_id, binding, points, sizes):
         repair = bool(source.get("stitch_migration_error"))
         if repair and source.get("binding", [None, None])[1] != binding[1]:
             raise ProjectError("原片已变化，无法直接沿用原片选区。")
-        if isinstance(previous.get("candidates"), list) and (repair or current_alignment(source, binding, identity)):
+        if source.get("relinked_review"):
+            model["candidates"] = _restore_review(source, model, backend.project.signature)
+        elif isinstance(previous.get("candidates"), list) and (repair or current_alignment(source, binding, identity)):
             from meteor_align.stitch_meteor import forward
             import numpy as np
             model["candidates"] = []
@@ -227,11 +230,43 @@ def restore_automatic(session, captured, source_id):
     return apply(session, captured, project)
 
 
+def _restore_review(source, model, signature):
+    import numpy as np
+    from meteor_align.stitch_meteor import forward
+    from meteor_align.stitch_meteor_layer import projected_regions
+    from .manual import stitched_candidates
+
+    saved = source["relinked_review"]
+    if saved["signature"] != signature(source["path"]):
+        raise ValueError("重关联后的原照片已变化，请重新核对。")
+    rows = []
+    for item in saved["candidates"]:
+        polygon = item.get("outline", item["source"])
+        target = forward(polygon, model)
+        points = target.tolist() if np.isfinite(target).all() else []
+        decision = item.get("decision", "pending")
+        if decision == "accepted":
+            try:
+                boxes, _ = projected_regions(polygon, model, model["chart"]["size"])
+                if not boxes:
+                    decision = "pending"
+                    points = []
+            except ValueError:
+                decision = "pending"
+        rows.append({**item, "target": points, "decision": decision,
+                     "local_status": "重关联后请核对落点" if points else "超出投影范围"})
+    result = stitched_candidates({**model, "candidates": rows}, source.get("polygons", []))
+    source.pop("relinked_review")
+    return result
+
+
 def _detect_for_stitch(source, model, reference, cancelled, signature):
     from meteor_align import stitch_meteor
     from meteor_align.meteor_detect import covered_by_selection
     from .manual import check_selection_signature, stitched_candidates
 
+    if source.get("relinked_review"):
+        return _restore_review(source, model, signature)
     fresh = stitch_meteor.locate_candidates(source["path"], model, reference, cancelled)
     polygons = source.get("polygons")
     if not polygons:

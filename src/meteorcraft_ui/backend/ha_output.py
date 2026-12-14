@@ -44,7 +44,8 @@ def _sampling_model(layer):
     return None if layer["mode"] == "identity" else layer["model"]
 
 
-def export_layers(base_path, layers, directory, cancelled, report, *, monochrome=False):
+def export_layers(base_path, layers, directory, cancelled, report, *, monochrome=False,
+                  canvas_size=None, delivery_bits=None):
     from meteor_align import ha_image, ha_registration
 
     updates = []
@@ -57,7 +58,8 @@ def export_layers(base_path, layers, directory, cancelled, report, *, monochrome
             check_source(layer)
             destination = _next_output(directory, source.stem + ("_Ha_单通道" if monochrome else "_Ha_对齐"))
             path = ha_image.export_aligned(base_path, source, _sampling_model(layer), destination,
-                                           inverse_map=ha_registration.inverse_map, cancelled=cancelled, monochrome=monochrome)
+                                           inverse_map=ha_registration.inverse_map, cancelled=cancelled, monochrome=monochrome,
+                                           canvas_size=canvas_size, delivery_bits=delivery_bits)
             updates.append({"path": str(source), "output": str(path), "export_error": ""})
         except InterruptedError:
             break

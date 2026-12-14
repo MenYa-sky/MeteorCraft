@@ -470,7 +470,8 @@ class ProjectController(QtCore.QObject):
         answer = QtWidgets.QMessageBox.question(
             self.window, "确认重关联照片",
             f"{material.name}\n\n请确认选中了同一张原照片，未改变裁剪、方向或像素尺寸。"
-            "尺寸相同不能证明照片相同。保留原有选区、外扩和羽化，废弃受影响的定位与处理结果。完成后请检查选区。",
+            "尺寸相同不能证明照片相同。流星选区、外扩和羽化会保留，重新定位后请核对落点。"
+            "Hα 图层会保留手工点位，需重新配准并采用。此前受影响的处理结果将失效。",
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
         )
         if answer != QtWidgets.QMessageBox.Yes or self.busy:
