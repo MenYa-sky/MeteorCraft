@@ -1,6 +1,6 @@
 """Check the active output route and present verified deliveries."""
 
-from meteor_align.i18n import tr
+from meteor_align.i18n import language, tr
 from pathlib import Path
 
 from PyQt5.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
@@ -74,8 +74,10 @@ def _tag(widget, text, tone):
 
 class _InspectorCheckBox(QCheckBox):
     def __init__(self, first, second):
+        gap = "" if language() == "zh" else " "  # English needs a space between the two halves
+        first, second = first.rstrip() + gap, second.lstrip()
         super().__init__(first + second)
-        self._wrapped_text = first + "\n" + second
+        self._wrapped_text = first.rstrip() + "\n" + second
         policy = QSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)

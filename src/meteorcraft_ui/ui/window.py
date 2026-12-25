@@ -912,6 +912,8 @@ class MainWindow(QMainWindow):
             sidebar_width += 48  # English nav labels are longer
         available = width - sidebar_width - 40
         context_width = min(320, max(216, round(width * 0.21)))
+        if language() != "zh":
+            context_width = min(376, context_width + 64)  # English inspector labels are longer
         drawer = width < 880 or available - 16 - context_width < 360
         if not drawer:
             self._drawer_open = False
