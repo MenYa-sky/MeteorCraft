@@ -95,7 +95,7 @@ class LayerCard(QStyledItemDelegate):
         status = index.data(STATUS)
         status_color = "st_err" if status in ("处理失败", "文件已变化") else "text_secondary"
         painter.setPen(QColor(TOKENS[status_color if enabled else "text_tertiary"]))
-        painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, status)
+        painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, tr(status))
         painter.setPen(QColor(TOKENS["text_secondary" if enabled else "text_tertiary"]))
         painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, tr("覆盖 ") + index.data(COVERAGE))
         painter.setClipping(False)
