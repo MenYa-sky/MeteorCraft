@@ -55,3 +55,7 @@ Desktop.ini
 /OLD/design/**/local-sphere-texture.js
 /OLD/design/**/checks*.json
 /OLD/design/**/*checks.json
+
+# Local planning notes (never committed)
+/markdowns/
+/graphify-out/
