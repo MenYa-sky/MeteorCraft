@@ -16,8 +16,15 @@ def main():
         if target.is_file() and digest(target)==item['sha256']:print(tr('已就绪：')+item['path']);continue
         target.parent.mkdir(parents=True,exist_ok=True);part=target.with_suffix(target.suffix+'.partial')
         print(tr('下载：')+item['path'],flush=True)
-        with urllib.request.urlopen(item['url'],timeout=60) as response,part.open('wb') as f:
-            while block:=response.read(1024**2):f.write(block)
-        if digest(part)!=item['sha256']:raise ValueError(tr('资源校验未通过，保留 partial 文件供检查，不采用'))
+        error=None
+        for url in [item['url'],*item.get('mirrors',[])]:  # every source must still match the pinned SHA-256
+            try:
+                with urllib.request.urlopen(url,timeout=60) as response,part.open('wb') as f:
+                    while block:=response.read(1024**2):f.write(block)
+                if digest(part)==item['sha256']:break
+                error=ValueError(tr('资源校验未通过，保留 partial 文件供检查，不采用'))
+            except OSError as e:error=e
+            print(url,'-',error,flush=True)
+        else:raise error
         part.replace(target)
 if __name__=='__main__':main()
