@@ -1,4 +1,5 @@
 """Shared project services and output-directory verification."""
+from meteor_align.i18n import tr
 from .preparation import _plain_path
 
 
@@ -22,4 +23,4 @@ class PanoramaBackend:
         if output.parent != expected or not output.is_dir() or not output.name.startswith(
             tuple(kind + "-" for kind in kinds)
         ):
-            raise ValueError("全景任务目录与当前工程不一致。")
+            raise ValueError(tr("全景任务目录与当前工程不一致。"))

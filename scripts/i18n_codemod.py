@@ -18,6 +18,9 @@ LOGIC_CALLS = {"startswith", "endswith", "split", "rsplit", "replace", "index", 
 IMPORT = "from meteor_align.i18n import tr\n"
 
 
+FILENAME = re.compile(r"^[^\s（）()]*\.(tiff?|png|jpe?g|json|npz|mcproj)$")
+
+
 def is_text(node):
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and CJK.search(node.value)
 
@@ -82,6 +85,11 @@ def convert(path, logic_values, relative):
                               for n in ast.walk(tree)):
         return source, [], [], "name 'tr' already used"
     skip = {id(n) for n in logic_nodes(tree)} | docstrings(tree)
+    lines_src = source.split("\n")
+    for stmt in ast.walk(tree):  # `# i18n: keep` on a statement's first line leaves its literals alone
+        if isinstance(stmt, ast.stmt) and "# i18n: keep" in lines_src[stmt.lineno - 1]:
+            skip |= {id(n) for n in ast.walk(stmt) if is_text(n) or isinstance(n, ast.JoinedStr)}
+    skip |= {id(n) for n in ast.walk(tree) if is_text(n) and FILENAME.match(n.value)}
     parents = {id(c): p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
     in_fstring = {id(d) for j in ast.walk(tree) if isinstance(j, ast.JoinedStr) for d in ast.walk(j) if d is not j}
     wrapped, left, keys = [], [], []

@@ -1,5 +1,6 @@
 """Persistent, typed records for tasks started by the current project."""
 
+from meteor_align.i18n import tr
 import json
 import os
 import re
@@ -41,7 +42,7 @@ class TaskStore:
 
     def _file(self, task_id):
         if not isinstance(task_id, str) or not _ID.fullmatch(task_id):
-            raise ValueError("任务编号无效。")
+            raise ValueError(tr("任务编号无效。"))
         return _plain_path(self._directory() / (task_id + ".json"))
 
     def _write(self, row):
@@ -58,13 +59,13 @@ class TaskStore:
 
     def begin(self, kind, *, resumed_from=None):
         if kind not in KINDS:
-            raise ValueError("任务类型无效。")
+            raise ValueError(tr("任务类型无效。"))
         if resumed_from is not None and (kind not in RECOVERY_KINDS or not isinstance(resumed_from, str) or not _ID.fullmatch(resumed_from)):
-            raise ValueError("恢复来源无效。")
+            raise ValueError(tr("恢复来源无效。"))
         task_id = uuid4().hex
         timestamp = _now()
         row = dict(version=1, id=task_id, kind=kind, state="running", started_at=timestamp,
-                   updated_at=timestamp, done=0, total=0, phase="准备", message="正在准备任务。", output="",
+                   updated_at=timestamp, done=0, total=0, phase=tr("准备"), message=tr("正在准备任务。"), output="",
                    resumed_from=resumed_from)
         self._write(row)
         self._active[task_id] = row
@@ -99,7 +100,7 @@ class TaskStore:
         requested = result.get("state")
         state = requested if requested in TERMINAL else "failed"
         output = result.get("output") or row["output"]
-        row.update(state=state, message=str(result.get("message") or "任务结束。")[-4096:], updated_at=_now())
+        row.update(state=state, message=str(result.get("message") or tr("任务结束。"))[-4096:], updated_at=_now())
         if output:
             row["output"] = self._normal_output(output, row["kind"])
         if state == "completed":
@@ -131,14 +132,14 @@ class TaskStore:
                     row.get("state") in TERMINAL | {"running"}, isinstance(row.get("message"), str),
                     isinstance(row.get("started_at"), str), isinstance(row.get("updated_at"), str),
                     type(row.get("done")) is int, type(row.get("total")) is int)):
-            raise ValueError("任务记录无效。")
+            raise ValueError(tr("任务记录无效。"))
         row = dict(row)
         row["phase"] = row["phase"][:240] if isinstance(row.get("phase"), str) else ""
         name = self._normal_output(row.get("output") or "", row["kind"])
         row["output"] = str(self.files / "outputs" / name) if name else ""
         if row["state"] == "running" and task_id not in self._active:
             row["state"] = "unconfirmed"
-            row["message"] = "上次运行状态未确认。"
+            row["message"] = tr("上次运行状态未确认。")
         return row
 
     def records(self):

@@ -1,5 +1,6 @@
 """Schedule verified recovery IO away from the Qt event loop."""
 
+from meteor_align.i18n import tr
 from pathlib import Path
 
 from PyQt5 import QtCore, QtWidgets
@@ -74,7 +75,7 @@ class RecoveryController(QtCore.QObject):
     def _captured(self, revision, value, error):
         if error:
             self._failed_revision = revision
-            self.window.show_error(f"自动快照未保存：{error}")
+            self.window.show_error(tr("自动快照未保存：{error}", error=error))
         elif value is not None:
             self._recorded_revision = revision
             self._failed_revision = None
@@ -125,19 +126,19 @@ class RecoveryController(QtCore.QObject):
 
         def finished(value, error):
             if error:
-                self.window.show_error(f"无法标记已放弃的快照：{error}")
+                self.window.show_error(tr("无法标记已放弃的快照：{error}", error=error))
             elif callback:
                 callback()
 
         if not self._start(lambda: self._service().retire(token), finished):
             if callback:
-                self.window.show_error("当前有任务运行，请等待结束后重试。")
+                self.window.show_error(tr("当前有任务运行，请等待结束后重试。"))
             else:
                 self._retirements.append(token)
 
     def _quiet(self, value, error):
         if error:
-            self.window.show_error(f"无法标记已放弃的快照：{error}")
+            self.window.show_error(tr("无法标记已放弃的快照：{error}", error=error))
 
     def refresh_availability(self):
         if self.controller.tasks.running or self.controller.busy:
@@ -158,7 +159,7 @@ class RecoveryController(QtCore.QObject):
     def _list(self, purpose):
         def listed(rows, error):
             if error:
-                self.window.show_error(f"无法读取恢复快照：{error}")
+                self.window.show_error(tr("无法读取恢复快照：{error}", error=error))
                 if purpose == "open":
                     self.controller.choose_project_file()
                 return
@@ -186,7 +187,7 @@ class RecoveryController(QtCore.QObject):
         while True:
             suggested = _available_recovery_path(folder / source.name)
             destination, _ = QtWidgets.QFileDialog.getSaveFileName(
-                self.window, "选择新工程保存位置", str(suggested), "MeteorCraft 工程 (*.mcproj)",
+                self.window, tr("选择新工程保存位置"), str(suggested), tr("MeteorCraft 工程 (*.mcproj)"),
                 options=QtWidgets.QFileDialog.DontConfirmOverwrite,
             )
             if not destination:
@@ -196,7 +197,7 @@ class RecoveryController(QtCore.QObject):
                 self.restore(record["id"], destination)
                 return
             QtWidgets.QMessageBox.warning(
-                self.window, "恢复项目", "已有同名工程文件。恢复不会覆盖已有内容，请选择其他名称或位置。",
+                self.window, tr("恢复项目"), tr("已有同名工程文件。恢复不会覆盖已有内容，请选择其他名称或位置。"),
             )
             folder = destination.parent
 
@@ -211,7 +212,7 @@ class RecoveryController(QtCore.QObject):
 
         def restored(value, error):
             if error:
-                self.window.show_error(f"无法恢复项目：{error}")
+                self.window.show_error(tr("无法恢复项目：{error}", error=error))
                 return
             self.controller._refresh()
             self.retire(token)

@@ -212,7 +212,7 @@ class StitchExportDialog(QDialog):
                     directory = self.work_parent or self._default_directory
                     if directory:
                         free = shutil.disk_usage(directory).free
-                        summary += tr("\n{v0}可用 {v1:.1f} GB。", v0='工作盘' if self.work_parent else '默认保存盘', v1=free / 1000000000.0)
+                        summary += tr("\n{v0}可用 {v1:.1f} GB。", v0=tr('工作盘') if self.work_parent else tr('默认保存盘'), v1=free / 1000000000.0)
                     if self._pair_plan:
                         target = self._default_directory
                         shared = directory.stat().st_dev == target.stat().st_dev

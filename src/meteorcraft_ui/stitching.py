@@ -17,7 +17,7 @@ from .stitch_export import StitchExportWorker
 
 
 # Approximate workflow completion; counted stages advance with actual work units.
-_PREVIEW_STAGES = (  # prefixes of the backend's Chinese progress messages: matched, never displayed
+_PREVIEW_STAGES = (  # i18n: keep (prefixes of the backend's Chinese progress messages: matched, never shown)
     ("建立 Hugin", 2, 2), ("匹配同名点并求解", 3, 3),
     ("读取原片缩略亮度", 3, 4), ("提取匹配缩略图特征", 4, 12), ("快速缩略图匹配", 12, 25),
     ("原片精配", 25, 37), ("补搜弱连接", 37, 42),

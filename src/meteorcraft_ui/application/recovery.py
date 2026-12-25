@@ -1,5 +1,6 @@
 """Three project-state recovery slots, independent of render checkpoints."""
 
+from meteor_align.i18n import tr
 import copy
 import errno
 import hashlib
@@ -65,7 +66,7 @@ def _checksum(value):
 
 def _plain(path, directory=False):
     if path.resolve() != path:
-        raise ValueError(f"恢复资料路径不能经过符号链接或目录联接：{path}")
+        raise ValueError(tr("恢复资料路径不能经过符号链接或目录联接：{path}", path=path))
     try:
         info = path.lstat()
     except FileNotFoundError:
@@ -73,7 +74,7 @@ def _plain(path, directory=False):
     if (stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400
             or (directory and not stat.S_ISDIR(info.st_mode))
             or (not directory and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1))):
-        raise ValueError(f"恢复资料路径无效：{path}")
+        raise ValueError(tr("恢复资料路径无效：{path}", path=path))
     return path
 
 
@@ -109,7 +110,7 @@ class RecoveryStore:
             opened = os.fstat(lock.fileno())
             current = _plain(path).stat()
             if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
-                raise ValueError("恢复资料锁文件已变化，请重试。")
+                raise ValueError(tr("恢复资料锁文件已变化，请重试。"))
             end = time.monotonic() + 10
             while True:
                 lock.seek(0)
@@ -123,7 +124,7 @@ class RecoveryStore:
                     break
                 except OSError as error:
                     if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK) or time.monotonic() >= end:
-                        raise ValueError("恢复资料暂时无法锁定，请重试。") from error
+                        raise ValueError(tr("恢复资料暂时无法锁定，请重试。")) from error
                     time.sleep(.05)
             yield
 
@@ -145,11 +146,11 @@ class RecoveryStore:
     def _validate(record):
         if (not isinstance(record, dict) or type(record.get("version")) is not int
                 or record["version"] != _VERSION or record.get("scope") != _SCOPE):
-            raise ValueError("恢复资料版本或类型不受支持。")
+            raise ValueError(tr("恢复资料版本或类型不受支持。"))
         doc = record.get("document")
         if (not isinstance(doc, dict) or type(doc.get("schema_version")) is not int or doc["schema_version"] != 1
                 or not isinstance(doc.get("sources"), list)):
-            raise ValueError("恢复资料中的工程格式不受支持。")
+            raise ValueError(tr("恢复资料中的工程格式不受支持。"))
         if (not all(isinstance(record.get(key), str) and _ID.fullmatch(record[key]) for key in ("id", "session_id"))
                 or type(record.get("revision")) is not int or record["revision"] < 1
                 or type(record.get("pid")) is not int or record["pid"] <= 0
@@ -159,9 +160,9 @@ class RecoveryStore:
                 or not isinstance(record.get("updated_at"), str) or not isinstance(record.get("baseline"), list)
                 or len(record["baseline"]) != 5 or any(type(value) is not int for value in record["baseline"][:4])
                 or not isinstance(record["baseline"][4], str) or not _ORIGIN_DIGEST.fullmatch(record["baseline"][4])):
-            raise ValueError("恢复资料记录损坏。")
+            raise ValueError(tr("恢复资料记录损坏。"))
         if record.get("checksum") != _checksum({key: value for key, value in record.items() if key != "checksum"}):
-            raise ValueError("恢复资料校验失败。")
+            raise ValueError(tr("恢复资料校验失败。"))
 
     def _write_slot(self, path, record):
         data = {key: value for key, value in record.items() if key != "checksum"}
@@ -181,15 +182,15 @@ class RecoveryStore:
     def write(self, snapshot):
         fence = snapshot.get("_fence")
         if not isinstance(fence, SnapshotFence):
-            raise ValueError("恢复快照必须由当前工程会话捕获。")
+            raise ValueError(tr("恢复快照必须由当前工程会话捕获。"))
         with fence.lock:
             if fence.retired or (snapshot["session_id"], snapshot["revision"]) != (fence.session_id, fence.revision):
                 return None
             source = Path(snapshot["source_path"])
             if str(source) != fence.source_path:
-                raise ValueError("恢复资料原工程位置无效。")
+                raise ValueError(tr("恢复资料原工程位置无效。"))
             if project_signature(source) != snapshot["baseline"]:
-                raise ValueError("原工程已变化，保留上次有效恢复资料。")
+                raise ValueError(tr("原工程已变化，保留上次有效恢复资料。"))
             with self._locked():
                 slots = list(self._slots())
                 candidates = [(path, row) for path, row, error in slots if not error]
@@ -201,7 +202,7 @@ class RecoveryStore:
                         return None
                 else:
                     if not candidates:
-                        raise ValueError("三个恢复槽均无法验证，现有文件已保留。")
+                        raise ValueError(tr("三个恢复槽均无法验证，现有文件已保留。"))
                     path, last = min(candidates, key=lambda entry: (
                         0 if entry[1] is None else 1 if entry[1]["retired"] else 2,
                         entry[1]["updated_at"] if entry[1] else "", str(entry[0]),
@@ -220,14 +221,14 @@ class RecoveryStore:
                     row["checksum"] = _checksum(row)
                     self._validate(row)
                     if project_signature(source) != snapshot["baseline"]:
-                        raise ValueError("原工程已变化，保留上次有效恢复资料。")
+                        raise ValueError(tr("原工程已变化，保留上次有效恢复资料。"))
                     saved = self._write_slot(path, row)
                 except BaseException:
                     self._remove_payload(row)
                     raise
                 if last:
                     self._remove_payload(last)
-                return self._metadata(saved, False, "已记录未保存工程快照。")
+                return self._metadata(saved, False, tr("已记录未保存工程快照。"))
 
     def _metadata(self, row, can_restore, message):
         source = Path(row["source_path"])
@@ -239,12 +240,12 @@ class RecoveryStore:
         source = Path(row["source_path"])
         issues = _missing_sources(row["document"], source.parent)
         if not self._payload(row).is_file():
-            issues = "恢复工程包缺失。"
+            issues = tr("恢复工程包缺失。")
         try:
             unchanged = project_signature(source) == row["baseline"]
         except OSError:
             unchanged = False
-        message = (issues or ("原工程已变化或已移走，可恢复为独立副本。" if not unchanged else "可恢复为独立副本。"))
+        message = (issues or (tr("原工程已变化或已移走，可恢复为独立副本。") if not unchanged else tr("可恢复为独立副本。")))
         return self._metadata(row, not issues, message)
 
     def _owner(self, row):
@@ -296,30 +297,30 @@ class RecoveryStore:
             for path, row, error in self._slots():
                 if error:
                     rows.append(dict(id="", source_path="", name=path.name, updated_at="", can_restore=False,
-                                     message=f"{path.name}：{error}"))
+                                     message=tr("{v0}：{error}", v0=path.name, error=error)))
                 elif row and not row["retired"]:
                     owner = self._owner(row)
                     if owner == "running" or self._already_saved(row) or self._already_restored(row):
                         continue
                     if owner == "unknown":
-                        rows.append(self._metadata(row, False, "无法确认原工程会话已退出，请关闭原工程后重试。"))
+                        rows.append(self._metadata(row, False, tr("无法确认原工程会话已退出，请关闭原工程后重试。")))
                     else:
                         rows.append(self._describe(row))
         return sorted(rows, key=lambda row: row["updated_at"], reverse=True)
 
     def _get(self, snapshot_id):
         if not isinstance(snapshot_id, str) or not _ID.fullmatch(snapshot_id):
-            raise ValueError("恢复资料编号无效。")
+            raise ValueError(tr("恢复资料编号无效。"))
         for path, row, _ in self._slots():
             if row and row["id"] == snapshot_id:
                 status = self._describe(row)
                 if (row["retired"] or self._owner(row) != "available" or self._already_saved(row)
                         or self._already_restored(row)):
-                    raise ValueError("恢复资料已使用或原工程仍在运行。")
+                    raise ValueError(tr("恢复资料已使用或原工程仍在运行。"))
                 if not status["can_restore"]:
                     raise ValueError(status["message"])
                 return path, row
-        raise ValueError("恢复资料已轮换或损坏，请刷新后重试。")
+        raise ValueError(tr("恢复资料已轮换或损坏，请刷新后重试。"))
 
     def get(self, snapshot_id):
         with self._locked():
@@ -331,7 +332,7 @@ class RecoveryStore:
         fence = retirement["_fence"]
         if (not isinstance(fence, SnapshotFence) or fence.session_id != retirement["session_id"]
                 or fence.source_path != retirement["source_path"]):
-            raise ValueError("会话快照失效记录无效。")
+            raise ValueError(tr("会话快照失效记录无效。"))
         with fence.lock:
             if self.root.exists() or self.root.is_symlink():
                 with self._locked():
@@ -383,10 +384,10 @@ class RecoveryStore:
         with self._locked():
             path, current = self._get(snapshot["id"])
             if current != snapshot:
-                raise ValueError("选中的恢复资料已变化，请刷新后重试。")
+                raise ValueError(tr("选中的恢复资料已变化，请刷新后重试。"))
             payload = self._payload(current)
             if read_document(payload) != current["document"]:
-                raise ValueError("恢复工程包与快照记录不一致。")
+                raise ValueError(tr("恢复工程包与快照记录不一致。"))
             document = read_package(payload, files_dir)
             intent = None
 
@@ -409,7 +410,7 @@ class RecoveryStore:
 
 def _absolute(value, base):
     if not isinstance(value, str) or not value:
-        raise ValueError("快照中的素材或依赖路径无效。")
+        raise ValueError(tr("快照中的素材或依赖路径无效。"))
     return str((base / value).resolve())
 
 
@@ -419,14 +420,14 @@ def _missing_sources(document, base):
         model = document.get("reference_astrometry")
         generated = isinstance(model, dict) and model.get("kind") in ("native_panorama_v1", "relative_panorama_target_v1")
         if reference and not generated and not reference.startswith("files/") and not Path(_absolute(reference, base)).is_file():
-            return f"原始参考图缺失，无法恢复：{_absolute(reference, base)}"
+            return tr("原始参考图缺失，无法恢复：{v0}", v0=_absolute(reference, base))
         for source in document["sources"]:
             paths = (source["path"], source.get("original_path"))
             for path in (value for value in paths if value is not None):
                 if not path.startswith("files/") and not Path(_absolute(path, base)).is_file():
-                    return f"原始素材缺失，无法恢复：{_absolute(path, base)}"
+                    return tr("原始素材缺失，无法恢复：{v0}", v0=_absolute(path, base))
     except (AttributeError, KeyError, TypeError, OSError, ValueError) as error:
-        return f"恢复资料中的素材路径不可用：{error}"
+        return tr("恢复资料中的素材路径不可用：{error}", error=error)
     return ""
 
 

@@ -1,4 +1,5 @@
 """Qt runtime discovery that preserves non-ASCII installation paths."""
+from meteor_align.i18n import tr
 import os
 from pathlib import Path
 
@@ -13,7 +14,7 @@ def prepare_qt() -> Path:
     """
     plugins = Path(QtCore.__file__).resolve().parent / "Qt5" / "plugins"
     if not (plugins / "platforms").is_dir():
-        raise RuntimeError(f"Qt 平台插件目录不存在：{plugins}")
+        raise RuntimeError(tr("Qt 平台插件目录不存在：{plugins}", plugins=plugins))
     QtCore.QCoreApplication.setLibraryPaths([str(plugins)])
     if os.name == 'nt' and os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
         fonts = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts'

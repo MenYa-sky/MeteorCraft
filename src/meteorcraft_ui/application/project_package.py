@@ -1,5 +1,6 @@
 """Single-file desktop projects. Only workspace assets travel with the document."""
 
+from meteor_align.i18n import tr
 import json
 import os
 import re
@@ -16,7 +17,7 @@ from .package_checkpoint import CheckpointKeys
 
 
 _MANIFEST = {"format": "meteorcraft-project", "format_version": 1, "app_version": __version__}
-_LEGACY = "当前版本使用专属 .mcproj 工程文件，不再支持旧版 .json 工程。"
+_LEGACY = tr("当前版本使用专属 .mcproj 工程文件，不再支持旧版 .json 工程。")
 _HISTORY = re.compile(r"[0-9a-f]{32}\.json")
 _OUTPUT = re.compile(r"[a-z_]+-[0-9a-f]{32}")
 _TEXT_FIELDS = {"message", "phase", "reason", "error", "user_note"}
@@ -40,14 +41,14 @@ def _parts(name):
     for part in parts:
         if (not part or part in (".", "..") or part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
                 or any(c in '<>:"\\|?*' or ord(c) < 32 for c in part)):
-            raise ValueError(f"工程包包含无效路径：{name}")
+            raise ValueError(tr("工程包包含无效路径：{name}", name=name))
     return parts
 
 
 def _asset_parts(name):
     parts = _parts(name)
     if parts[0] != "files":
-        raise ValueError(f"工程包包含未知路径：{name}")
+        raise ValueError(tr("工程包包含未知路径：{name}", name=name))
     return parts[1:]
 
 
@@ -58,7 +59,7 @@ def _register_path(paths, name, directory):
         parent = "/".join(parts[:length])
         entry = parent, directory or length < len(parts)
         if paths.setdefault(parent.casefold(), entry) != entry:
-            raise ValueError(f"工程包路径冲突：{name}")
+            raise ValueError(tr("工程包路径冲突：{name}", name=name))
 
 
 def _json_bytes(value):
@@ -83,7 +84,7 @@ def _map(value, path_value):
 
 def _plain(path):
     if path.resolve() != path or getattr(path.lstat(), "st_file_attributes", 0) & 0x400:
-        raise ValueError(f"工程配套资料不能使用链接：{path}")
+        raise ValueError(tr("工程配套资料不能使用链接：{path}", path=path))
     return path
 
 
@@ -121,7 +122,7 @@ class _WorkspaceAssets:
             for child in path.iterdir():
                 self._walk(child)
         elif not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"工程配套资料类型无效：{path}")
+            raise ValueError(tr("工程配套资料类型无效：{path}", path=path))
 
     def portable(self, value, stamp):
         # Most strings are metadata. In particular, avoid treating large base64
@@ -172,7 +173,7 @@ class _WorkspaceAssets:
             return
         with _plain(path).open("rb") as source:
             if _identity(os.fstat(source.fileno())) != _identity(expected):
-                raise ValueError(f"保存期间工程配套资料发生变化：{path}")
+                raise ValueError(tr("保存期间工程配套资料发生变化：{path}", path=path))
             with archive.open(name, "w", force_zip64=True) as output:
                 if path.suffix.lower() == ".json":
                     raw = source.read()
@@ -195,7 +196,7 @@ class _WorkspaceAssets:
                 else:
                     shutil.copyfileobj(source, output, 1024 * 1024)
         if _identity(_plain(path).stat()) != _identity(expected):
-            raise ValueError(f"保存期间工程配套资料发生变化：{path}")
+            raise ValueError(tr("保存期间工程配套资料发生变化：{path}", path=path))
 
 
 @contextmanager
@@ -233,30 +234,30 @@ def _open_package(path):
                 name = info.filename.removesuffix("/")
                 if (info.orig_filename != info.filename or info.compress_type != ZIP_STORED or info.flag_bits & 1
                         or stat.S_ISLNK(info.external_attr >> 16)):
-                    raise ValueError("工程包包含不受支持的条目。")
+                    raise ValueError(tr("工程包包含不受支持的条目。"))
                 if name in ("manifest.json", "project.json"):
                     if info.is_dir():
-                        raise ValueError("工程包清单或文档类型无效。")
+                        raise ValueError(tr("工程包清单或文档类型无效。"))
                 else:
                     _asset_parts(name)
                     if name == "files" and not info.is_dir():
-                        raise ValueError("工程包 files 目录无效。")
+                        raise ValueError(tr("工程包 files 目录无效。"))
                 key = name.casefold()
                 if key in names:
-                    raise ValueError(f"工程包含重复路径：{name}")
+                    raise ValueError(tr("工程包含重复路径：{name}", name=name))
                 names.add(key)
                 _register_path(archive_paths, name, info.is_dir())
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
             if (not isinstance(manifest, dict) or manifest.get("format") != _MANIFEST["format"]
                     or type(manifest.get("format_version")) is not int or manifest["format_version"] != 1
                     or not isinstance(manifest.get("app_version"), str) or not manifest["app_version"].strip()):
-                raise ValueError("无法识别 .mcproj 工程包类型或版本。")
+                raise ValueError(tr("无法识别 .mcproj 工程包类型或版本。"))
             project = json.loads(archive.read("project.json").decode("utf-8"))
             if not isinstance(project, dict):
-                raise ValueError("工程包内 project.json 顶层须为 JSON 对象。")
+                raise ValueError(tr("工程包内 project.json 顶层须为 JSON 对象。"))
             yield archive, project
     except (BadZipFile, KeyError, UnicodeError, json.JSONDecodeError, EOFError) as error:
-        raise ValueError(f"无效的 .mcproj 工程包：{error}") from error
+        raise ValueError(tr("无效的 .mcproj 工程包：{error}", error=error)) from error
 
 
 def read_document(path):
@@ -270,7 +271,7 @@ def read_package(path, files_dir):
     root = Path(files_dir).absolute()
     root.mkdir(parents=True, exist_ok=True)
     if any(_plain(root).iterdir()):
-        raise ValueError("读取工程包需要空的工作目录。")
+        raise ValueError(tr("读取工程包需要空的工作目录。"))
     with _open_package(path) as (archive, document):
         json_assets = set()
         checkpoints = CheckpointKeys(root)
@@ -296,7 +297,7 @@ def read_package(path, files_dir):
                 return value if stamp is None else [value, *stamp]
             target = root.joinpath(*_asset_parts(value))
             if not target.exists():
-                raise ValueError(f"工程包缺少配套资料：{value}")
+                raise ValueError(tr("工程包缺少配套资料：{value}", value=value))
             if stamp is None:
                 return str(target)
             if list(stamp) == [-1, -1]:
@@ -311,7 +312,7 @@ def read_package(path, files_dir):
             if target not in json_assets:
                 return
             if target in rewriting:
-                raise ValueError("工程配套 JSON 存在循环签名。")
+                raise ValueError(tr("工程配套 JSON 存在循环签名。"))
             rewriting.add(target)
             try:
                 data = json.loads(target.read_bytes())

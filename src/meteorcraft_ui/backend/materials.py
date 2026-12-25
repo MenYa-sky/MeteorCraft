@@ -1,5 +1,6 @@
 """Read-only material inspection for the frontend."""
 
+from meteor_align.i18n import tr
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from struct import error as StructError
@@ -26,14 +27,14 @@ def scan_materials(
     items = []
     issues = []
     if progress is not None:
-        progress(0, len(files), "正在检查 TIFF 文件")
+        progress(0, len(files), tr("正在检查 TIFF 文件"))
     for index, path in enumerate(files, 1):
         if cancelled is not None and cancelled():
             return {"items": [], "issues": issues, "cancelled": True}
         try:
             items.append(_inspect_tiff(Path(path), validate_page, allow_ha))
         except (tifffile.TiffFileError, StructError, IndexError):
-            issues.append({"path": str(path), "reason": "无法读取 TIFF 文件头或图像目录。"})
+            issues.append({"path": str(path), "reason": tr("无法读取 TIFF 文件头或图像目录。")})
         except (OSError, ValueError, OverflowError) as error:
             issues.append({"path": str(path), "reason": str(error)})
         if progress is not None:
@@ -45,7 +46,7 @@ def scan_materials(
 
 def _single_page(image: tifffile.TiffFile, validate_page: Callable, allow_ha=False) -> tuple[tifffile.TiffPage, int, int]:
     if len(image.pages) != 1:
-        raise ValueError("TIFF 须恰好包含一个主图像页面，请选择单张照片。")
+        raise ValueError(tr("TIFF 须恰好包含一个主图像页面，请选择单张照片。"))
     page = image.pages[0]
     if allow_ha:
         from meteor_align.ha_image import _validate
@@ -53,15 +54,15 @@ def _single_page(image: tifffile.TiffFile, validate_page: Callable, allow_ha=Fal
         return page, page.imagewidth, page.imagelength
     height, width, _ = validate_page(page)
     if page.axes != "YXS" or height < 1 or width < 1:
-        raise ValueError("TIFF 的像素尺寸或 RGB 通道排列不受支持。")
+        raise ValueError(tr("TIFF 的像素尺寸或 RGB 通道排列不受支持。"))
     if page.bitspersample not in (8, 16):
-        raise ValueError("请选择 8 位或 16 位 RGB TIFF。")
+        raise ValueError(tr("请选择 8 位或 16 位 RGB TIFF。"))
     return page, width, height
 
 
 def _inspect_tiff(path: Path, validate_page: Callable, allow_ha=False) -> dict:
     if path.suffix.lower() not in _TIFF_SUFFIXES:
-        raise ValueError("请选择 .tif 或 .tiff 格式的照片。")
+        raise ValueError(tr("请选择 .tif 或 .tiff 格式的照片。"))
     path = path.resolve(strict=True)
     with tifffile.TiffFile(path) as image:
         page, width, height = _single_page(image, validate_page, allow_ha)
@@ -72,7 +73,7 @@ def _inspect_tiff(path: Path, validate_page: Callable, allow_ha=False) -> dict:
             offset < 0 or count < 0 or offset + count > size or (offset == 0 and count > 0)
             for offset, count in zip(offsets, counts)
         ):
-            raise ValueError("TIFF 像素数据的目录范围无效或文件已截断。")
+            raise ValueError(tr("TIFF 像素数据的目录范围无效或文件已截断。"))
         return {
             "path": str(path), "width": width, "height": height, "bit_depth": page.bitspersample,
         }

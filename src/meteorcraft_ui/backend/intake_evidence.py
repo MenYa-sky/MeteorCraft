@@ -1,5 +1,6 @@
 """Use independent star-catalog evidence to resolve an uncertain intake classification."""
 
+from meteor_align.i18n import tr
 from hashlib import sha256
 import json
 import math
@@ -37,7 +38,7 @@ def _verify(backend, candidate, record, settings):
     backend._check_model(candidate, record, require_rectilinear=True)
     validation = record.get("validation")
     if not isinstance(validation, dict):
-        raise ValueError("缺少独立保留星证据。")
+        raise ValueError(tr("缺少独立保留星证据。"))
     fit = _finite(validation.get("fit"), 0)
     heldout = _finite(validation.get("heldout"), 0)
     p95 = _finite(validation.get("p95_px"), -1)
@@ -46,7 +47,7 @@ def _verify(backend, candidate, record, settings):
     regional = bool(candidate["sky_edge_exclusion_required"])
     if (fit < 30 or heldout < 12 or not 0 <= p95 <= maximum or coverage < (.03 if regional else .15)
             or regional and _finite(validation.get("coverage_relative_to_sky"), 0) < .3):
-        raise ValueError("独立保留星或天空覆盖证据不足。")
+        raise ValueError(tr("独立保留星或天空覆盖证据不足。"))
     if backend.catalog.nominal_horizontal_fov(settings) > backend.catalog.WIDE_FOV_DEG:
         expected = validation.get("edge_expected_quadrants")
         counts = validation.get("edge_holdout_quadrants")
@@ -54,7 +55,7 @@ def _verify(backend, candidate, record, settings):
                 or not all(type(i) is int and 0 <= i < 4 for i in expected)
                 or not isinstance(counts, list) or len(counts) != 4
                 or not all(type(value) is int and value >= 0 for value in counts)):
-            raise ValueError("缺少广角边缘独立保留星覆盖证据。")
+            raise ValueError(tr("缺少广角边缘独立保留星覆盖证据。"))
     failure = backend.catalog._holdout_failure(validation, np.asarray((p95, maximum)))
     if failure is not None:
         raise failure
@@ -62,12 +63,12 @@ def _verify(backend, candidate, record, settings):
 
 def _fail(suggestion, prior, key, reason):
     suggestion["intake_catalog_failures"] = {**prior, key: str(reason)}
-    suggestion["reason"] += f"；星表复核未通过，保留待确认（{reason}）"
+    suggestion["reason"] += tr("；星表复核未通过，保留待确认（{reason}）", reason=reason)
 
 
 def _cancel(cancelled):
     if cancelled():
-        raise InterruptedError("已停止星表复核。")
+        raise InterruptedError(tr("已停止星表复核。"))
 
 
 def review_candidate(backend, snapshot, request, source, suggestion, previous, output, index,
@@ -96,7 +97,7 @@ def review_candidate(backend, snapshot, request, source, suggestion, previous, o
     if key in prior:
         _fail(suggestion, prior, key, prior[key])
         return {}
-    progress("正在用星表复核不确定素材，不需要输入精确坐标…")
+    progress(tr("正在用星表复核不确定素材，不需要输入精确坐标…"))
     try:
         with backend.storage.cache_task():
             mask, region = (backend.region.make_sky_region(candidate["path"],
@@ -121,10 +122,10 @@ def review_candidate(backend, snapshot, request, source, suggestion, previous, o
 
     _cancel(cancelled)
     if backend.project.signature(source["path"]) != suggestion["image_signature"]:
-        raise ValueError("星表复核期间原图已变化。")
+        raise ValueError(tr("星表复核期间原图已变化。"))
     role = candidate["content_role"]
     suggestion.update(suggested_role=role, confidence="中",
-                      reason=suggestion["reason"] + "；独立保留星通过，已核验含天空。")
+                      reason=suggestion["reason"] + tr("；独立保留星通过，已核验含天空。"))
     validation = record["validation"]
     return {"content_role": role, "role_confirmed_by": candidate["role_confirmed_by"],
             "sky_edge_exclusion_required": candidate["sky_edge_exclusion_required"],

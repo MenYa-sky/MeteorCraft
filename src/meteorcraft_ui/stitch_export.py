@@ -1,4 +1,5 @@
 """Publish an independent panorama from the composition displayed in the editor."""
+from meteor_align.i18n import tr
 import os
 from pathlib import Path
 from threading import Event
@@ -45,15 +46,15 @@ class StitchExportWorker(QtCore.QThread):
 
         destination = storage.persistent_path(self.destination)
         if not destination.is_absolute() or not destination.parent.is_dir():
-            raise ValueError("请选择已有目录中的输出文件。")
+            raise ValueError(tr("请选择已有目录中的输出文件。"))
         if os.path.lexists(destination):
-            raise FileExistsError("目标文件已存在，请选择新文件名。")
+            raise FileExistsError(tr("目标文件已存在，请选择新文件名。"))
         if self.signatures != _signature(self.paths):
-            raise ValueError("素材已变化，请先重新生成预览。")
+            raise ValueError(tr("素材已变化，请先重新生成预览。"))
         work_bytes, output_bytes = export_requirements(self.composition, self.native_size, self.options)
         from meteor_align.export_progress import ExportProgress
         def report(done, total, message):
-            if message.startswith(("色彩转换：", "输出色彩空间与原片一致")):
+            if message.startswith((tr("色彩转换："), tr("输出色彩空间与原片一致"))):
                 self.color_detail = message
             self.progress.emit(message)
             self.total_progress.emit(message, done)
@@ -64,6 +65,6 @@ class StitchExportWorker(QtCore.QThread):
             if self.cancelled.is_set():
                 return
             if self.signatures != _signature(self.paths):
-                raise ValueError("原片在导出期间发生变化，请重新生成预览。")
+                raise ValueError(tr("原片在导出期间发生变化，请重新生成预览。"))
             publish_new_file(output, destination)
             self.published = True

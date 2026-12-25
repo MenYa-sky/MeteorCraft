@@ -1,4 +1,5 @@
 """GUI-owned task lifecycle; checkpoint inspection stays off the UI thread."""
+from meteor_align.i18n import tr
 from datetime import datetime
 import json
 import time
@@ -11,14 +12,14 @@ from .backend.tasks import RECOVERY_KINDS, inspect_recovery
 
 
 NAMES = {
-    "stitch_export": "独立全景导出", "stitch_preview": "全景底图预览", "import": "导入素材", "classify": "自动分类", "settings": "读取定位参数",
-    "solve": "自动定位", "meteor_detect": "流星检测", "meteor_preview": "候选检查",
-    "meteor_adopt": "采用流星", "export_inspect": "输出检查",
-    "export_preview": "输出预览", "export_run": "正式输出",
+    "stitch_export": tr("独立全景导出"), "stitch_preview": tr("全景底图预览"), "import": tr("导入素材"), "classify": tr("自动分类"), "settings": tr("读取定位参数"),
+    "solve": tr("自动定位"), "meteor_detect": tr("流星检测"), "meteor_preview": tr("候选检查"),
+    "meteor_adopt": tr("采用流星"), "export_inspect": tr("输出检查"),
+    "export_preview": tr("输出预览"), "export_run": tr("正式输出"),
 }
-STATES = {"running": "处理中", "stopping": "正在停止", "completed": "完成",
-          "cancelled": "已停止", "failed": "失败", "blocked": "需处理",
-          "stale": "需重新计算", "unconfirmed": "上次运行未确认"}
+STATES = {"running": tr("处理中"), "stopping": tr("正在停止"), "completed": tr("完成"),
+          "cancelled": tr("已停止"), "failed": "失败", "blocked": "需处理",
+          "stale": tr("需重新计算"), "unconfirmed": tr("上次运行未确认")}
 
 
 class TaskController(QtCore.QObject):
@@ -56,7 +57,7 @@ class TaskController(QtCore.QObject):
             self.store = TaskStore(self.session.files_dir, self.session.mark_files_changed) if self.session.path else None
         except Exception as error:
             self.store = None
-            self.window.show_error(f"无法读取工程任务记录：{error}")
+            self.window.show_error(tr("无法读取工程任务记录：{error}", error=error))
         self.current = None
         self.rows = self._rows()
         self._render()
@@ -65,7 +66,7 @@ class TaskController(QtCore.QObject):
         try:
             return [self._row(item) for item in self.store.records()] if self.store else []
         except Exception as error:
-            self.window.show_error(f"无法读取任务历史：{error}")
+            self.window.show_error(tr("无法读取任务历史：{error}", error=error))
             return []
 
     def _row(self, item):
@@ -84,7 +85,7 @@ class TaskController(QtCore.QObject):
     def begin(self, kind, resumed_from=None):
         self.bind()
         if self.store is None or self.current is not None:
-            raise ValueError("当前工程无法建立任务记录。")
+            raise ValueError(tr("当前工程无法建立任务记录。"))
         task_id = self.store.begin(kind, resumed_from=resumed_from)
         self.current = self._row(self.store.get(task_id))
         self._generation += 1
@@ -106,13 +107,13 @@ class TaskController(QtCore.QObject):
         self.current.update(done=done, total=total, message=message,
                             phase=self.current.get("phase", "") if stopping else message,
                             state="stopping" if stopping else "running",
-                            status="正在停止" if stopping else "处理中", stopping=stopping)
+                            status=tr("正在停止") if stopping else tr("处理中"), stopping=stopping)
         now = time.monotonic()
         if now - self._last_write >= 1 or stopping:
             try:
                 self.store.progress(self.current["id"], done, total, message, stopping=stopping)
             except Exception as error:
-                self.window.show_error(f"任务记录写入失败：{error}")
+                self.window.show_error(tr("任务记录写入失败：{error}", error=error))
             self._last_write = now
         self._render()
 
@@ -120,12 +121,12 @@ class TaskController(QtCore.QObject):
         if self.current and result.get("state") == "failed":
             from . import diagnostics
 
-            diagnostics.record(self.current["name"] + "失败", result.get("message") or "任务未完成。")
+            diagnostics.record(self.current["name"] + "失败", result.get("message") or tr("任务未完成。"))
         if self.current:
             try:
                 self.store.finish(self.current["id"], result)
             except Exception as error:
-                self.window.show_error(f"任务已结束，但记录未保存：{error}")
+                self.window.show_error(tr("任务已结束，但记录未保存：{error}", error=error))
         self.current = None
         self._timer.stop()
         self.rows = self._rows()
@@ -170,8 +171,8 @@ class TaskController(QtCore.QObject):
                 if row["state"] not in ("cancelled", "failed", "unconfirmed"):
                     continue
                 if row["id"] in resumed or (row["kind"] == "export_run" and row.get("output") in deliveries):
-                    row.update(status="已恢复", can_resume=False,
-                               recovery_reason="此任务已由后续尝试完成。", can_show_reason=True)
+                    row.update(status=tr("已恢复"), can_resume=False,
+                               recovery_reason=tr("此任务已由后续尝试完成。"), can_show_reason=True)
                     continue
                 kind = row["kind"]
                 if kind in requests:
@@ -194,10 +195,10 @@ class TaskController(QtCore.QObject):
                 row.update(can_resume=bool(validity.get("can_resume")), restart=bool(validity.get("restart")),
                            recovery_reason=validity.get("message", ""), can_show_reason=True)
                 if row["can_resume"]:
-                    action = "可重启" if row["restart"] else "可恢复"
+                    action = tr("可重启") if row["restart"] else tr("可恢复")
                     row["status"] = STATES.get(row["state"], "需检查") + "·" + action
                 elif row["state"] == "cancelled":
-                    row["status"] = "需重新计算"
+                    row["status"] = tr("需重新计算")
             return rows
 
         worker = ProcessingThread(check, self)
@@ -208,7 +209,7 @@ class TaskController(QtCore.QObject):
             self.worker = None
             if generation == self._generation:
                 if worker.error:
-                    self.window.show_error(f"检查恢复资料失败：{worker.error}")
+                    self.window.show_error(tr("检查恢复资料失败：{v0}", v0=worker.error))
                 else:
                     self.rows = worker.result
                     changed = set()
@@ -222,8 +223,8 @@ class TaskController(QtCore.QObject):
                             changed.add(kind)
                     for row in self.rows:
                         if row.get("can_resume") and row["kind"] in changed:
-                            row.update(can_resume=False, status="需重新计算",
-                                       recovery_reason="检查期间工程输入发生变化，请重新检查任务。")
+                            row.update(can_resume=False, status=tr("需重新计算"),
+                                       recovery_reason=tr("检查期间工程输入发生变化，请重新检查任务。"))
             worker.deleteLater()
             self._render()
 
@@ -236,25 +237,25 @@ class TaskController(QtCore.QObject):
             return
         row = next((r for r in self.rows if r["id"] == task_id), None)
         if not row or not row.get("can_resume"):
-            self.window.show_error("此任务尚未通过恢复检查，请重新检查任务列表。")
+            self.window.show_error(tr("此任务尚未通过恢复检查，请重新检查任务列表。"))
             return
         try:
             record = self.store.get(task_id)
             self.controller.processing.start(record["kind"], resume_record=record)
         except Exception as error:
-            self.window.show_error(f"无法恢复任务：{error}")
+            self.window.show_error(tr("无法恢复任务：{error}", error=error))
 
     def open_directory(self, task_id):
         try:
             record = self.store.get(task_id) if self.store else None
             output = record.get("output") if record else None
             if not output or not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(output))):
-                raise ValueError("任务目录不存在或无法打开。")
+                raise ValueError(tr("任务目录不存在或无法打开。"))
         except Exception as error:
             self.window.show_error(str(error))
 
     def show_reason(self, task_id):
         row = next((r for r in self.rows if r["id"] == task_id), None)
         if row:
-            QtWidgets.QMessageBox.information(self.window, "任务详情", "\n\n".join(
+            QtWidgets.QMessageBox.information(self.window, tr("任务详情"), "\n\n".join(
                 str(row[k]) for k in ("message", "recovery_reason") if row.get(k)))

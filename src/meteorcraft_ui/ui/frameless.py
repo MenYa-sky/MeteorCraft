@@ -1,4 +1,5 @@
 """Custom Windows caption with native sizing, system menu and Snap hit tests."""
+from meteor_align.i18n import tr
 import ctypes
 from ctypes import wintypes as wt
 import sys
@@ -30,7 +31,7 @@ class CaptionButton(QAbstractButton):
         window.installEventFilter(self)
 
     def sync(self):
-        title = {"min": "最小化", "max": "还原" if self.owner.isMaximized() else "最大化", "close": "关闭"}[self.action]
+        title = {"min": tr("最小化"), "max": tr("还原") if self.owner.isMaximized() else tr("最大化"), "close": tr("关闭")}[self.action]
         self.setAccessibleName(title)
         self.setToolTip(title)
         self.update()

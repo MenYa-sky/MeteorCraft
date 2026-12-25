@@ -397,7 +397,7 @@ class PanoramaPreparation(QtCore.QObject):
         highlight(self.step if self.step.isVisible() else self.status)
 
     def show_detail_error(self, message=""):
-        if message and "接缝" in message:
+        if message and ("接缝" in message or tr("接缝") in message.lower()):
             message = tr("普通预览 · 缺少匹配接缝。请点“重新生成预览”恢复高清。")
         elif message:
             message = tr("普通预览 · ") + message

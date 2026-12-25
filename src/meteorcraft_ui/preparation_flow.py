@@ -1,5 +1,6 @@
 """Sequence material classification, review and catalogue positioning."""
 
+from meteor_align.i18n import tr
 from PyQt5 import QtWidgets
 
 from .backend.preparation import material_role
@@ -121,8 +122,8 @@ class PreparationFlow:
             review_ids = {item["id"] for item in result.get("items", []) if item.get("state") == "review"}
             failed = [item for item in result.get("items", []) if item.get("state") == "failed"]
             if failed:
-                details = "\n".join(f"{item['id']}：{item['message']}" for item in failed)
-                self.window.show_error(f"{len(failed)} 张照片未能自动分类。请检查文件或人工确认类型。\n{details}")
+                details = "\n".join(tr("{v0}：{v1}", v0=item['id'], v1=item['message']) for item in failed)
+                self.window.show_error(tr("{v0} 张照片未能自动分类。请检查文件或人工确认类型。\n{details}", v0=len(failed), details=details))
             candidates = self._pending() if self._mode == "review" else self._pending(review_ids)
             self._review_and_end(candidates)
         elif kind == "settings" and result.get("state") == "completed":

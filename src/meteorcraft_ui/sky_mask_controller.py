@@ -1,4 +1,5 @@
 """Generate and publish the adopted panorama's target matte independently of UI tasks."""
+from meteor_align.i18n import tr
 import logging
 from threading import Event
 from time import perf_counter, sleep
@@ -104,7 +105,7 @@ class SkyMasks(QtCore.QObject):
         if visible:
             stopping = worker.cancelled.is_set()
             self.overlay.stop_button.setEnabled(not stopping)
-            self.overlay.show_progress("正在停止…" if stopping else "正在生成天空遮罩",
+            self.overlay.show_progress(tr("正在停止…") if stopping else tr("正在生成天空遮罩"),
                                        0, 0, indeterminate=True)
             if owns_stop:
                 window.progress_overlay.progress_card.hide()
@@ -183,25 +184,25 @@ class SkyMasks(QtCore.QObject):
             self.upgrade = self.valid = False
         upgrade = mask if self.upgrade else None
         if self.paused == key:
-            self.status("正在停止…" if self.worker else "天空遮罩已停止。点击查看整组合成预览可重试。")
+            self.status(tr("正在停止…") if self.worker else tr("天空遮罩已停止。点击查看整组合成预览可重试。"))
             return
         if self.failed == key:
-            self.status("自动天空遮罩未完成：" + self.error, failed=True)
+            self.status(tr("自动天空遮罩未完成：") + self.error, failed=True)
             if self.requested == key:
                 self.failed_preview = key
                 self.requested = None
             return
         if self.worker:
-            self.status("正在后台生成天空遮罩…")
+            self.status(tr("正在后台生成天空遮罩…"))
             return
-        self.status("等待为当前底图生成天空遮罩…")
+        self.status(tr("等待为当前底图生成天空遮罩…"))
         page = self.reference.window.current_page
         if page != "meteors" and key != self.adopted and not (page == "export" and upgrade is not None):
             return
         if self.controller.busy:
             self.timer.start(500)
             return
-        self.status("正在后台生成天空遮罩…")
+        self.status(tr("正在后台生成天空遮罩…"))
         def generate(cancelled):
             from meteor_align.auto_target_sky import meteor_mask
             def yield_to_view():
@@ -211,7 +212,7 @@ class SkyMasks(QtCore.QObject):
             return meteor_mask(base, yield_to_view, upgrade)
         self.started = perf_counter()
         self.previous = mask
-        self.worker = CalibrationThread(generate, None, key, "自动天空遮罩", self)
+        self.worker = CalibrationThread(generate, None, key, tr("自动天空遮罩"), self)
         self.worker.finished.connect(self.finished)
         self.check_priority()
         self.priority.start()
@@ -223,7 +224,7 @@ class SkyMasks(QtCore.QObject):
         if worker is None or self.sender() is not worker:
             return
         self.priority.stop()
-        logging.getLogger(__name__).info("自动天空遮罩后台耗时 %.3f 秒", perf_counter()-self.started)
+        logging.getLogger(__name__).info(tr("自动天空遮罩后台耗时 %.3f 秒"), perf_counter()-self.started)
         self.finish_when_idle()
 
     def finish_when_idle(self):

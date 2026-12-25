@@ -1,4 +1,5 @@
 """Coordinate meteor review without moving computation into widgets."""
+from meteor_align.i18n import tr
 import json
 from copy import deepcopy
 
@@ -86,7 +87,7 @@ class MeteorController(QtCore.QObject):
             for canvas in self._detail_canvases():
                 canvas.show_detail_error(str(error))
             import logging
-            logging.getLogger(__name__).info("整组预览使用普通画面：%s", error)
+            logging.getLogger(__name__).info(tr("整组预览使用普通画面：%s"), error)
 
     @property
     def running(self):
@@ -139,7 +140,7 @@ class MeteorController(QtCore.QObject):
             if (edit["source_id"] != record.get("source_id")
                     or list(edit["source_size"]) != list(record.get("source_size", ()))
                     or edit["signature"] != record.get("signature")):
-                raise ValueError("原图已变化。请重新读取当前照片后再编辑选区。")
+                raise ValueError(tr("原图已变化。请重新读取当前照片后再编辑选区。"))
             self.page.start_manual_edit(edit, modify)
             self.window.show_error("")
         except Exception as error:
@@ -182,7 +183,7 @@ class MeteorController(QtCore.QObject):
         self.pending = None
         if not self.controller.processing.start(kind, purpose="meteor"):
             self.window.set_meteor_task_result({"kind": kind, "state": "failed",
-                                               "message": "任务未启动，请检查当前工程和素材状态。"})
+                                               "message": tr("任务未启动，请检查当前工程和素材状态。")})
 
     def _change(self, method, *args):
         if self.controller.busy or self.session.path is None:
@@ -221,7 +222,7 @@ class MeteorController(QtCore.QObject):
             settings["view"] == "composite" and self.page.generated_target) else None
         if not self.controller.processing.start("meteor_preview", purpose="meteor", settings=settings):
             self.window.set_meteor_task_result(dict(settings, kind="meteor_preview", state="failed",
-                                                    message="无法读取当前流星预览，请检查工程状态后重试。"))
+                                                    message=tr("无法读取当前流星预览，请检查工程状态后重试。")))
 
     def is_current(self, request):
         if request.get("stitch_group") and self.group_preview_key != self.page._preview_key():
@@ -252,15 +253,15 @@ class MeteorController(QtCore.QObject):
             if (not isinstance(pixels, np.ndarray) or pixels.dtype != np.uint8
                     or pixels.ndim != 3 or pixels.shape[2] not in (3, 4)
                     or not 0 < pixels.shape[0] * pixels.shape[1] <= 16_000_000):
-                raise ValueError("查看图像格式或尺寸无效。")
+                raise ValueError(tr("查看图像格式或尺寸无效。"))
             pixels = np.ascontiguousarray(pixels)
             height, width, channels = pixels.shape
             fmt = QtGui.QImage.Format_RGB888 if channels == 3 else QtGui.QImage.Format_RGBA8888
             image = QtGui.QImage(pixels.data, width, height, pixels.strides[0], fmt).copy()
             if image.isNull():
-                raise ValueError("无法建立查看图像。")
+                raise ValueError(tr("无法建立查看图像。"))
             self.window.set_meteor_preview(image, record)
         except Exception as error:
-            message = "流星预览读取失败：" + str(error)
+            message = tr("流星预览读取失败：") + str(error)
             self.window.set_meteor_task_result(dict(record, state="failed", message=message))
             self.window.show_error(message)

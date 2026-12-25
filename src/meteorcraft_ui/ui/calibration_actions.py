@@ -1,4 +1,5 @@
 """Read-only processing report dialog."""
+from meteor_align.i18n import tr
 from PyQt5 import QtWidgets
 
 
@@ -11,7 +12,7 @@ def show_report(parent, title, message):
     report.setReadOnly(True)
     layout.addWidget(report)
     buttons = QtWidgets.QDialogButtonBox()
-    buttons.addButton("关闭", QtWidgets.QDialogButtonBox.RejectRole)
+    buttons.addButton(tr("关闭"), QtWidgets.QDialogButtonBox.RejectRole)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
     dialog.exec_()

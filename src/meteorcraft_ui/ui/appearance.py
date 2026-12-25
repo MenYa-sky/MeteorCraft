@@ -1,5 +1,6 @@
 """Desktop appearance preference and the transition between workspace palettes."""
 
+from meteor_align.i18n import tr
 from PyQt5.QtCore import QEasingCurve, QSettings, Qt, QVariantAnimation
 from PyQt5.QtGui import QPainter
 from PyQt5.QtWidgets import QApplication, QWidget
@@ -56,7 +57,7 @@ def change_theme(window, mode):
     settings.setValue("theme", mode)
     settings.sync()
     if settings.status() != QSettings.NoError:
-        raise OSError("无法保存主题设置。")
+        raise OSError(tr("无法保存主题设置。"))
 
     host = window.centralWidget()
     # On a quick second change, grab the visible mixture before retiring the first fade.

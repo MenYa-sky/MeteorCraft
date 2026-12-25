@@ -310,9 +310,10 @@ class MeteorCanvas(CanvasStage):
     def show_detail_error(self, error=""):
         message = ""
         if error:
-            if "接缝" in error:
+            lowered = error.lower()  # messages come from the backend in the active language
+            if "接缝" in error or tr("接缝") in lowered:
                 message = tr("普通预览 · 此底图缺少匹配接缝")
-            elif "原片" in error or "素材" in error:
+            elif "原片" in error or "素材" in error or tr("原片") in lowered or tr("素材").lower() in lowered:
                 message = tr("普通预览 · 请检查原片")
             else:
                 message = tr("普通预览 · 高清补绘不可用")

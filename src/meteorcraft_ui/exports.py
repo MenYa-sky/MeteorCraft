@@ -1,4 +1,5 @@
 """Coordinate export inspections, previews and explicit delivery requests."""
+from meteor_align.i18n import tr
 from pathlib import Path
 
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -53,10 +54,10 @@ class ExportController(QtCore.QObject):
         reference = metadata.get("selected_reference", {})
         has_ha = (metadata.get("ha_adoption") or {}).get("reference") == reference_binding(reference)
         if request.get("ha_only"):
-            page.image.setToolTip("当前视图显示 Hα 输出预览。")
+            page.image.setToolTip(tr("当前视图显示 Hα 输出预览。"))
             return
         if not request.get("stitch_group") or (reference.get("flavor") == "external" and not has_ha):
-            page.image.setToolTip("当前视图使用外部 TIFF 预览。")
+            page.image.setToolTip(tr("当前视图使用外部 TIFF 预览。"))
             return
         if self.detail is None:
             self.detail = ViewportDetail(page.image, lambda: (
@@ -97,7 +98,7 @@ class ExportController(QtCore.QObject):
         if self.controller.busy or self.session.path is None:
             return
         current = self.session.export_status.get("output_directory") or str(self.session.path.parent)
-        folder = QtWidgets.QFileDialog.getExistingDirectory(self.window, "选择成品保存位置", current)
+        folder = QtWidgets.QFileDialog.getExistingDirectory(self.window, tr("选择成品保存位置"), current)
         if folder:
             self.settings({"output_directory": folder})
 
@@ -109,9 +110,9 @@ class ExportController(QtCore.QObject):
         try:
             path = Path(directory).resolve(strict=True)
             if path != Path(expected).resolve(strict=True) or not path.is_dir():
-                raise ValueError("输出目录与当前交付记录不一致。")
+                raise ValueError(tr("输出目录与当前交付记录不一致。"))
             if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path))):
-                raise ValueError("无法打开输出目录。")
+                raise ValueError(tr("无法打开输出目录。"))
         except (OSError, ValueError) as error:
             self.window.show_error(str(error))
 
@@ -148,7 +149,7 @@ class ExportController(QtCore.QObject):
             return
         if not self.controller.processing.start(kind, settings=settings):
             self.window.set_export_task_result({"kind": kind, "state": "failed",
-                                               "message": "检查未启动，请核对当前工程和导出条件。"})
+                                               "message": tr("检查未启动，请核对当前工程和导出条件。")})
             QtCore.QTimer.singleShot(0, self.flush)
 
     def run(self):
@@ -158,7 +159,7 @@ class ExportController(QtCore.QObject):
         self.preview_pending = None
         if not self.controller.processing.start("export_run"):
             self.window.set_export_task_result({"kind": "export_run", "state": "failed",
-                                               "message": "导出未启动，请检查输出位置和范围检查结果。"})
+                                               "message": tr("导出未启动，请检查输出位置和范围检查结果。")})
 
     def is_current(self, request):
         if request["kind"] != "export_preview":
@@ -186,13 +187,13 @@ class ExportController(QtCore.QObject):
             if (not isinstance(pixels, np.ndarray) or pixels.dtype != np.uint8
                     or pixels.ndim != 3 or pixels.shape[2] not in (3, 4)
                     or not 0 < pixels.shape[0] * pixels.shape[1] <= 16_000_000):
-                raise ValueError("导出查看图像格式或尺寸无效。")
+                raise ValueError(tr("导出查看图像格式或尺寸无效。"))
             pixels = np.ascontiguousarray(pixels)
             height, width, channels = pixels.shape
             fmt = QtGui.QImage.Format_RGB888 if channels == 3 else QtGui.QImage.Format_RGBA8888
             image = QtGui.QImage(pixels.data, width, height, pixels.strides[0], fmt).copy()
             if image.isNull():
-                raise ValueError("无法建立查看图像。")
+                raise ValueError(tr("无法建立查看图像。"))
             self.window.set_export_preview(image, {key: value for key, value in result.items() if key != "pixels"})
             return True
         except Exception as error:

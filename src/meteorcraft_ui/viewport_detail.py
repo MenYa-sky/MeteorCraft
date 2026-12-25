@@ -1,4 +1,5 @@
 """Wheel-driven panorama detail for the visible desktop canvas."""
+from meteor_align.i18n import tr
 from collections import OrderedDict
 from dataclasses import dataclass, replace
 from math import ceil, floor, log2
@@ -77,7 +78,7 @@ class _RenderThread(QtCore.QThread):
                 from meteor_align.viewport_renderer import ViewportRenderer
                 composition, size, paths = self.request.context
                 if not analysis_cache.location('panorama-seams', paths[0]).is_file():
-                    self.error = "当前构图尚无可复用的全景接缝，显示普通预览。"
+                    self.error = tr("当前构图尚无可复用的全景接缝，显示普通预览。")
                     return
                 from meteor_align.viewport_renderer import for_presentation
                 self.renderer = for_presentation(composition,size,paths,
@@ -109,7 +110,7 @@ class _RenderThread(QtCore.QThread):
                                 rgba = np.empty((bottom-top, right-left, 4), np.uint8)
                             rgba[y-top:box[3]-top, x-left:box[2]-left] = self.renderer._crop_box(tile, bounds, box)
             if not self.inputs_current():
-                raise ValueError("预览素材已变化。")
+                raise ValueError(tr("预览素材已变化。"))
             h, w = rgba.shape[:2]
             self.image = QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format_RGBA8888).copy()
         except Exception as error:
@@ -140,7 +141,7 @@ class _DetailPixmap(QtWidgets.QGraphicsPixmapItem):
 
 
 class _DetailWaitHint(QtWidgets.QWidget):
-    text = "正在加载高清细节…"
+    text = tr("正在加载高清细节…")
 
     def __init__(self, surface):
         super().__init__(surface)
@@ -410,7 +411,7 @@ class ViewportDetail(QtCore.QObject):
         stale = (worker.generation != self.generation or worker.isInterruptionRequested()
                  or worker.request != self.snapshot())
         if not stale and worker.image is not None and not self.cached_inputs_current():
-            worker.error = "预览素材已变化，显示普通预览。"
+            worker.error = tr("预览素材已变化，显示普通预览。")
             worker.image = None
         if stale:
             self.observe('discard', worker)
@@ -429,11 +430,11 @@ class ViewportDetail(QtCore.QObject):
                 self.recent_bytes -= oldest.width() * oldest.height() * 4
             self.detail_error.emit("")
             self.observe('publish', worker)
-            self.status_hint.emit("已从原片补绘当前视区。")
+            self.status_hint.emit(tr("已从原片补绘当前视区。"))
         else:
             self._remove_overlay()
-            self.detail_error.emit(worker.error or "当前区域无法补绘")
-            self.status_hint.emit(worker.error or "当前视区包含未覆盖区域，显示普通预览。")
+            self.detail_error.emit(worker.error or tr("当前区域无法补绘"))
+            self.status_hint.emit(worker.error or tr("当前视区包含未覆盖区域，显示普通预览。"))
             self.observe('failed', worker)
         if worker.generation == self.generation:
             self._clear_wait_hint()
