@@ -25,6 +25,7 @@ from .workflow_motion import DisclosureArrow, DisclosureButton, MaterialTable
 
 
 PURPOSES = {"base": tr("底图照片"), "ha": tr("Hα 照片"), "meteor": tr("流星照片"), "unknown": tr("用途待确认")}
+EMPTY_TITLES = {"base": tr("还没有底图照片"), "ha": tr("还没有 Hα 照片"), "meteor": tr("还没有流星照片"), "unknown": tr("还没有用途待确认的照片")}
 USAGES = {"base": tr("底图"), "ha": "Hα", "meteor": tr("流星"), "both": tr("底图＋流星")}
 ROLES = {"sky": tr("含天空"), "mixed": tr("含天空（局部地景）"), "ground": tr("纯地景")}
 ROLE_CHOICES = dict(ROLES, unclassified=tr("待分类"))
@@ -1170,7 +1171,7 @@ class MaterialsPage(QWidget):
             self.empty_title.setText(tr("还没有素材"))
             self.empty_hint.clear()
         elif not materials:
-            self.empty_title.setText(tr("还没有") + PURPOSES[self._purpose])
+            self.empty_title.setText(EMPTY_TITLES[self._purpose])
             self.empty_hint.setText(tr("可导入同一相机、同一镜头显影后的 8／16 位 RGB TIFF。"))
         elif not rows:
             self.empty_title.setText(tr("没有匹配的照片"))
