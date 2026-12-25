@@ -123,6 +123,20 @@ class SettingsUiTests(unittest.TestCase):
             self.assertEqual(self.page.feedback.text(), "重启 MeteorCraft 后生效。")
             self.assertEqual(len(saved), 0)
 
+    def test_first_run_chooser_in_a_fresh_process_keeps_the_application_alive(self):
+        # Regression: the QApplication was dropped after create_application(), so the dialog aborted the process.
+        import subprocess
+        import sys
+        code = ("from PyQt5.QtWidgets import QMessageBox\n"
+                "QMessageBox.exec_ = lambda self: 0\n"
+                "from meteorcraft_ui.ui.language import first_run_language\n"
+                "import tempfile\n"
+                "first_run_language(tempfile.mkdtemp())\n")
+        with TemporaryDirectory() as folder:
+            run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                 env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "METEOR_CONFIG_HOME": folder})
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_first_run_chooser_saves_choice_and_survives_dismissal(self):
         from PyQt5.QtWidgets import QMessageBox
         from meteor_align.i18n import saved_language

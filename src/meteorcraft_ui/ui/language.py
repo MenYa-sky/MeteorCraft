@@ -9,13 +9,18 @@ from meteor_align.i18n import LANGUAGES, save_language
 from ..qt_runtime import prepare_qt
 
 
+_app = None  # PyQt aborts the process if the only reference to the QApplication is dropped
+
+
 def create_application():
     """The one QApplication; HiDPI attributes must be set before it exists."""
+    global _app
     prepare_qt()
     if (app := QApplication.instance()) is None:
         QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
         QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
         app = QApplication([sys.argv[0]])
+    _app = app
     return app
 
 
