@@ -1,5 +1,6 @@
 """Shared viewer widgets for TIFF references and meteor processing."""
 
+from meteor_align.i18n import tr
 from PyQt5.QtCore import QEvent, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PyQt5.QtWidgets import (
@@ -372,13 +373,13 @@ class CanvasZoomBar(QFrame):
         row = QHBoxLayout(self)
         row.setContentsMargins(6, 0, 6, 0)
         row.setSpacing(6)
-        self.fit = PanoramaCanvas._button("适应", image.fit_image)
-        self.fit.setToolTip("适应窗口（0）")
+        self.fit = PanoramaCanvas._button(tr("适应"), image.fit_image)
+        self.fit.setToolTip(tr("适应窗口（0）"))
         self.pixels = PanoramaCanvas._button("100%", image.original_pixels)
         self.pixels.setMinimumWidth(self.pixels.fontMetrics().horizontalAdvance("100%") + 20)
-        self.pixels.setToolTip("按原像素比例查看预览（1）")
+        self.pixels.setToolTip(tr("按原像素比例查看预览（1）"))
         self.minus = PanoramaCanvas._button("−", lambda: image.zoom(1 / 1.2))
-        self.plus = PanoramaCanvas._button("＋", lambda: image.zoom(1.2))
+        self.plus = PanoramaCanvas._button(tr("＋"), lambda: image.zoom(1.2))
         self.scale = label("—", "numeric")
         image.zoom_changed.connect(self._show_scale)
         for control in (self.fit, self.pixels, self.minus, self.scale, self.plus):
@@ -424,13 +425,13 @@ class PanoramaCanvas(QWidget):
         row = QHBoxLayout(bottom)
         row.setContentsMargins(8, 0, 8, 0)
         row.setSpacing(4)
-        for name, action in (("适应", self.image.fit_image), ("100%", self.image.original_pixels),
+        for name, action in ((tr("适应"), self.image.fit_image), ("100%", self.image.original_pixels),
                              ("−", lambda: self.image.zoom(1 / 1.2))):
             row.addWidget(self._button(name, action))
         self.zoom_label = label("—", "numeric")
         row.addWidget(self.zoom_label)
         self.image.zoom_changed.connect(lambda value: self.zoom_label.setText(f"{value}%" if value else "—"))
-        row.addWidget(self._button("＋", lambda: self.image.zoom(1.2)))
+        row.addWidget(self._button(tr("＋"), lambda: self.image.zoom(1.2)))
         row.addStretch()
         outer.addWidget(bottom)
 

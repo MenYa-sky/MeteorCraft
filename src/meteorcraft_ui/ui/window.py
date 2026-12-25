@@ -1,5 +1,6 @@
 """The MeteorCraft home screen and project workspace."""
 
+from meteor_align.i18n import language, tr
 from pathlib import Path
 from PyQt5.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
@@ -30,8 +31,8 @@ from .workflow_motion import MaterialDropOverlay
 
 
 PAGES = {
-    "materials": "素材", "panorama": "全景底图", "ha": "Hα 对齐与叠加",
-    "meteors": "流星处理", "export": "检查与导出", "settings": "设置与帮助",
+    "materials": tr("素材"), "panorama": tr("全景底图"), "ha": tr("Hα 对齐与叠加"),
+    "meteors": tr("流星处理"), "export": tr("检查与导出"), "settings": tr("设置与帮助"),
 }
 
 
@@ -138,9 +139,9 @@ class MainWindow(QMainWindow):
         self._loading.setParent(root)
         loading_layout = QVBoxLayout(self._loading)
         loading_layout.addStretch()
-        self._loading_message = label("正在读取项目…", "heading")
+        self._loading_message = label(tr("正在读取项目…"), "heading")
         loading_layout.addWidget(self._loading_message, 0, Qt.AlignCenter)
-        loading_layout.addWidget(label("请稍候", "muted"), 0, Qt.AlignCenter)
+        loading_layout.addWidget(label(tr("请稍候"), "muted"), 0, Qt.AlignCenter)
         loading_layout.addStretch()
         self._loading.hide()
         self._native_caption = self._frame.install()
@@ -174,7 +175,7 @@ class MainWindow(QMainWindow):
         result = frame.event(kind, message) if frame else None
         return result if result is not None else super().nativeEvent(kind, message)
 
-    def set_loading(self, loading, message="正在读取项目…"):
+    def set_loading(self, loading, message=tr("正在读取项目…")):
         self._loading_message.setText(message)
         self._screens.setEnabled(not loading)
         self._loading.setGeometry(self.centralWidget().rect())
@@ -200,7 +201,7 @@ class MainWindow(QMainWindow):
         self._settings_busy = busy
         if busy:
             self._drop_overlay.hide()
-        self._nav_buttons["settings"].setToolTip("正在处理本地设置" if busy else "设置与帮助")
+        self._nav_buttons["settings"].setToolTip(tr("正在处理本地设置") if busy else tr("设置与帮助"))
         self._settings.set_worker_busy(busy)
 
     def show_tasks(self):
@@ -343,7 +344,7 @@ class MainWindow(QMainWindow):
                 done, total = task.get("done", done), task.get("total", total)
             self._tasks.set_current({
                 **task, "state": "running", "stopping": stopping,
-                "name": task.get("name") or ("导入照片" if kind == "import" else ""),
+                "name": task.get("name") or (tr("导入照片") if kind == "import" else ""),
                 "message": message or task.get("message", ""), "done": done, "total": total,
             })
         else:
@@ -355,7 +356,7 @@ class MainWindow(QMainWindow):
         self._settings.set_project_busy(running)
         self.settings_project_busy_changed.emit(running)
         self.progress_overlay.stop_button.setEnabled(running and not stopping)
-        default = "正在导入照片…" if kind == "import" else "正在处理…"
+        default = tr("正在导入照片…") if kind == "import" else tr("正在处理…")
         if running:
             exporting = task.get("kind") in ("export_run", "stitch_export")
             if exporting and total <= 0:
@@ -374,7 +375,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(overlay)
         layout.setContentsMargins(12, 12, 12, 20)
         layout.addStretch()
-        caption = label("松开以导入照片并选择用途")
+        caption = label(tr("松开以导入照片并选择用途"))
         caption.setObjectName("materialsDropCaption")
         caption.setAlignment(Qt.AlignCenter)
         layout.addWidget(caption, 0, Qt.AlignHCenter)
@@ -429,7 +430,7 @@ class MainWindow(QMainWindow):
         files = _collect_dropped_tiffs(paths)
         if not files:
             event.ignore()
-            self.show_error("仅支持导入 .tif / .tiff 照片。")
+            self.show_error(tr("仅支持导入 .tif / .tiff 照片。"))
             return
 
         event.setDropAction(Qt.CopyAction)
@@ -466,7 +467,7 @@ class MainWindow(QMainWindow):
     def show_error(self, message: str):
         changed = not self._banner.isVisible() or self._banner_text.text() != message
         if message:
-            diagnostics.record("界面报错", message)
+            diagnostics.record(tr("界面报错"), message)
         self._banner_text.setText(message)
         self._banner.setVisible(bool(message))
         if message:
@@ -519,7 +520,7 @@ class MainWindow(QMainWindow):
         self._banner_text = label(role="error", wrap=True)
         self._banner_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         row.addWidget(self._banner_text, 1)
-        dismiss = QPushButton("关闭提示")
+        dismiss = QPushButton(tr("关闭提示"))
         dismiss.setProperty("role", "subtle")
         dismiss.clicked.connect(container.hide)
         row.addWidget(dismiss, 0, Qt.AlignVCenter)
@@ -549,24 +550,24 @@ class MainWindow(QMainWindow):
         title.setFont(title_font)
         layout.addWidget(title, 0, Qt.AlignHCenter)
         layout.addSpacing(6)
-        subtitle = label("星空全景拼接与流星合成", "muted")
+        subtitle = label(tr("星空全景拼接与流星合成"), "muted")
         layout.addWidget(subtitle, 0, Qt.AlignHCenter)
         layout.addSpacing(31)
 
         actions = QHBoxLayout()
         actions.setSpacing(16)
         actions.addStretch()
-        new = HomeTile("new", "新建项目", "创建空白工程，随后导入底图或流星照片")
+        new = HomeTile("new", tr("新建项目"), tr("创建空白工程，随后导入底图或流星照片"))
         new.clicked.connect(self.new_requested.emit)
         actions.addWidget(new)
-        open_project = HomeTile("open", "打开项目", "读取 .mcproj 工程文件，恢复上次工作进度")
+        open_project = HomeTile("open", tr("打开项目"), tr("读取 .mcproj 工程文件，恢复上次工作进度"))
         open_project.clicked.connect(self.open_requested.emit)
         actions.addWidget(open_project)
         actions.addStretch()
         layout.addLayout(actions)
 
         layout.addSpacing(24)
-        foot = label("支持 8／16 位 RGB TIFF · 原片只读", "homeFoot")
+        foot = label(tr("支持 8／16 位 RGB TIFF · 原片只读"), "homeFoot")
         layout.addWidget(foot, 0, Qt.AlignHCenter)
         icon.bind_content(title, subtitle, new, open_project, foot)
         layout.addStretch(1)
@@ -717,7 +718,7 @@ class MainWindow(QMainWindow):
         for key, title in PAGES.items():
             if key == "settings":
                 layout.addStretch()
-                self._home_button = nav_button("home", "返回首页")
+                self._home_button = nav_button("home", tr("返回首页"))
                 self._home_button.clicked.connect(self.home_requested.emit)
             button = nav_button(key, title)
             button.setCheckable(True)
@@ -734,7 +735,7 @@ class MainWindow(QMainWindow):
         self._material_count.setAttribute(Qt.WA_TransparentForMouseEvents)
         badge_row.addWidget(self._material_count)
         self._summary = QPushButton(materials)
-        self._summary.setToolTip("查看工程素材")
+        self._summary.setToolTip(tr("查看工程素材"))
         self._summary.hide()
         self._summary.clicked.connect(lambda: self._navigate("materials"))
         self._set_material_count(0)
@@ -742,9 +743,9 @@ class MainWindow(QMainWindow):
         return sidebar
 
     def _set_material_count(self, count):
-        self._summary.setText(f"素材 {count} 张")
+        self._summary.setText(tr("素材 {count} 张", count=count))
         self._material_count.setText(str(count))
-        self._nav_buttons["materials"].setToolTip(f"素材（{count} 张）")
+        self._nav_buttons["materials"].setToolTip(tr("素材（{count} 张）", count=count))
 
     def _escape_workspace(self):
         for page in (self._ha, self._meteors, self._export):
@@ -775,30 +776,30 @@ class MainWindow(QMainWindow):
         row.addLayout(title_row)
         row.addStretch(1)
 
-        self._drawer_button = QPushButton("上下文面板")
+        self._drawer_button = QPushButton(tr("上下文面板"))
         self._drawer_button.setCheckable(True)
         self._drawer_button.clicked.connect(lambda visible: self._toggle_drawer(visible, animate=True))
         row.addWidget(self._drawer_button)
         self.undo_button = QPushButton()
         self.redo_button = QPushButton()
-        for button, glyph, name, key in ((self.undo_button, "undo", "撤销", "Ctrl+Z"),
-                                         (self.redo_button, "redo", "重做", "Ctrl+Y")):
+        for button, glyph, name, key in ((self.undo_button, "undo", tr("撤销"), "Ctrl+Z"),
+                                         (self.redo_button, "redo", tr("重做"), "Ctrl+Y")):
             bind_glyph(button, glyph, 18, disabled_token="text_tertiary")
             button.setIconSize(QSize(18, 18))
             button.setFixedWidth(TOKENS["control_md"])
             button.setAccessibleName(name)
-            button.setToolTip(f"{name}（{key}）")
+            button.setToolTip(tr("{name}（{key}）", name=name, key=key))
             button.setProperty("historyIcon", True)
             button.setProperty("headerSecondary", True)
             button.clicked.connect(lambda checked=False, redo=button is self.redo_button: self.history_requested.emit(redo))
             row.addWidget(button)
-        self.save_as_button = QPushButton("另存为")
-        self.save_as_button.setToolTip("另存为（Ctrl+Shift+S）")
+        self.save_as_button = QPushButton(tr("另存为"))
+        self.save_as_button.setToolTip(tr("另存为（Ctrl+Shift+S）"))
         self.save_as_button.setProperty("headerSecondary", True)
         self.save_as_button.clicked.connect(self.save_as_requested.emit)
         row.addWidget(self.save_as_button)
-        save = QPushButton("保存项目")
-        save.setToolTip("保存项目（Ctrl+S）")
+        save = QPushButton(tr("保存项目"))
+        save.setToolTip(tr("保存项目（Ctrl+S）"))
         save.clicked.connect(self.save_requested.emit)
         row.addWidget(save)
         save.setProperty("headerSecondary", True)
@@ -836,7 +837,7 @@ class MainWindow(QMainWindow):
         if self._tasks_open or key != self._current_page:
             if self._ha.busy and self._current_page == "ha":
                 self._nav_buttons["settings" if self._tasks_open else "ha"].setChecked(True)
-                self.show_error("Hα 任务正在运行，请等待完成或取消任务后切换页面。")
+                self.show_error(tr("Hα 任务正在运行，请等待完成或取消任务后切换页面。"))
                 return
             if self._meteors.block_manual_draft():
                 self._nav_buttons["settings" if self._tasks_open else self._current_page].setChecked(True)
@@ -907,6 +908,8 @@ class MainWindow(QMainWindow):
         width = self.width()
         compact = width < 940
         sidebar_width = 64 if compact else (176 if width < 1200 else 224)
+        if not compact and language() != "zh":
+            sidebar_width += 48  # English nav labels are longer
         available = width - sidebar_width - 40
         context_width = min(320, max(216, round(width * 0.21)))
         drawer = width < 880 or available - 16 - context_width < 360

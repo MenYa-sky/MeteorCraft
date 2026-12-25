@@ -1,5 +1,6 @@
 """Display the project's controller-verified task history and recovery actions."""
 
+from meteor_align.i18n import tr
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import (
@@ -13,14 +14,14 @@ from .widgets import bind_glyph, frame, label
 
 
 TASK_STATES = {
-    "running": ("处理中", "st_run"),
-    "stopping": ("正在停止…", "st_wait"),
-    "completed": ("完成", "st_ok"),
-    "cancelled": ("已停止", "st_wait"),
-    "failed": ("失败", "st_err"),
-    "blocked": ("需处理", "st_err"),
-    "stale": ("需重新计算", "st_wait"),
-    "unconfirmed": ("上次运行未确认", "st_wait"),
+    "running": (tr("处理中"), "st_run"),
+    "stopping": (tr("正在停止…"), "st_wait"),
+    "completed": (tr("完成"), "st_ok"),
+    "cancelled": (tr("已停止"), "st_wait"),
+    "failed": (tr("失败"), "st_err"),
+    "blocked": (tr("需处理"), "st_err"),
+    "stale": (tr("需重新计算"), "st_wait"),
+    "unconfirmed": (tr("上次运行未确认"), "st_wait"),
 }
 
 
@@ -33,7 +34,7 @@ def _button(text, callback, role=None):
 
 
 def _set_badge(widget, state, text=None):
-    fallback, tone = TASK_STATES.get(state, ("○ 当前无运行任务", "st_idle"))
+    fallback, tone = TASK_STATES.get(state, (tr("○ 当前无运行任务"), "st_idle"))
     widget.setText(text or fallback)
     if widget.property("tone") != tone:
         widget.setProperty("tone", tone)
@@ -71,7 +72,7 @@ class TasksPage(QWidget):
         bar.setFixedHeight(TOKENS["toolbar_height"])
         toolbar = QHBoxLayout(bar)
         toolbar.setContentsMargins(0, 0, 0, 0)
-        self.back_button = _button("‹ 设置与帮助", self.back_requested.emit, "subtle")
+        self.back_button = _button(tr("‹ 设置与帮助"), self.back_requested.emit, "subtle")
         toolbar.addWidget(self.back_button)
         toolbar.addStretch()
         box.addWidget(bar)
@@ -79,8 +80,8 @@ class TasksPage(QWidget):
         box.addWidget(self._build_history(), 1)
 
         footer = QHBoxLayout()
-        footer.addWidget(label("只恢复仍有效的检查点。素材、参数或版本改变时需重新建立任务。", "caption", wrap=True), 1)
-        self.recover_button = _button("恢复未保存项目…", self.recover_project_requested.emit)
+        footer.addWidget(label(tr("只恢复仍有效的检查点。素材、参数或版本改变时需重新建立任务。"), "caption", wrap=True), 1)
+        self.recover_button = _button(tr("恢复未保存项目…"), self.recover_project_requested.emit)
         footer.addWidget(self.recover_button, 0, Qt.AlignVCenter)
         box.addLayout(footer)
         self.set_tasks(None, [])
@@ -101,7 +102,7 @@ class TasksPage(QWidget):
         row.addWidget(self.current_spacer, 1)
         self.current_time = label()
         row.addWidget(self.current_time)
-        self.stop_button = _button("停止", self.stop_requested.emit, "taskStop")
+        self.stop_button = _button(tr("停止"), self.stop_requested.emit, "taskStop")
         row.addWidget(self.stop_button)
         return card
 
@@ -112,8 +113,8 @@ class TasksPage(QWidget):
         box.setSpacing(0)
         self.history = QTableWidget(0, 5)
         self.history.setObjectName("taskHistory")
-        self.history.setAccessibleName("历史任务")
-        self.history.setHorizontalHeaderLabels(["任务", "阶段", "状态", "时间", "操作"])
+        self.history.setAccessibleName(tr("历史任务"))
+        self.history.setHorizontalHeaderLabels([tr("任务"), tr("阶段"), tr("状态"), tr("时间"), tr("操作")])
         self.history.verticalHeader().hide()
         self.history.verticalHeader().setDefaultSectionSize(44)
         self.history.setShowGrid(False)
@@ -131,7 +132,7 @@ class TasksPage(QWidget):
             header.setSectionResizeMode(col, QHeaderView.Interactive)
             self.history.setColumnWidth(col, width)
         box.addWidget(self.history)
-        self.empty = label("暂无任务记录", "caption")
+        self.empty = label(tr("暂无任务记录"), "caption")
         self.empty.setAlignment(Qt.AlignHCenter)
         self.empty_space = QWidget()
         empty_layout = QVBoxLayout(self.empty_space)
@@ -157,8 +158,8 @@ class TasksPage(QWidget):
         busy = self._busy or self._recovery_busy
         self.recover_button.setEnabled(recovery_available and not busy)
         self.recover_button.setToolTip(
-            "当前有任务运行，请等待结束。" if busy else
-            "尚无可恢复的未保存项目快照。" if not recovery_available else ""
+            tr("当前有任务运行，请等待结束。") if busy else
+            tr("尚无可恢复的未保存项目快照。") if not recovery_available else ""
         )
 
     def set_current(self, current):
@@ -178,7 +179,7 @@ class TasksPage(QWidget):
         done = current.get("done", 0) or 0
         if running and total:
             details = f"{details} {done}/{total}"
-        time = ("已用 " + current["time"]) if current.get("time") else ""
+        time = (tr("已用 ") + current["time"]) if current.get("time") else ""
         for widget, text in ((self.current_name, name), (self.current_details, details), (self.current_time, time)):
             widget.setText(text)
             widget.setToolTip(text)
@@ -187,7 +188,7 @@ class TasksPage(QWidget):
         active = running and state in ("running", "stopping")
         self.stop_button.setVisible(active)
         self.stop_button.setEnabled(running and not stopping)
-        self.stop_button.setText("正在停止…" if stopping else "停止")
+        self.stop_button.setText(tr("正在停止…") if stopping else tr("停止"))
 
     def _render_history(self, rows, busy):
         scroll = self.history.verticalScrollBar().value()
@@ -219,8 +220,8 @@ class TasksPage(QWidget):
         can_show_reason = task.get("can_show_reason", state in ("failed", "blocked", "stale", "unconfirmed"))
         completed_export = state == "completed" and task.get("kind") == "stitch_export"
         if task_id and messages and (can_show_reason or completed_export):
-            reason = _button("详情 ›" if completed_export else "查看原因 ›", lambda: self.reason_requested.emit(task_id), "taskLink")
-            reason.setAccessibleName(f"查看 {task.get('name', '')} 的" + ("详情" if completed_export else "原因"))
+            reason = _button(tr("详情 ›") if completed_export else tr("查看原因 ›"), lambda: self.reason_requested.emit(task_id), "taskLink")
+            reason.setAccessibleName((tr("查看 {v0} 的详情", v0=task.get('name', '')) if completed_export else tr("查看 {v0} 的原因", v0=task.get('name', ''))))
             status_row.addWidget(reason, 0, Qt.AlignVCenter)
         status_row.addStretch()
         self.history.setCellWidget(index, 2, widget)
@@ -232,14 +233,14 @@ class TasksPage(QWidget):
         row.setSpacing(3)
         task_id = task.get("id")
         if task_id and task.get("can_resume"):
-            action = "重启" if task.get("restart") else "继续"
+            action = tr("重启") if task.get("restart") else tr("继续")
             resume = _button(action, lambda: self.resume_requested.emit(task_id), "taskAction")
             resume.setAccessibleName(f"{action} {task.get('name', '')}")
             resume.setEnabled(not busy)
             row.addWidget(resume)
         if task_id and task.get("output"):
-            directory = _button("目录", lambda: self.directory_requested.emit(task_id), "taskLink")
-            directory.setAccessibleName(f"打开 {task.get('name', '')} 的目录")
+            directory = _button(tr("目录"), lambda: self.directory_requested.emit(task_id), "taskLink")
+            directory.setAccessibleName(tr("打开 {v0} 的目录", v0=task.get('name', '')))
             row.addWidget(directory)
         row.addStretch()
         self.history.setCellWidget(index, 4, widget)

@@ -1,4 +1,5 @@
 """Batch purpose chooser shared by both import buttons."""
+from meteor_align.i18n import tr
 from PyQt5.QtCore import QEvent, Qt, pyqtSignal
 from PyQt5.QtGui import QColor
 from PyQt5.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
@@ -17,7 +18,7 @@ class ImportMaterialsDialog(QDialog):
 
     def __init__(self, purpose, parent):
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
-        self.setWindowTitle("导入素材")
+        self.setWindowTitle(tr("导入素材"))
         self.setObjectName("importMaterialsDialog")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowModality(Qt.WindowModal)
@@ -36,24 +37,24 @@ class ImportMaterialsDialog(QDialog):
         body.setContentsMargins(24, 24, 24, 24)
         body.setSpacing(0)
         heading = QHBoxLayout()
-        heading.addWidget(label("导入素材", "tileTitle"), 1)
+        heading.addWidget(label(tr("导入素材"), "tileTitle"), 1)
         close = QPushButton("×")
         close.setObjectName("importClose")
-        close.setAccessibleName("关闭")
+        close.setAccessibleName(tr("关闭"))
         close.setFixedSize(28, 28)
         close.setAutoDefault(False)
         close.clicked.connect(self.reject)
         heading.addWidget(close)
         body.addLayout(heading)
-        body.addWidget(label("选择这批照片的用途", "caption"))
+        body.addWidget(label(tr("选择这批照片的用途"), "caption"))
         body.addSpacing(20)
         cards = QHBoxLayout()
         cards.setSpacing(10)
         self.choices = {}
         for key, glyph, title, description in (
-            ("base", "panorama", "底图照片", "拼接星空与地景"),
-            ("ha", "ha", "Hα 照片", "对齐并叠加红色星云"),
-            ("meteor", "meteors", "流星照片", "检测并合成流星轨迹"),
+            ("base", "panorama", tr("底图照片"), tr("拼接星空与地景")),
+            ("ha", "ha", tr("Hα 照片"), tr("对齐并叠加红色星云")),
+            ("meteor", "meteors", tr("流星照片"), tr("检测并合成流星轨迹")),
         ):
             card = _PurposeTile(glyph, title, description, width=190, height=148, lift_on_focus=False)
             card.clicked.connect(lambda checked=False, value=key: self._choose(value))
@@ -62,8 +63,8 @@ class ImportMaterialsDialog(QDialog):
         body.addLayout(cards)
         body.addStretch()
         footer = QHBoxLayout()
-        footer.addWidget(label("8／16 位 TIFF · Hα 支持灰度及 RGB · 原片只读", "homeFoot"), 1)
-        cancel = QPushButton("取消")
+        footer.addWidget(label(tr("8／16 位 TIFF · Hα 支持灰度及 RGB · 原片只读"), "homeFoot"), 1)
+        cancel = QPushButton(tr("取消"))
         cancel.setAutoDefault(False)
         cancel.setFixedHeight(32)
         cancel.clicked.connect(self.reject)

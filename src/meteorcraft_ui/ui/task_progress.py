@@ -1,4 +1,5 @@
 """Shared draggable task progress for the desktop workspace."""
+from meteor_align.i18n import tr
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .motion import SpringValue, reduced_motion
@@ -177,8 +178,8 @@ class TaskProgress(QtCore.QObject):
         header.addWidget(self.elapsed_label)
         self.stop_button = QtWidgets.QToolButton()
         self.stop_button.setText("×")
-        self.stop_button.setAccessibleName("停止当前任务")
-        self.stop_button.setToolTip("停止当前任务")
+        self.stop_button.setAccessibleName(tr("停止当前任务"))
+        self.stop_button.setToolTip(tr("停止当前任务"))
         self.stop_button.setCursor(QtCore.Qt.PointingHandCursor)
         self.stop_button.setFixedSize(26, 26)
         self.stop_button.setProperty("role", "progressStop")
@@ -188,14 +189,14 @@ class TaskProgress(QtCore.QObject):
         self.total_progress = _ShimmerProgressBar()
         self.total_progress.setRange(0, 100)
         self.total_progress.setFormat("%p%")
-        self.total_progress.setAccessibleName("任务总进度")
+        self.total_progress.setAccessibleName(tr("任务总进度"))
         card.addWidget(self.total_progress)
         card.addStretch(1)
         for widget in (self.phase_label, self.elapsed_label, self.total_progress):
             widget.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
         self.progress_card.installEventFilter(self)
         self.progress_card.setCursor(QtCore.Qt.OpenHandCursor)
-        self.progress_card.setToolTip("按住拖动进度浮窗")
+        self.progress_card.setToolTip(tr("按住拖动进度浮窗"))
         self.clock = QtCore.QElapsedTimer()
         self.tick = QtCore.QTimer(self)
         self.tick.setInterval(200)
@@ -266,7 +267,7 @@ class TaskProgress(QtCore.QObject):
         clock = f"{seconds//60:02d}:{seconds%60:02d}"
         if self.show_percent:
             value = self.total_progress.value()
-            clock = f"{value}%　 {clock}"
+            clock = tr("{value}%　 {clock}", value=value, clock=clock)
         self.elapsed_label.setText(clock)
         self._place_progress()
 
@@ -295,7 +296,7 @@ class TaskProgress(QtCore.QObject):
             else:
                 self._entry.snap(0)
 
-    def finish_progress(self, success, message="底图预览已完成"):
+    def finish_progress(self, success, message=tr("底图预览已完成")):
         if success:
             self.total_progress.show()
             self.phase_label.setText(message)

@@ -83,10 +83,15 @@ def convert(path, logic_values, relative):
         return source, [], [], "name 'tr' already used"
     skip = {id(n) for n in logic_nodes(tree)} | docstrings(tree)
     parents = {id(c): p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
+    in_fstring = {id(d) for j in ast.walk(tree) if isinstance(j, ast.JoinedStr) for d in ast.walk(j) if d is not j}
     wrapped, left, keys = [], [], []
     for n in ast.walk(tree):
         if not (is_text(n) or isinstance(n, ast.JoinedStr)):
             continue
+        if id(n) in in_fstring:
+            if is_text(n) and id(n) not in skip and not isinstance(parents.get(id(n)), ast.JoinedStr):
+                left.append((n.lineno, "literal inside an f-string field"))
+            continue  # handled (or reported) through the enclosing f-string
         parent = parents.get(id(n))
         if isinstance(parent, (ast.JoinedStr, ast.FormattedValue)):
             continue  # pieces of an f-string are handled through the f-string itself
@@ -117,13 +122,23 @@ def convert(path, logic_values, relative):
     new = "\n".join(text)
     if wrapped and not has_import:
         new_tree = ast.parse(new)
-        first = next(i for i, s in enumerate(new_tree.body) if isinstance(s, (ast.Import, ast.ImportFrom))
-                     and not (isinstance(s, ast.ImportFrom) and s.module == "__future__"))
+        imports = [s for s in new_tree.body if isinstance(s, (ast.Import, ast.ImportFrom))
+                   and not (isinstance(s, ast.ImportFrom) and s.module == "__future__")]
         text = new.split("\n")
-        text[new_tree.body[first].lineno - 1:new_tree.body[first].lineno - 1] = [(("from .i18n import tr" if relative else IMPORT)).rstrip()]
+        if imports:
+            at = imports[0].lineno - 1
+        else:  # no imports: go after the module docstring and any __future__ import
+            head = [s for s in new_tree.body if docstring_or_future(s)]
+            at = head[-1].end_lineno if head else 0
+        text[at:at] = [(("from .i18n import tr" if relative else IMPORT)).rstrip()]
         new = "\n".join(text)
     verify(source, new, {(n.lineno, n.col_offset, n.end_lineno, n.end_col_offset) for n, _ in wrapped})
     return new, keys, left, None
+
+
+def docstring_or_future(s):
+    return (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) and isinstance(s.value.value, str)) \
+        or (isinstance(s, ast.ImportFrom) and s.module == "__future__")
 
 
 def is_tr_import(s):

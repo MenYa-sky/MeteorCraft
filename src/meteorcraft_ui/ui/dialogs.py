@@ -10,7 +10,7 @@ from PyQt5.QtWidgets import (
     QPushButton, QVBoxLayout,
 )
 
-from ..sky_hints import DEFAULT_RADIUS, REGIONS, UNKNOWN_SKY, hint_settings, merge_hint_settings, named_regions
+from ..sky_hints import DEFAULT_RADIUS, REGIONS, SKY_LABELS, UNKNOWN_SKY, hint_settings, merge_hint_settings, named_regions
 from .motion import highlight
 
 
@@ -32,7 +32,7 @@ class NewProjectDialog(QDialog):
         heading.setProperty("role", "heading")
         layout.addWidget(heading)
 
-        self.name_edit = QLineEdit("未命名项目")
+        self.name_edit = QLineEdit(tr("未命名项目"))
         self.name_edit.setAccessibleName(tr("项目名称"))
         self.directory_edit = QLineEdit(default_directory or str(Path.home()))
         self.directory_edit.setAccessibleName(tr("保存位置"))
@@ -178,15 +178,16 @@ class SolverSettingsDialog(QDialog):
         self.sky_hint.setEditable(True)
         self.sky_hint.setInsertPolicy(QComboBox.NoInsert)
         self.sky_hint.setAccessibleName(tr("大致拍摄天区"))
-        self.sky_hint.addItem(UNKNOWN_SKY)
-        self.sky_hint.addItems(REGIONS)
+        self.sky_hint.addItem(SKY_LABELS[UNKNOWN_SKY])
+        self.sky_hint.addItems([SKY_LABELS[name] for name in REGIONS])
         self._saved_hint_option = None
         if self._saved_hint["hint_search_enabled"]:
-            label = self._saved_hint["sky_hint"].strip()
-            if not label or label == UNKNOWN_SKY:
+            stored = self._saved_hint["sky_hint"].strip()
+            label = SKY_LABELS.get(stored, stored)
+            if not stored or stored == UNKNOWN_SKY:
                 label = tr("坐标提示")
             else:
-                listed = named_regions(label)
+                listed = named_regions(stored)
                 saved = self._saved_hint["hint_regions"]
                 if listed and len(saved) == 1 and saved[0] != listed[0]:
                     label = tr("自定义坐标（原提示：{label}）", label=label)
@@ -287,14 +288,17 @@ class SolverSettingsDialog(QDialog):
             text = self.sky_hint.currentText().strip()
             if text == self._saved_hint_option:
                 hint = self._saved_hint
-            elif not text or text == UNKNOWN_SKY:
-                hint = hint_settings()
             else:
-                regions = named_regions(text)
-                if not regions:
-                    self._show_error("sky_hint", tr("未收录这个名称。请选择列表中的天区，或选“不知道，自动识别”。"))
-                    return
-                hint = hint_settings(text, regions)
+                # The list shows translated names; map back to the stored Chinese ones.
+                text = {label.casefold(): name for name, label in SKY_LABELS.items()}.get(text.casefold(), text)
+                if not text or text == UNKNOWN_SKY:
+                    hint = hint_settings()
+                else:
+                    regions = named_regions(text)
+                    if not regions:
+                        self._show_error("sky_hint", tr("未收录这个名称。请选择列表中的天区，或选“不知道，自动识别”。"))
+                        return
+                    hint = hint_settings(text, regions)
         self._result = {**settings, **hint}
         self.accept()
 

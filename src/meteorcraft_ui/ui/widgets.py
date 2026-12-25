@@ -1,5 +1,6 @@
 """Shared Qt Widgets and vector artwork for the workspace."""
 
+from meteor_align.i18n import tr
 from math import ceil
 from pathlib import Path
 
@@ -96,10 +97,10 @@ class PhotoStepper(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 4)
         row.setSpacing(6)
-        self.previous = QPushButton("上一张")
+        self.previous = QPushButton(tr("上一张"))
         self.previous.clicked.connect(lambda: step(-1))
         self.position = label(role="caption")
-        self.next = QPushButton("下一张")
+        self.next = QPushButton(tr("下一张"))
         self.next.clicked.connect(lambda: step(1))
         self.filename = label(role="caption")
         self.filename.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -540,7 +541,7 @@ class SaveStatus(QLabel):
         self._dot = motion.SpringValue(self, lambda _: self.update(), settle_ms=160)
 
     def set_state(self, dirty, saved_at="", *, confirmed_change=False):
-        self.setText("有未保存修改" if dirty else f"已保存 {saved_at}".strip())
+        self.setText(tr("有未保存修改") if dirty else tr("已保存 {saved_at}", saved_at=saved_at).strip())
         role = "dirty" if dirty else "caption"
         if self.property("role") != role:
             self.setProperty("role", role)

@@ -1,5 +1,7 @@
 """Optional broad plate-solving hints shared by the settings dialog and worker."""
 
+from meteor_align.i18n import tr
+
 UNKNOWN_SKY = "不知道，自动识别"
 DEFAULT_RADIUS = 15.0
 
@@ -13,6 +15,12 @@ REGIONS = {
     "仙后座": ((20, 60),),
     "天鹅座 / 夏季银河": ((305, 40),),
     "银河中心 / 人马座": ((266, -29),),
+}
+# Display text only: stored hints, aliases and the solver keep using the Chinese names above.
+SKY_LABELS = {
+    UNKNOWN_SKY: tr("不知道，自动识别"), "猎户座": tr("猎户座"), "冬季银河": tr("冬季银河"),
+    "英仙座": tr("英仙座"), "M31 / 仙女座": tr("M31 / 仙女座"), "仙后座": tr("仙后座"),
+    "天鹅座 / 夏季银河": tr("天鹅座 / 夏季银河"), "银河中心 / 人马座": tr("银河中心 / 人马座"),
 }
 ALIASES = {
     "m31": "M31 / 仙女座", "仙女座": "M31 / 仙女座", "猎户": "猎户座", "英仙": "英仙座",

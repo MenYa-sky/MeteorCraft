@@ -258,7 +258,7 @@ class SettingsPage(QWidget):
         themes.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         for button in self.theme_choices.values():
             button.setProperty("role", "themeChoice")
-            button.setAccessibleName(button.text() + tr("主题"))
+            button.setAccessibleName(tr("{v0}主题", v0=button.text()))
             button.setMinimumWidth(72)
         current = QApplication.instance().property("meteorcraftTheme") or "dark"
         self.theme_choices[current].setChecked(True)
