@@ -1,5 +1,6 @@
 """Check the active output route and present verified deliveries."""
 
+from meteor_align.i18n import tr
 from pathlib import Path
 
 from PyQt5.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
@@ -18,24 +19,24 @@ from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, frame, label, scroll_area, set_action_height
 
 
-VIEWS = {"base": "底图", "meteors": "流星层", "composite": "完整合成", "range": "范围检查"}
+VIEWS = {"base": tr("底图"), "meteors": tr("流星层"), "composite": tr("完整合成"), "range": tr("范围检查")}
 OUTPUT_NAMES = {
-    "base": "全景底图 · 真实缺口保留透明",
-    "meteors": "流星合并透明层 · 全部启用选区同一图层",
-    "composite": "完整合成图 · 与底图同一画布",
-    "mask": "天球流星蒙版 · 等同透明层 Alpha",
+    "base": tr("全景底图 · 真实缺口保留透明"),
+    "meteors": tr("流星合并透明层 · 全部启用选区同一图层"),
+    "composite": tr("完整合成图 · 与底图同一画布"),
+    "mask": tr("天球流星蒙版 · 等同透明层 Alpha"),
 }
 ITEM_STATES = {
-    "idle": ("待导出", "st_idle"),
-    "running": ("处理中", "st_run"),
-    "completed": ("已导出", "st_ok"),
-    "failed": ("导出失败", "st_err"),
-    "cancelled": ("已取消", "st_wait"),
-    "stale": ("需重新导出", "st_wait"),
+    "idle": (tr("待导出"), "st_idle"),
+    "running": (tr("处理中"), "st_run"),
+    "completed": (tr("已导出"), "st_ok"),
+    "failed": (tr("导出失败"), "st_err"),
+    "cancelled": (tr("已取消"), "st_wait"),
+    "stale": (tr("需重新导出"), "st_wait"),
 }
 NAVIGATION = {
-    "panorama": "前往全景底图",
-    "meteors": "返回流星处理排除候选",
+    "panorama": tr("前往全景底图"),
+    "meteors": tr("返回流星处理排除候选"),
 }
 
 
@@ -141,7 +142,7 @@ class OutputRow(QWidget):
         self.filename.setEnabled(bool(path))
         if path:
             name = Path(path).name
-            self.filename.setAccessibleName(f"打开 {name} 所在目录")
+            self.filename.setAccessibleName(tr("打开 {name} 所在目录", name=name))
             self._set_filename_text()
 
     def resizeEvent(self, event):
@@ -202,11 +203,11 @@ class ExportPage(QWidget):
         box.addWidget(self.toolbar)
         canvas = CanvasStage()
         self.image = MeteorImageView(viewport_checker=True)
-        self.image.setAccessibleName("输出参考画布")
+        self.image.setAccessibleName(tr("输出参考画布"))
         self.canvas_stack = QStackedWidget()
         self.canvas_stack.addWidget(self.image)
         self.empty_overlay = CanvasEmptyState("export")
-        self.retry_preview = _button("重试预览", self._retry_preview)
+        self.retry_preview = _button(tr("重试预览"), self._retry_preview)
         self.empty_overlay.add_action(self.retry_preview)
         self.canvas_stack.addWidget(self.empty_overlay)
         self._empty_exit = EmptyPreviewExit(self.canvas_stack, self.empty_overlay)
@@ -249,7 +250,7 @@ class ExportPage(QWidget):
         outer = QVBoxLayout(self.inspector)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
-        outer.addWidget(label("检查与导出", "tileTitle"))
+        outer.addWidget(label(tr("检查与导出"), "tileTitle"))
         content = QWidget()
         box = QVBoxLayout(content)
         box.setContentsMargins(0, 0, 8, 0)
@@ -265,96 +266,96 @@ class ExportPage(QWidget):
         self.action = _button("", self.run_requested.emit, "primary")
         set_action_height(self.action)
         outer.addWidget(self.action)
-        self.open_output = _button("打开输出目录", self.open_delivery, "exportLink")
+        self.open_output = _button(tr("打开输出目录"), self.open_delivery, "exportLink")
         outer.addWidget(self.open_output, 0, Qt.AlignLeft)
         outer.addWidget(settings_scroll, 1)
 
     def _build_range_checks(self):
-        self.range_checks, box = detail_group("范围检查")
-        self.inspect_button = _button("检查范围", self._inspect)
+        self.range_checks, box = detail_group(tr("范围检查"))
+        self.inspect_button = _button(tr("检查范围"), self._inspect)
         box.addWidget(self.inspect_button)
-        self.enabled_count = _value_row(box, "启用选区")
-        self.boundary_count = _value_row(box, "触及边界")
+        self.enabled_count = _value_row(box, tr("启用选区"))
+        self.boundary_count = _value_row(box, tr("触及边界"))
         self.issues = QComboBox()
-        self.issues.setAccessibleName("范围检查问题")
+        self.issues.setAccessibleName(tr("范围检查问题"))
         self.issues.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.issues.currentIndexChanged.connect(self._show_issue)
         box.addWidget(self.issues)
         self.issue_detail = label(role="caption", wrap=True)
         box.addWidget(self.issue_detail)
-        self.locate_issue = _button("定位问题", self._locate_issue)
+        self.locate_issue = _button(tr("定位问题"), self._locate_issue)
         box.addWidget(self.locate_issue, 0, Qt.AlignLeft)
-        self.confirm_clipped = _button("确认保留画布内部分", self._confirm_clipping)
+        self.confirm_clipped = _button(tr("确认保留画布内部分"), self._confirm_clipping)
         box.addWidget(self.confirm_clipped, 0, Qt.AlignLeft)
         self.range_nav = {}
         for target, text in NAVIGATION.items():
             button = _button(text, lambda checked, target=target: self.navigation_requested.emit(target))
             self.range_nav[target] = button
             box.addWidget(button, 0, Qt.AlignLeft)
-        self.background = _InspectorCheckBox("匹配流星背景", "（保留位置）")
-        self.background.setToolTip("背景匹配只调整正式流星输出的色值，保留流星位置。")
+        self.background = _InspectorCheckBox(tr("匹配流星背景"), tr("（保留位置）"))
+        self.background.setToolTip(tr("背景匹配只调整正式流星输出的色值，保留流星位置。"))
         self.background.clicked.connect(lambda value: self.settings_requested.emit({"background": value}))
         box.addWidget(self.background)
         return self.range_checks
 
     def _build_specifications(self):
-        card, fields = detail_group("输出规格")
+        card, fields = detail_group(tr("输出规格"))
         self.legacy_spec = QWidget()
         legacy = QVBoxLayout(self.legacy_spec)
         legacy.setContentsMargins(0, 0, 0, 0)
-        _value_row(legacy, "颜色位深", "16 位")
-        _value_row(legacy, "像素下限", "不低于原片长／短边")
-        _value_row(legacy, "分辨率标记", "300 DPI")
+        _value_row(legacy, tr("颜色位深"), tr("16 位"))
+        _value_row(legacy, tr("像素下限"), tr("不低于原片长／短边"))
+        _value_row(legacy, tr("分辨率标记"), "300 DPI")
         fields.addWidget(self.legacy_spec)
         self.group_spec = QWidget()
         specs = QVBoxLayout(self.group_spec)
         specs.setContentsMargins(0, 0, 0, 0)
         self.depth = QComboBox()
         for bits in (16, 8):
-            self.depth.addItem(f"TIFF · {bits} 位", bits)
+            self.depth.addItem(tr("TIFF · {bits} 位", bits=bits), bits)
         self.depth.activated.connect(lambda: self.settings_requested.emit({"bits": self.depth.currentData()}))
         specs.addWidget(self.depth)
         self.scale = QComboBox()
         for percent in (25, 50, 100):
             self.scale.addItem(f"{percent}%", percent)
-        self.scale.addItem("自定义宽度", None)
+        self.scale.addItem(tr("自定义宽度"), None)
         self.scale.activated.connect(self._change_scale)
         specs.addWidget(self.scale)
         self.width_edit = QLineEdit()
         from PyQt5.QtGui import QIntValidator
         self.width_edit.setValidator(QIntValidator(2, 2147483647, self.width_edit))
-        self.width_edit.setPlaceholderText("宽度（像素）")
+        self.width_edit.setPlaceholderText(tr("宽度（像素）"))
         self.width_edit.editingFinished.connect(self._change_width)
         specs.addWidget(self.width_edit)
-        self.dimensions = _value_row(specs, "实际输出尺寸")
-        self.include_base = _InspectorCheckBox("同时导出", "独立全景底图")
+        self.dimensions = _value_row(specs, tr("实际输出尺寸"))
+        self.include_base = _InspectorCheckBox(tr("同时导出"), tr("独立全景底图"))
         self.include_base.clicked.connect(lambda checked: self.settings_requested.emit({"include_base": checked}))
         specs.addWidget(self.include_base)
         fields.addWidget(self.group_spec)
         self.ha_choices = {}
-        for key, text in {"include_meteors": "同时导出流星", **HA_OUTPUTS}.items():
+        for key, text in {"include_meteors": tr("同时导出流星"), **HA_OUTPUTS}.items():
             choice = QCheckBox(text)
-            choice.setToolTip("按输出规格写出所选 Hα 图层。" if key != "include_meteors" else "同时写出已采用的流星。")
+            choice.setToolTip(tr("按输出规格写出所选 Hα 图层。") if key != "include_meteors" else tr("同时写出已采用的流星。"))
             choice.clicked.connect(lambda checked, key=key: self.settings_requested.emit({key: checked}))
             fields.addWidget(choice)
             self.ha_choices[key] = choice
-        self.layer_only = _InspectorCheckBox("高级输出：", "天球流星层与蒙版")
-        self.layer_only.setToolTip("按当前共同底图的天球坐标输出 RGBA 与灰度蒙版。")
+        self.layer_only = _InspectorCheckBox(tr("高级输出："), tr("天球流星层与蒙版"))
+        self.layer_only.setToolTip(tr("按当前共同底图的天球坐标输出 RGBA 与灰度蒙版。"))
         self.layer_only.clicked.connect(lambda value: self.settings_requested.emit({"meteor_layer_only": value}))
         fields.addWidget(self.layer_only)
         fields.addSpacing(4)
-        fields.addWidget(label("输出位置", "caption"))
+        fields.addWidget(label(tr("输出位置"), "caption"))
         directory_row = QHBoxLayout()
         directory_row.setSpacing(6)
         self.directory = QLineEdit()
         self.directory.setMinimumWidth(0)
         self.directory.setObjectName("exportDirectory")
-        self.directory.setAccessibleName("输出位置")
-        self.directory.setPlaceholderText("请选择输出位置")
+        self.directory.setAccessibleName(tr("输出位置"))
+        self.directory.setPlaceholderText(tr("请选择输出位置"))
         self.directory.setReadOnly(True)
         self.directory.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         directory_row.addWidget(self.directory, 1)
-        self.choose_directory = _button("选择…", self.choose_directory_requested.emit)
+        self.choose_directory = _button(tr("选择…"), self.choose_directory_requested.emit)
         directory_row.addWidget(self.choose_directory)
         fields.addLayout(directory_row)
         return card
@@ -401,7 +402,7 @@ class ExportPage(QWidget):
 
     def request_route(self, route):
         if route != "B":
-            raise ValueError("无法识别导出方式。")
+            raise ValueError(tr("无法识别导出方式。"))
 
     def set_view(self, view):
         if view == self.view or view not in VIEWS:
@@ -446,7 +447,7 @@ class ExportPage(QWidget):
         if kind == "export_preview" and state in ("failed", "cancelled", "stale"):
             if self._requested == self.view:
                 self._shown = self._requested
-                self._preview_message = result.get("message") or "无法读取当前预览，请重试。"
+                self._preview_message = result.get("message") or tr("无法读取当前预览，请重试。")
                 self._preview_failed = True
                 self._preview_loading = False
         self._refresh()
@@ -579,7 +580,7 @@ class ExportPage(QWidget):
         self.layer_only.setEnabled(not self.busy)
         self.background.setChecked(self.context.get("background", True) and not layer_only)
         self.background.setEnabled(not self.busy and not layer_only)
-        title = "导出天球流星层与蒙版" if layer_only else "导出正式三项"
+        title = tr("导出天球流星层与蒙版") if layer_only else tr("导出正式三项")
         group = self.context.get("stitch_group", False)
         self.view_segment.setVisible(True)
         self.views["range"].setVisible(not group)
@@ -596,7 +597,7 @@ class ExportPage(QWidget):
         self.include_base.setVisible(not ha_only)
         self.legacy_spec.setVisible(not group)
         if group:
-            title = "导出 TIFF"
+            title = tr("导出 TIFF")
             self.depth.setCurrentIndex(self.depth.findData(self.context["bits"]))
             width = self.context.get("width")
             self.scale.setCurrentIndex(3 if width else self.scale.findData(self.context["percent"]))
@@ -606,7 +607,7 @@ class ExportPage(QWidget):
             self.include_base.setChecked(self.context["include_base"])
             self.group_spec.setEnabled(not self.busy)
             size = self.context.get("size")
-            self.dimensions.setText(f"{size[0]} × {size[1]} 像素" if size else "待检查")
+            self.dimensions.setText(tr("{v0} × {v1} 像素", v0=size[0], v1=size[1]) if size else tr("待检查"))
             self.output_rows["base"].setVisible(self.include_base.isChecked())
         if group:
             # Keep the image viewport fixed while the optional third delivery row changes.
@@ -620,30 +621,30 @@ class ExportPage(QWidget):
         self.open_output.setEnabled(not self.busy)
         message = self.task_result.get("message") or self.context.get("message", "")
         if not message and not self.context.get("can_preview") and not self.context.get("can_export"):
-            message = "采用底图后，可在此检查输出范围与规格。"
+            message = tr("采用底图后，可在此检查输出范围与规格。")
         self.hint.setText(message)
         self.hint.setVisible(bool(message))
 
     def _refresh_canvas(self):
         if self._shown == self.view:
             if self._preview_loading:
-                tag = "正在读取预览…"
+                tag = tr("正在读取预览…")
             elif self._preview_failed:
-                tag = "需处理"
+                tag = tr("需处理")
             elif self._detail_error_message and self.image._pixmap is not None:
-                tag = "普通预览 · 高清不可用"
+                tag = tr("普通预览 · 高清不可用")
             else:
-                tag = "范围检查" if self.view == "range" else "已采用"
+                tag = tr("范围检查") if self.view == "range" else tr("已采用")
             message = self._preview_message
         elif self.context.get("can_preview"):
-            tag = "待查看"
-            message = "正在读取预览…"
+            tag = tr("待查看")
+            message = tr("正在读取预览…")
         else:
-            tag = "待准备"
-            message = "正在检查工程底图与流星选区。" if self.context.get("stitch_group") else "采用底图后，可在此预览导出效果。"
+            tag = tr("待准备")
+            message = tr("正在检查工程底图与流星选区。") if self.context.get("stitch_group") else tr("采用底图后，可在此预览导出效果。")
         no_image = self.image._pixmap is None
         departing = self._empty_exit.prepare(not no_image and not self._preview_loading)
-        self.empty_overlay.hint.setText(message or "等待导出预览。")
+        self.empty_overlay.hint.setText(message or tr("等待导出预览。"))
         self.canvas_stack.setCurrentWidget(self.empty_overlay if no_image else self.image)
         if departing:
             self._empty_exit.play()
@@ -688,7 +689,7 @@ class ExportPage(QWidget):
         inspection = self.context.get("inspection") or {}
         for name, widget in (("enabled_count", self.enabled_count), ("boundary_count", self.boundary_count)):
             count = inspection.get(name, self.context.get(name))
-            widget.setText("未检查" if count is None else str(count))
+            widget.setText(tr("未检查") if count is None else str(count))
             if widget.property("uncheckedRange") != (count is None):
                 widget.setProperty("uncheckedRange", count is None)
                 widget.style().unpolish(widget)
@@ -701,9 +702,9 @@ class ExportPage(QWidget):
             self.issues.clear()
             for index, issue in enumerate(issues, 1):
                 if issue.get("code") == "clipped":
-                    severity = "已确认" if issue.get("severity") == "warning" else "待确认"
+                    severity = tr("已确认") if issue.get("severity") == "warning" else tr("待确认")
                 else:
-                    severity = "需处理" if issue.get("severity") == "error" else "提示"
+                    severity = tr("需处理") if issue.get("severity") == "error" else tr("提示")
                 self.issues.addItem(f"{severity} · {index}", issue)
             if issues:
                 self.issues.setCurrentIndex(max(0, min(previous, len(issues) - 1)))
@@ -718,8 +719,8 @@ class ExportPage(QWidget):
         if not token or self.busy:
             return
         issues = [issue["message"] for issue in inspection["issues"] if issue.get("code") == "clipped"]
-        message = "正式输出会保留下列选区在画布内的像素。\n\n" + "\n".join(issues)
-        if QMessageBox.question(self, "确认部分裁切", message, QMessageBox.Yes | QMessageBox.Cancel,
+        message = tr("正式输出会保留下列选区在画布内的像素。\n\n") + "\n".join(issues)
+        if QMessageBox.question(self, tr("确认部分裁切"), message, QMessageBox.Yes | QMessageBox.Cancel,
                                 QMessageBox.Cancel) == QMessageBox.Yes:
             self.settings_requested.emit({"clipped_confirmation": token})
 

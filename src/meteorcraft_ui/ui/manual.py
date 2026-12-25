@@ -1,5 +1,6 @@
 """Edit a copy of a photo's manual polygons on its verified source preview."""
 
+from meteor_align.i18n import tr
 from copy import deepcopy
 
 from PyQt5.QtCore import QEvent, QPointF, QSignalBlocker, Qt, pyqtSignal
@@ -39,7 +40,7 @@ class ManualDialog(QDialog):
     def __init__(self, parent, image_view):
         super().__init__(parent)
         self.setModal(True)
-        self.setWindowTitle("修改已有选区")
+        self.setWindowTitle(tr("修改已有选区"))
         self.setMinimumSize(560, 440)
         self.resize(900, 600)
         self.edit = {}
@@ -48,17 +49,17 @@ class ManualDialog(QDialog):
         self._drag = None
         box = QVBoxLayout(self)
         toolbar = QHBoxLayout()
-        toolbar.addWidget(label("手工选区", "caption"))
+        toolbar.addWidget(label(tr("手工选区"), "caption"))
         self.selection = QComboBox()
-        self.selection.setAccessibleName("手工选区")
+        self.selection.setAccessibleName(tr("手工选区"))
         self.selection.currentIndexChanged.connect(self._refresh_selection)
         toolbar.addWidget(self.selection)
         toolbar.addStretch()
         self.image = image_view
-        self.image.setAccessibleName("手工选区原图画布")
+        self.image.setAccessibleName(tr("手工选区原图画布"))
         self.image.viewport().installEventFilter(self)
         self.image.view_changed.connect(self._refresh_handles)
-        for text, action in (("适应", self.image.fit_image), ("100%", self.image.original_pixels)):
+        for text, action in ((tr("适应"), self.image.fit_image), ("100%", self.image.original_pixels)):
             button = QPushButton(text)
             button.setProperty("role", "canvasTool")
             button.clicked.connect(action)
@@ -72,16 +73,16 @@ class ManualDialog(QDialog):
         drawing.setContentsMargins(0, 0, 0, 0)
         drawing.addWidget(self.image)
         box.addWidget(panel, 1)
-        box.addWidget(label("拖动顶点调整选区。应用后保存到当前工程。", "caption", wrap=True))
+        box.addWidget(label(tr("拖动顶点调整选区。应用后保存到当前工程。"), "caption", wrap=True))
         self.error = label(role="error", wrap=True)
         self.error.hide()
         box.addWidget(self.error)
         footer = QHBoxLayout()
         footer.addStretch()
-        self.cancel_button = QPushButton("取消")
+        self.cancel_button = QPushButton(tr("取消"))
         self.cancel_button.clicked.connect(self.reject)
         footer.addWidget(self.cancel_button)
-        self.apply_button = QPushButton("应用修改")
+        self.apply_button = QPushButton(tr("应用修改"))
         self.apply_button.setProperty("role", "primary")
         self.apply_button.clicked.connect(self._apply)
         footer.addWidget(self.apply_button)
@@ -94,7 +95,7 @@ class ManualDialog(QDialog):
         self.image.set_preview(image, edit["source_size"])
         with QSignalBlocker(self.selection):
             self.selection.clear()
-            self.selection.addItems([f"手工选区 #{index + 1}" for index in range(len(self.polygons))])
+            self.selection.addItems([tr("手工选区 #{v0}", v0=index + 1) for index in range(len(self.polygons))])
             self.selection.setCurrentIndex(min(max(selected, 0), len(self.polygons) - 1))
         self.set_error("")
         self._refresh_selection()

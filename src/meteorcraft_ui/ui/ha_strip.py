@@ -1,4 +1,5 @@
 """Single-row contact sheet for Hα emission previews."""
+from meteor_align.i18n import tr
 from PyQt5.QtCore import QRect, QRectF, QSize, Qt, QTimer
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QAbstractItemView, QFrame, QListView, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
@@ -64,7 +65,7 @@ class LayerCard(QStyledItemDelegate):
         else:
             painter.setPen(QColor(TOKENS["text_secondary"]))
             missing = not key or view.loader.failed(key)
-            painter.drawText(image, Qt.AlignCenter, "缩略图不可用" if missing else "正在载入…")
+            painter.drawText(image, Qt.AlignCenter, tr("缩略图不可用") if missing else tr("正在载入…"))
 
         indicator = check_rect(option.rect)
         painter.setBrush(QColor(TOKENS["accent"]) if enabled else QColor(TOKENS["surface_2"]))
@@ -96,7 +97,7 @@ class LayerCard(QStyledItemDelegate):
         painter.setPen(QColor(TOKENS[status_color if enabled else "text_tertiary"]))
         painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, status)
         painter.setPen(QColor(TOKENS["text_secondary" if enabled else "text_tertiary"]))
-        painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, "覆盖 " + index.data(COVERAGE))
+        painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, tr("覆盖 ") + index.data(COVERAGE))
         painter.setClipping(False)
         painter.setBrush(Qt.NoBrush)
         edge = "accent_outline" if selected else "surface_3"
@@ -108,7 +109,7 @@ class LayerCard(QStyledItemDelegate):
 class HaStrip(QListWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setAccessibleName("Hα 素材缩略图栏")
+        self.setAccessibleName(tr("Hα 素材缩略图栏"))
         self.setViewMode(QListView.ListMode)
         self.setFlow(QListView.LeftToRight)
         self.setWrapping(False)

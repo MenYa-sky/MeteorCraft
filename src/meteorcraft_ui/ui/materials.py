@@ -1,5 +1,6 @@
 """Read-only material views and requests for project mutations."""
 
+from meteor_align.i18n import tr
 from collections import OrderedDict
 from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
@@ -23,11 +24,11 @@ from .widgets import bind_glyph, frame, glyph_pixmap, label, scroll_area, set_ac
 from .workflow_motion import DisclosureArrow, DisclosureButton, MaterialTable
 
 
-PURPOSES = {"base": "底图照片", "ha": "Hα 照片", "meteor": "流星照片", "unknown": "用途待确认"}
-USAGES = {"base": "底图", "ha": "Hα", "meteor": "流星", "both": "底图＋流星"}
-ROLES = {"sky": "含天空", "mixed": "含天空（局部地景）", "ground": "纯地景"}
-ROLE_CHOICES = dict(ROLES, unclassified="待分类")
-FILTERS = {"all": "全部", "waiting": "待确认", "problem": "需处理", "disabled": "未参与"}
+PURPOSES = {"base": tr("底图照片"), "ha": tr("Hα 照片"), "meteor": tr("流星照片"), "unknown": tr("用途待确认")}
+USAGES = {"base": tr("底图"), "ha": "Hα", "meteor": tr("流星"), "both": tr("底图＋流星")}
+ROLES = {"sky": tr("含天空"), "mixed": tr("含天空（局部地景）"), "ground": tr("纯地景")}
+ROLE_CHOICES = dict(ROLES, unclassified=tr("待分类"))
+FILTERS = {"all": tr("全部"), "waiting": tr("待确认"), "problem": tr("需处理"), "disabled": tr("未参与")}
 _TIFF_SUFFIXES = {".tif", ".tiff"}
 
 
@@ -107,15 +108,15 @@ class Material:
         problem = _text(source.get("error"))
         if solve.get("status") == "failed":
             location = "需处理"
-            problem = _text(solve.get("reason")) or problem or "自动定位未通过"
+            problem = _text(solve.get("reason")) or problem or tr("自动定位未通过")
         elif solve.get("status") in ("solved", "reused") or (
             isinstance(astrometry.get("image_signature"), (list, tuple)) and _record(astrometry.get("payload"))
         ):
-            location = "有定位记录"
+            location = tr("有定位记录")
         elif role == "ground":
             location = "—"
         else:
-            location = "尚未定位"
+            location = tr("尚未定位")
 
         size = source.get("image_size") or _record(astrometry.get("report")).get("size")
         if not isinstance(size, (tuple, list)) or len(size) != 2:
@@ -124,7 +125,7 @@ class Material:
         group_id = source.get("group_id") or "ungrouped"
         return cls(
             source["id"], source.get("path", ""), _text(source.get("usage")),
-            role, tuple(size), f"{depth} 位" if depth else "—",
+            role, tuple(size), tr("{depth} 位", depth=depth) if depth else "—",
             bool(source.get("base_enabled", source.get("enabled", True))),
             bool(source.get("meteor_enabled", source.get("enabled", True))),
             location, status, problem,
@@ -157,8 +158,8 @@ class Material:
         if self.role in ROLES:
             return ROLES[self.role]
         if self.suggested_role in ROLES:
-            return f"待确认 · 建议{ROLES[self.suggested_role]}"
-        return "待确认"
+            return tr("待确认 · 建议{v0}", v0=ROLES[self.suggested_role])
+        return tr("待确认")
 
     def belongs_to(self, purpose):
         if purpose == "unknown":
@@ -210,7 +211,7 @@ class MaterialThumbnailDelegate(QStyledItemDelegate):
 class MaterialsModel(QAbstractTableModel):
     enabled_requested = pyqtSignal(str, str, bool)
 
-    HEADERS = ("缩略图", "文件名", "参与", "类型", "定位", "位深", "问题", "操作")
+    HEADERS = (tr("缩略图"), tr("文件名"), tr("参与"), tr("类型"), tr("定位"), tr("位深"), tr("问题"), tr("操作"))
     THUMBNAIL, NAME, PARTICIPATION, ROLE, LOCATION, DEPTH, PROBLEM, REMOVE = range(len(HEADERS))
 
     def __init__(self, parent=None):
@@ -308,22 +309,22 @@ class MaterialsModel(QAbstractTableModel):
             return int(Qt.AlignCenter)
         name = material.name
         if material.usage == "both":
-            name += "  ·  共用"
+            name += tr("  ·  共用")
 
         if material.group_id != "ungrouped" and material.group_name:
             name += f"  ·  {material.group_name}"
 
         values = (
             "", name, "—" if material.participates(self.purpose) is None else "",
-            material.classification, material.location, material.depth,
-            material.problem or ("请确认用途" if material.usage not in USAGES else ""), "",
+            material.classification, tr(material.location), material.depth,
+            material.problem or (tr("请确认用途") if material.usage not in USAGES else ""), "",
         )
         if role == Qt.DisplayRole:
             if column == self.THUMBNAIL:
                 if material.key in self._thumbnail_errors:
-                    return "读取失败"
+                    return tr("读取失败")
                 if material.key == self._thumbnail_pending:
-                    return "加载中…"
+                    return tr("加载中…")
             return values[column]
         if role == Qt.DecorationRole and column == self.THUMBNAIL:
             if material.key in self._thumbnail_errors or material.key == self._thumbnail_pending:
@@ -335,9 +336,9 @@ class MaterialsModel(QAbstractTableModel):
                 return Qt.Checked if participating else Qt.Unchecked
         if role == Qt.ToolTipRole:
             if column == self.THUMBNAIL and material.key not in self._thumbnails:
-                return self._thumbnail_errors.get(material.key, "缩略图尚未加载")
+                return self._thumbnail_errors.get(material.key, tr("缩略图尚未加载"))
             if column == self.NAME:
-                return material.path + (f"\n同镜头组 · {material.group_name}" if material.group_name else "")
+                return material.path + (tr("\n同镜头组 · {v0}", v0=material.group_name) if material.group_name else "")
             if column == self.ROLE and material.classification_reason:
                 return f"{material.classification}\n{material.classification_reason}"
             return values[column]
@@ -456,18 +457,18 @@ class MaterialInspector(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
-        outer.addWidget(label("当前照片", "tileTitle"))
+        outer.addWidget(label(tr("当前照片"), "tileTitle"))
         details = QWidget()
         box = QVBoxLayout(details)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(8)
-        self.no_selection = label("选择列表中的照片查看详情。", "caption", wrap=True)
+        self.no_selection = label(tr("选择列表中的照片查看详情。"), "caption", wrap=True)
         box.addWidget(self.no_selection)
         self.empty_guide = QWidget()
         guide = QVBoxLayout(self.empty_guide)
         guide.setContentsMargins(0, 0, 0, 0)
-        guide.addWidget(label("导入素材后，可在此查看照片详情", "caption", wrap=True))
-        for number, step in enumerate(("导入底图、Hα 或流星照片", "生成全景底图", "检测并合成流星"), 1):
+        guide.addWidget(label(tr("导入素材后，可在此查看照片详情"), "caption", wrap=True))
+        for number, step in enumerate((tr("导入底图、Hα 或流星照片"), tr("生成全景底图"), tr("检测并合成流星")), 1):
             line = QHBoxLayout()
             badge = label(str(number))
             badge.setObjectName("materialStepNumber")
@@ -479,14 +480,14 @@ class MaterialInspector(QWidget):
         box.addWidget(self.empty_guide)
         self.preview = MaterialPreview()
         box.addWidget(self.preview)
-        self.retry_preview = QPushButton("重新读取预览")
+        self.retry_preview = QPushButton(tr("重新读取预览"))
         self.retry_preview.hide()
         box.addWidget(self.retry_preview)
-        self.metadata, fields = detail_group("照片信息")
+        self.metadata, fields = detail_group(tr("照片信息"))
         self.values = {}
         for name in ("文件", "尺寸", "用途", "类型", "状态"):
             row = QHBoxLayout()
-            caption = label(name, "caption")
+            caption = label(tr(name), "caption")
             caption.setFixedWidth(56)
             row.addWidget(caption)
             if name == "类型":
@@ -501,44 +502,44 @@ class MaterialInspector(QWidget):
         path = QLineEdit()
         path.setReadOnly(True)
         path.setMinimumWidth(0)
-        path.setAccessibleName("原片路径")
+        path.setAccessibleName(tr("原片路径"))
         self.path = path
-        fields.addWidget(label("原片路径", "caption"))
+        fields.addWidget(label(tr("原片路径"), "caption"))
         fields.addWidget(path)
         box.addWidget(self.metadata)
 
-        self.classification_card, classification = detail_group("分类确认")
+        self.classification_card, classification = detail_group(tr("分类确认"))
         self.classification_note = label(role="caption", wrap=True)
         classification.addWidget(self.classification_note)
         self.role_choice = QComboBox()
-        self.role_choice.setAccessibleName("照片类型")
+        self.role_choice.setAccessibleName(tr("照片类型"))
         for key, name in ROLE_CHOICES.items():
             self.role_choice.addItem(name, key)
         self.role_choice.currentIndexChanged.connect(self._update_edit_controls)
         classification.addWidget(self.role_choice)
-        self.apply_role = QPushButton("应用分类")
+        self.apply_role = QPushButton(tr("应用分类"))
         self.apply_role.clicked.connect(self._request_role)
         classification.addWidget(self.apply_role)
         box.addWidget(self.classification_card)
 
-        self.processing_card, processing = detail_group("高级处理", expanded=False)
-        self.classify_button = QPushButton("重新检查分类")
+        self.processing_card, processing = detail_group(tr("高级处理"), expanded=False)
+        self.classify_button = QPushButton(tr("重新检查分类"))
         self.classify_button.hide()
         self.classify_button.clicked.connect(self._request_classify)
         processing.addWidget(self.classify_button)
-        self.manage_materials = QPushButton("管理所选素材…")
+        self.manage_materials = QPushButton(tr("管理所选素材…"))
         processing.addWidget(self.manage_materials)
         box.addWidget(self.processing_card)
 
-        self.usage_card, controls_layout = detail_group("修改用途")
+        self.usage_card, controls_layout = detail_group(tr("修改用途"))
         self.usage_choice = QComboBox()
-        self.usage_choice.setAccessibleName("素材用途")
-        self.usage_choice.addItem("选择用途", "")
+        self.usage_choice.setAccessibleName(tr("素材用途"))
+        self.usage_choice.addItem(tr("选择用途"), "")
         for key, name in USAGES.items():
             self.usage_choice.addItem(name, key)
         self.usage_choice.currentIndexChanged.connect(self._update_edit_controls)
         controls_layout.addWidget(self.usage_choice)
-        self.apply_usage = QPushButton("应用用途")
+        self.apply_usage = QPushButton(tr("应用用途"))
         self.apply_usage.setProperty("role", "primary")
         set_action_height(self.apply_usage)
         self.apply_usage.clicked.connect(self._request_usage)
@@ -558,7 +559,7 @@ class MaterialInspector(QWidget):
         self._show_next_hint = True
         self.next_hint = label(role="caption", wrap=True)
         outer.addWidget(self.next_hint)
-        self.base_link = QPushButton("前往全景底图 →")
+        self.base_link = QPushButton(tr("前往全景底图 →"))
         self.base_link.setProperty("role", "subtle")
         self.base_link.clicked.connect(self.panorama_requested.emit)
         self.base_link.hide()
@@ -589,27 +590,27 @@ class MaterialInspector(QWidget):
         if material is None:
             self._update_edit_controls()
             return
-        usage = USAGES.get(material.usage, "待确认")
+        usage = USAGES.get(material.usage, tr("待确认"))
         size = " × ".join(map(str, material.size)) if material.size else "—"
         participation = material.participates(purpose)
-        state = "待确认用途" if participation is None else ("参与" if participation else "未参与")
-        statuses = [state, material.location] if show_location else [state]
+        state = tr("待确认用途") if participation is None else (tr("参与") if participation else tr("未参与"))
+        statuses = [state, tr(material.location)] if show_location else [state]
         if show_location and material.status and material.status not in ("待对齐", state, material.location):
-            statuses.append(material.status)
+            statuses.append(tr(material.status))
         if material.problem:
             statuses.append(material.problem)
         self.values["文件"].setText(material.name)
         self.values["尺寸"].setText(f"{size}  ·  {material.depth}")
-        self.values["用途"].setText(usage + ("（共用）" if material.usage == "both" else ""))
+        self.values["用途"].setText(usage + (tr("（共用）") if material.usage == "both" else ""))
         self.values["类型"].setText(material.classification)
         confirmed = {
-            "user": "已人工确认",
-            "automatic_intake": "已自动采用",
-            "automatic_star_validation": "已自动采用",
-            "reused_project": "已复用已有分类",
-        }.get(material.confirmed_by, "待确认" if material.role not in ROLES else "已有分类记录")
-        suggested = ROLE_CHOICES.get(material.suggested_role, "暂无")
-        note = f"{confirmed} · 分类建议：{suggested}"
+            "user": tr("已人工确认"),
+            "automatic_intake": tr("已自动采用"),
+            "automatic_star_validation": tr("已自动采用"),
+            "reused_project": tr("已复用已有分类"),
+        }.get(material.confirmed_by, tr("待确认") if material.role not in ROLES else tr("已有分类记录"))
+        suggested = ROLE_CHOICES.get(material.suggested_role, tr("暂无"))
+        note = tr("{confirmed} · 分类建议：{suggested}", confirmed=confirmed, suggested=suggested)
         if material.classification_reason:
             note += "\n" + material.classification_reason
         self.classification_note.setText(note)
@@ -693,36 +694,36 @@ class MaterialInspector(QWidget):
         self.processing_card.hide()
         self._current_stale = stale
         self._update_edit_controls()
-        self.summary.setText(f"参与 {participating} 张  ·  需处理 {problems}")
+        self.summary.setText(tr("参与 {participating} 张  ·  需处理 {problems}", participating=participating, problems=problems))
         if purpose == "base":
-            self.next_action.setText("选择底图类型 →" if self._base_step == "type" else "前往底图预览 →")
+            self.next_action.setText(tr("选择底图类型 →") if self._base_step == "type" else tr("前往底图预览 →"))
         elif purpose == "ha":
-            self.next_action.setText("前往 Hα 对齐与叠加 →")
+            self.next_action.setText(tr("前往 Hα 对齐与叠加 →"))
         elif purpose == "meteor":
-            self.next_action.setText("前往流星处理 →")
+            self.next_action.setText(tr("前往流星处理 →"))
         self.next_action.setVisible(purpose != "unknown" and participating > 0)
         self._update_next_hint()
 
     def _update_next_hint(self):
         purpose = self._purpose
         if purpose == "unknown":
-            hint = "请先为旧素材确认用途。"
+            hint = tr("请先为旧素材确认用途。")
         elif self._pending_classifications:
-            hint = "请核对自动分类建议，或手动指定照片类型。"
+            hint = tr("请核对自动分类建议，或手动指定照片类型。")
         elif purpose == "base":
             hint = ""
             if not self._participating:
-                hint = "先导入并勾选底图照片。"
+                hint = tr("先导入并勾选底图照片。")
             elif self._base_step == "type":
-                hint = "选择局部接片或 360° 全景。"
+                hint = tr("选择局部接片或 360° 全景。")
         elif purpose == "ha":
-            hint = "" if self._participating else "先导入并勾选 Hα 照片。"
+            hint = "" if self._participating else tr("先导入并勾选 Hα 照片。")
         elif not self._valid_meteor_base:
-            hint = "可在流星处理页选择目标底图。"
+            hint = tr("可在流星处理页选择目标底图。")
         else:
-            hint = "" if self._participating else "先导入并勾选流星照片。"
+            hint = "" if self._participating else tr("先导入并勾选流星照片。")
         if self._current_stale and purpose == "meteor":
-            hint = "\n".join(filter(None, (hint, "素材已变化，需重新标记与对齐。")))
+            hint = "\n".join(filter(None, (hint, tr("素材已变化，需重新标记与对齐。"))))
         self.next_hint.setText(hint)
         self.next_hint.setVisible(self._show_next_hint and bool(hint))
 
@@ -784,8 +785,8 @@ class MaterialsPage(QWidget):
         self.search = QLineEdit()
         self.search.setAcceptDrops(False)
         self.search.setMinimumWidth(0)
-        self.search.setPlaceholderText("按文件名查找")
-        self.search.setAccessibleName("按文件名查找")
+        self.search.setPlaceholderText(tr("按文件名查找"))
+        self.search.setAccessibleName(tr("按文件名查找"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._refresh)
         search_row.addWidget(self.search, 1)
@@ -803,8 +804,8 @@ class MaterialsPage(QWidget):
         self.group_filter = QComboBox()
         self.group_filter.setMinimumContentsLength(7)
         self.group_filter.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.group_filter.setAccessibleName("按同镜头组筛选")
-        self.group_filter.addItem("全部组", None)
+        self.group_filter.setAccessibleName(tr("按同镜头组筛选"))
+        self.group_filter.addItem(tr("全部组"), None)
         self.group_filter.currentIndexChanged.connect(self._refresh)
         self.group_filter.hide()
         filters.addWidget(self.group_filter)
@@ -814,12 +815,12 @@ class MaterialsPage(QWidget):
         self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
         self.table = MaterialTable()
         self.table.setObjectName("materialsTable")
-        self.table.setAccessibleName("工程素材")
+        self.table.setAccessibleName(tr("工程素材"))
         self.table.setShowGrid(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setDragDropMode(QAbstractItemView.NoDragDrop)
-        self.table.setToolTip("Ctrl 或 Shift 选择多张照片。右键可移出当前用途或重关联原照片。")
+        self.table.setToolTip(tr("Ctrl 或 Shift 选择多张照片。右键可移出当前用途或重关联原照片。"))
         self.table.setAlternatingRowColors(True)
         self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
@@ -847,7 +848,7 @@ class MaterialsPage(QWidget):
         self.table.selectionModel().selectionChanged.connect(self._update_material_actions)
         self.remove_materials_action = QAction(self)
         self.remove_materials_action.triggered.connect(self.remove_requested.emit)
-        self.relink_material_action = QAction("重关联原照片…", self)
+        self.relink_material_action = QAction(tr("重关联原照片…"), self)
         self.relink_material_action.triggered.connect(self.relink_requested.emit)
         self.manage_menu = HoverMenu(self.inspector.manage_materials)
         self.manage_menu.addAction(self.remove_materials_action)
@@ -952,13 +953,13 @@ class MaterialsPage(QWidget):
         count = len(self.selected_material_ids())
         self.remove_materials_action.setEnabled(not self._busy and count > 0 and self._purpose != "unknown")
         self.relink_material_action.setEnabled(not self._busy and count == 1)
-        self.remove_materials_action.setText(f"移出所选素材（{count} 张）…" if count else "移出所选素材…")
+        self.remove_materials_action.setText(tr("移出所选素材（{count} 张）…", count=count) if count else tr("移出所选素材…"))
         self.inspector.manage_materials.setEnabled(
             self.remove_materials_action.isEnabled() or self.relink_material_action.isEnabled()
         )
 
     def _build_import_button(self):
-        button = QPushButton("导入素材")
+        button = QPushButton(tr("导入素材"))
         button.clicked.connect(self._choose_import)
         return button
 
@@ -1007,7 +1008,7 @@ class MaterialsPage(QWidget):
         selected = self.group_filter.currentData()
         with QSignalBlocker(self.group_filter):
             self.group_filter.clear()
-            self.group_filter.addItem("全部组", None)
+            self.group_filter.addItem(tr("全部组"), None)
             for key, name in groups.items():
                 self.group_filter.addItem(name, key)
             self.group_filter.setCurrentIndex(max(0, self.group_filter.findData(selected)))
@@ -1066,7 +1067,7 @@ class MaterialsPage(QWidget):
     def set_preview(self, source_id, image, error):
         if self._selected is None or self._selected.source_id != source_id:
             return
-        self.inspector.preview.set_result(image, error or ("无预览" if image is None else ""))
+        self.inspector.preview.set_result(image, error or (tr("无预览") if image is None else ""))
         self.model.set_thumbnail(self._selected, image, error)
         self.inspector.retry_preview.setVisible(bool(error))
         self.inspector.retry_preview.setEnabled(bool(error))
@@ -1136,9 +1137,9 @@ class MaterialsPage(QWidget):
                 cell = self.model.index(index, self.model.REMOVE)
                 if self.table.indexWidget(cell) is not None:
                     continue
-                button = QPushButton("移出")
+                button = QPushButton(tr("移出"))
                 button.setProperty("role", "materialRemove")
-                button.setAccessibleName(f"移出 {entry.name}")
+                button.setAccessibleName(tr("移出 {v0}", v0=entry.name))
                 button.setEnabled(not self._busy and self._purpose != "unknown")
                 button.clicked.connect(lambda checked=False, i=index: self._remove_row(i))
                 self.table.setIndexWidget(self.model.index(index, self.model.REMOVE), button)
@@ -1166,14 +1167,14 @@ class MaterialsPage(QWidget):
         self._queue_visible_thumbnails()
         self.empty_hint.setVisible(not project_empty)
         if project_empty:
-            self.empty_title.setText("还没有素材")
+            self.empty_title.setText(tr("还没有素材"))
             self.empty_hint.clear()
         elif not materials:
-            self.empty_title.setText("还没有" + PURPOSES[self._purpose])
-            self.empty_hint.setText("可导入同一相机、同一镜头显影后的 8／16 位 RGB TIFF。")
+            self.empty_title.setText(tr("还没有") + PURPOSES[self._purpose])
+            self.empty_hint.setText(tr("可导入同一相机、同一镜头显影后的 8／16 位 RGB TIFF。"))
         elif not rows:
-            self.empty_title.setText("没有匹配的照片")
-            self.empty_hint.setText("更改文件名搜索、状态或分组筛选。")
+            self.empty_title.setText(tr("没有匹配的照片"))
+            self.empty_hint.setText(tr("更改文件名搜索、状态或分组筛选。"))
         self.inspector.empty_guide.setVisible(project_empty)
         self.inspector.no_selection.setVisible(not project_empty and not rows)
         self.inspector.summary.setVisible(not project_empty)
@@ -1204,5 +1205,5 @@ class MaterialsPage(QWidget):
         elif self._selected is not None and self._active and self._selected.key != self._preview_key:
             self._preview_key = self._selected.key
             self.inspector.retry_preview.setEnabled(False)
-            self.inspector.preview.set_result(message="正在读取预览…")
+            self.inspector.preview.set_result(message=tr("正在读取预览…"))
             self.preview_requested.emit(self._selected.source_id)

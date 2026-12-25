@@ -9,6 +9,17 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = json.loads((ROOT / "meteor_align/locales/en.json").read_text("utf-8"))
 
 
+def literals():
+    """Every Chinese-bearing string literal in the app: data values shown through tr(variable)."""
+    out = set()
+    for folder in ("src", "meteor_align"):
+        for path in (ROOT / folder).rglob("*.py"):
+            if "vendor" not in path.parts:
+                out |= {n.value for n in ast.walk(ast.parse(path.read_text("utf-8-sig")))
+                        if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    return out
+
+
 def used_keys():
     keys = set()
     for folder in ("src", "meteor_align"):
@@ -31,7 +42,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sorted(used_keys() - CATALOG.keys()), [])
 
     def test_no_dead_entries(self):
-        self.assertEqual(sorted(CATALOG.keys() - used_keys()), [])
+        self.assertEqual(sorted(CATALOG.keys() - used_keys() - literals()), [])
 
     def test_placeholders_match(self):
         bad = [k for k, v in CATALOG.items() if fields(k) != fields(v)]

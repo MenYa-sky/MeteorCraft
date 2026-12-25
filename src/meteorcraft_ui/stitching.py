@@ -1,4 +1,5 @@
 """Run the desktop panorama preview with the project's current base photos."""
+from meteor_align.i18n import tr
 from base64 import b64decode, b64encode
 from contextlib import ExitStack
 from hashlib import sha256
@@ -16,7 +17,7 @@ from .stitch_export import StitchExportWorker
 
 
 # Approximate workflow completion; counted stages advance with actual work units.
-_PREVIEW_STAGES = (
+_PREVIEW_STAGES = (  # prefixes of the backend's Chinese progress messages: matched, never displayed
     ("建立 Hugin", 2, 2), ("匹配同名点并求解", 3, 3),
     ("读取原片缩略亮度", 3, 4), ("提取匹配缩略图特征", 4, 12), ("快速缩略图匹配", 12, 25),
     ("原片精配", 25, 37), ("补搜弱连接", 37, 42),
@@ -146,7 +147,7 @@ class StitchWorker(QtCore.QThread):
                                 _validate_alignment(previous, tuple(path.resolve() for path in self.paths))
                             except (ValueError, KeyError, IndexError):
                                 previous = None
-                                self.progress.emit("已保存的相机解无效，正在重新匹配原片")
+                                self.progress.emit(tr("已保存的相机解无效，正在重新匹配原片"))
                         work = root / "render"
                         work.mkdir()
                         from meteor_align.preview_seams import PreviewSeams
@@ -159,7 +160,7 @@ class StitchWorker(QtCore.QThread):
                             self.preview_tiff = tiff.read_bytes()
                             self.image = QtGui.QImage(str(image))
                             if self.image.isNull():
-                                raise ValueError("无法读取重建的底图预览。")
+                                raise ValueError(tr("无法读取重建的底图预览。"))
                             self.chosen = self.projection
                             self.reused_alignment = True
                             return
@@ -172,7 +173,7 @@ class StitchWorker(QtCore.QThread):
                             return
                         self.image = QtGui.QImage(str(result["image"]))
                         if self.image.isNull():
-                            raise ValueError("无法读取生成的预览。")
+                            raise ValueError(tr("无法读取生成的预览。"))
                         display_space = QtGui.QColorSpace(QtGui.QColorSpace.SRgb)
                         if self.image.colorSpace().isValid() and self.image.colorSpace() != display_space:
                             self.image = self.image.convertedToColorSpace(display_space)
@@ -219,7 +220,7 @@ class OverviewWorker(QtCore.QThread):
                               lambda _: None, self.isInterruptionRequested)
                 self.image = QtGui.QImage(str(png))
                 if self.image.isNull():
-                    raise ValueError("无法读取高清总览。")
+                    raise ValueError(tr("无法读取高清总览。"))
         except Exception as exc:
             self.error = str(exc)
 
@@ -295,7 +296,7 @@ class StitchController(QtCore.QObject):
     def _loupe_renderer(self, composition, size, paths):
         seams = self.preview_seams
         if seams is None:
-            raise ValueError("当前构图没有可用的圆镜接缝。")
+            raise ValueError(tr("当前构图没有可用的圆镜接缝。"))
         return seams.renderer(composition, size, paths)
 
     def _set_loupe(self, enabled):
@@ -383,7 +384,7 @@ class StitchController(QtCore.QObject):
                 encode_panorama(output, png, dict(format="png", bits=8, color="srgb"))
                 image = QtGui.QImage(str(png))
                 if image.isNull():
-                    raise ValueError("无法读取旋转构图。")
+                    raise ValueError(tr("无法读取旋转构图。"))
                 tiff = output.read_bytes()
             record = generated_image(session, (None, session.path), tiff, framed,
                                      [row[:3] for row in self.geometry_key[1]])
@@ -443,7 +444,7 @@ class StitchController(QtCore.QObject):
         self.overview_worker = None
         if worker.key == self.view_key and not self.owner.busy and not worker.isInterruptionRequested():
             if worker.error:
-                self.page.status.setToolTip("高清总览：" + worker.error)
+                self.page.status.setToolTip(tr("高清总览：") + worker.error)
             elif self.page.view._fit and not self.page.rotation_slider.isSliderDown():
                 self.page.view.set_image(worker.image, self.page.view.frame_scale)
                 self.page.status.setToolTip("")
@@ -528,9 +529,9 @@ class StitchController(QtCore.QObject):
             if mode == "local" and self.composition and self.frame_record:
                 self.local.load(dict(self.frame_record,native_size=list(self.native_size),projection=projection))
         self.page.loupe_enabled.setToolTip(
-            "按住左键在指针旁查看 50% 原片细节，松开收起；直接拖动可平移。"
+            tr("按住左键在指针旁查看 50% 原片细节，松开收起；直接拖动可平移。")
             if self.preview_seams is not None and self.preview_seams.owners is not None
-            else "生成融合预览并取得当前构图接缝后，可按住左键查看原片细节。")
+            else tr("生成融合预览并取得当前构图接缝后，可按住左键查看原片细节。"))
         self.controls = mode, projection, len(paths)
         self.page.update(*self.controls, self.owner.busy, self._display_outcome(),
                          can_export=self.composition is not None)
@@ -558,7 +559,7 @@ class StitchController(QtCore.QObject):
                 if [Path(row[0]) for row in geometry["sources"]] != list(_selection(project)):
                     return
             elif geometry["sources"] != [list(row[:3]) for row in signatures]:
-                self.outcome = "请检查底图原片", "原片不可用或参与拼接的素材已变化，已暂停恢复已保存的几何与接缝。"
+                self.outcome = tr("请检查底图原片"), tr("原片不可用或参与拼接的素材已变化，已暂停恢复已保存的几何与接缝。")
                 return
             if record.get("rotation", 0.) != self.view_key[3]:
                 return
@@ -568,10 +569,10 @@ class StitchController(QtCore.QObject):
             def verified(signed, suffix):
                 path = _plain_path(Path(signed[0]))
                 if path.parent != root or path.suffix != suffix or self.owner.session._backend.signature(path) != signed:
-                    raise ValueError("工程预览文件已变化")
+                    raise ValueError(tr("工程预览文件已变化"))
                 data = path.read_bytes()
                 if sha256(data).hexdigest() != path.stem:
-                    raise ValueError("工程预览内容已变化")
+                    raise ValueError(tr("工程预览内容已变化"))
                 return data
             composition = verified(geometry["pto"], ".pto")
             if "mode" not in record:
@@ -588,7 +589,7 @@ class StitchController(QtCore.QObject):
                     return
                 if missing_inputs:
                     self.page.view.set_image(image)
-                    self.outcome = "请检查底图原片", "当前显示已保存的普通预览。重新连接原片后可查看高清细节。"
+                    self.outcome = tr("请检查底图原片"), tr("当前显示已保存的普通预览。重新连接原片后可查看高清细节。")
                     return
                 native = record.get("native_size") or _native_size(_Native(directory, lambda: False),
                     _export_layout(composition, directory / "layout.pto", record["size"]))
@@ -628,7 +629,7 @@ class StitchController(QtCore.QObject):
                 if original:
                     try:
                         if original["stitch_geometry"]["sources"] != geometry["sources"]:
-                            raise ValueError("旋转前后的参与原片不一致。")
+                            raise ValueError(tr("旋转前后的参与原片不一致。"))
                         original_pixels = verified(original["image_signature"], ".tif")
                         original_pto = verified(original["stitch_geometry"]["pto"], ".pto")
                         original_size = original["native_size"]
@@ -654,7 +655,7 @@ class StitchController(QtCore.QObject):
                                 if (geometry_lines(expected) != geometry_lines(composition)
                                         or tuple(native) != tuple(expected_size)
                                         or not np.array_equal(tifffile.imread(replay), tifffile.imread(io.BytesIO(pixels)))):
-                                    raise ValueError("旋转谱系与当前画面或机位不一致。")
+                                    raise ValueError(tr("旋转谱系与当前画面或机位不一致。"))
                             seams = origin.rotated(composition, pixels, delta, factor)
                             migrated = dict(record)
                             save_preview_ownership(self.owner.session, migrated, seams, composition, pixels)
@@ -662,15 +663,15 @@ class StitchController(QtCore.QObject):
                             self.preview_seams, record = seams, migrated
                     except (KeyError, OSError, TypeError, ValueError, MemoryError) as error:
                         import logging
-                        logging.getLogger(__name__).info("旋转接缝未恢复：%s", error)
+                        logging.getLogger(__name__).info(tr("旋转接缝未恢复：%s"), error)
                 self.frame_record = dict(record, native_size=list(native))
             self.page.view.set_image(image, scale)
             self.overview_timer.start()
-            self.outcome = "检查底图预览", f"已恢复工程预览 · {image.width()} × {image.height()} 像素"
+            self.outcome = tr("检查底图预览"), tr("已恢复工程预览 · {v0} × {v1} 像素", v0=image.width(), v1=image.height())
             if self.preview_seams is None and _composition_parts(composition)[-1]:
-                self.page.show_detail_error("此环绕底图缺少匹配接缝。请点“重新生成预览”补建高清细节。")
+                self.page.show_detail_error(tr("此环绕底图缺少匹配接缝。请点“重新生成预览”补建高清细节。"))
             if self.preview_seams is None and self.page.loupe_enabled.isChecked():
-                self.outcome = self.outcome[0], self.outcome[1] + " · 此构图缺少匹配的接缝，圆镜暂不可用。"
+                self.outcome = self.outcome[0], self.outcome[1] + tr(" · 此构图缺少匹配的接缝，圆镜暂不可用。")
         except (KeyError, OSError, ValueError, IndexError, TypeError):
             return
 
@@ -682,7 +683,7 @@ class StitchController(QtCore.QObject):
             return
         self.refresh(self.owner.session.project)
         if self.composition is None:
-            self.owner.window.show_error("素材或构图已变化，请先重新生成底图预览。")
+            self.owner.window.show_error(tr("素材或构图已变化，请先重新生成底图预览。"))
             return
         dialog = StitchExportDialog(self.native_size, self.owner.window, composition=self.composition,
                                     source_profile_name=self.source_profile_name, default_directory=self.owner.session.path.parent)
@@ -694,9 +695,9 @@ class StitchController(QtCore.QObject):
         finally:
             dialog.deleteLater()
         extension = Path(filename(options)).suffix
-        suggested = self.owner.session.path.with_name(self.owner.session.path.stem + "-全景" + extension)
+        suggested = self.owner.session.path.with_name(self.owner.session.path.stem + tr("-全景") + extension)
         target, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self.owner.window, "导出全景图（新文件）", str(suggested),
+            self.owner.window, tr("导出全景图（新文件）"), str(suggested),
             f"{options['format'].upper()} (*{extension})", options=QtWidgets.QFileDialog.DontConfirmOverwrite)
         if target:
             dest = Path(target)
@@ -704,7 +705,7 @@ class StitchController(QtCore.QObject):
                 dest = dest.with_suffix(extension)
             valid = {"tiff": {".tif", ".tiff"}, "png": {".png"}, "jpeg": {".jpg", ".jpeg"}}
             if dest.suffix.lower() not in valid[options["format"]]:
-                self.owner.window.show_error("文件扩展名与选定的导出格式不一致。")
+                self.owner.window.show_error(tr("文件扩展名与选定的导出格式不一致。"))
                 return
             self.start_export(dest, options, work_parent=work_parent)
 
@@ -714,7 +715,7 @@ class StitchController(QtCore.QObject):
         project = self.owner.session.project
         self.refresh(project)
         if self.composition is None:
-            self.owner.window.show_error("请先重新生成底图预览。")
+            self.owner.window.show_error(tr("请先重新生成底图预览。"))
             return
         try:
             self.owner.tasks.begin("stitch_export")
@@ -727,24 +728,24 @@ class StitchController(QtCore.QObject):
         self.worker.total_progress.connect(self.progress)
         self.worker.finished.connect(self.export_finished)
         self.owner.window.show_error("")
-        self.progress("正在检查导出空间和原片…")
+        self.progress(tr("正在检查导出空间和原片…"))
         self.worker.start()
 
     def export_finished(self):
         worker = self.worker
         worker.wait()
         if worker.published:
-            state, title, message = "completed", "全景图已导出", str(worker.destination)
+            state, title, message = "completed", tr("全景图已导出"), str(worker.destination)
         elif worker.cancelled.is_set():
-            state, title, message = "cancelled", "导出已停止", "可调整设置后再次导出。"
+            state, title, message = "cancelled", tr("导出已停止"), tr("可调整设置后再次导出。")
         else:
-            state, title, message = "failed", "导出未完成", worker.error
+            state, title, message = "failed", tr("导出未完成"), worker.error
         self.worker = None
         self.owner.busy = False
         self.outcome = title, message
         details = "\n".join(filter(None, (message, worker.color_detail)))
         if worker.published:
-            self.owner.window.progress_overlay.finish_progress(True, "全景图已导出")
+            self.owner.window.progress_overlay.finish_progress(True, tr("全景图已导出"))
         self.owner.tasks.finish({"state": state, "message": details})
         self.owner.window.set_processing_state(False)
         self.owner._refresh()
@@ -765,7 +766,7 @@ class StitchController(QtCore.QObject):
             return
         try:
             if _signature(paths) != self.geometry_key[1]:
-                raise ValueError("原片刚刚发生变化，请重新生成预览。")
+                raise ValueError(tr("原片刚刚发生变化，请重新生成预览。"))
             self.owner.tasks.begin("stitch_preview")
         except Exception as error:
             self.owner.window.show_error(str(error))
@@ -788,7 +789,7 @@ class StitchController(QtCore.QObject):
         self.worker.composition_frame.connect(self.show_composition_frame)
         self.worker.finished.connect(self.finished)
         self.owner.window.show_error("")
-        self.progress("正在准备照片…")
+        self.progress(tr("正在准备照片…"))
         self.worker.start()
 
     def show_composition_frame(self, image):
@@ -799,17 +800,17 @@ class StitchController(QtCore.QObject):
             else:
                 self.page.view.set_image(image)
             if self.worker.showing_composition:
-                self.page.step.setText("构图预览 · 正在处理曝光与融合")
+                self.page.step.setText(tr("构图预览 · 正在处理曝光与融合"))
 
     def progress(self, message, export_percent=1):
         if self.worker is None or self.worker.cancelled.is_set():
             return
         if isinstance(self.worker, StitchExportWorker):
-            self.page.step.setText("正在导出全景图")
+            self.page.step.setText(tr("正在导出全景图"))
         elif self.worker.showing_composition:
-            self.page.step.setText("构图预览 · 正在处理曝光与融合")
+            self.page.step.setText(tr("构图预览 · 正在处理曝光与融合"))
         else:
-            self.page.step.setText("正在生成底图预览")
+            self.page.step.setText(tr("正在生成底图预览"))
         self.page.hint.setText(message)
         done = total = 0
         if isinstance(self.worker, StitchExportWorker):
@@ -823,8 +824,8 @@ class StitchController(QtCore.QObject):
     def cancel(self):
         if self.worker:
             self.worker.cancelled.set()
-            self.owner.tasks.progress(0, 0, "正在停止拼接…", True)
-            self.owner.window.set_processing_state(True, message="正在停止拼接…", stopping=True)
+            self.owner.tasks.progress(0, 0, tr("正在停止拼接…"), True)
+            self.owner.window.set_processing_state(True, message=tr("正在停止拼接…"), stopping=True)
 
     def finished(self):
         worker = self.worker
@@ -834,14 +835,14 @@ class StitchController(QtCore.QObject):
         self.owner.busy = False
         self.refresh(self.owner.session.project or {})
         if cancelled:
-            state, title, message = "cancelled", "预览已停止", "可重新生成预览。"
+            state, title, message = "cancelled", tr("预览已停止"), tr("可重新生成预览。")
         elif self.view_key != self.job_key:
-            state, title, message = "stale", "素材已变化", "请重新生成预览。"
+            state, title, message = "stale", tr("素材已变化"), tr("请重新生成预览。")
         elif worker.error:
             state, title, message = "failed", "预览未完成", worker.error
         else:
-            state, title = "completed", "检查底图预览"
-            message = f"预览完成 100% · {PROJECTION_LABELS.get(worker.chosen, worker.chosen)} · {worker.image.width()} × {worker.image.height()} 像素"
+            state, title = "completed", tr("检查底图预览")
+            message = tr("预览完成 100% · {v0} · {v1} × {v2} 像素", v0=PROJECTION_LABELS.get(worker.chosen, worker.chosen), v1=worker.image.width(), v2=worker.image.height())
             self.page.view.set_image(worker.image)
             self.frame_base = self.frame_record = None
             self.overview_timer.start()
@@ -871,7 +872,7 @@ class StitchController(QtCore.QObject):
                         save_preview_ownership(self.owner.session, self.frame_record, self.preview_seams,
                                                worker.composition, worker.preview_tiff)
                     except (OSError, ValueError, MemoryError) as error:
-                        message += f" · 高清接缝未能随工程保存：{error}"
+                        message += tr(" · 高清接缝未能随工程保存：{error}", error=error)
                 self.owner.session.store_stitch_preview(self.frame_record)
                 if self.view_key[1] == "local":
                     self.local.load(self.frame_record)
@@ -880,7 +881,7 @@ class StitchController(QtCore.QObject):
                         self.local.changed()
                         self.local.commit()
             except (OSError, ValueError) as error:
-                message += f" · 预览未能随工程保存：{error}"
+                message += tr(" · 预览未能随工程保存：{error}", error=error)
         if state != "completed" and worker.showing_composition and self.view_key == self.job_key:
             self.page.view.set_image(*worker.previous_frame)
         self.outcome = title, message
