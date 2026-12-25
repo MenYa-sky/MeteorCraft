@@ -9,7 +9,7 @@ def digest(p):
         for block in iter(lambda:f.read(1024**2),b''):h.update(block)
     return h.hexdigest()
 def main():
-    text=(ROOT/tr('docs/development/第三方来源与资源清单.md')).read_text(encoding='utf-8');data=json.loads(text.split('<!-- RESOURCE_MANIFEST -->')[1].split('```json')[1].split('```')[0])
+    text=(ROOT/'docs/development/第三方来源与资源清单.md').read_text(encoding='utf-8');data=json.loads(text.split('<!-- RESOURCE_MANIFEST -->')[1].split('```json')[1].split('```')[0])
     for item in data:
         target=(ROOT/item['path']).resolve()
         if not target.is_relative_to((ROOT/'resources').resolve()):raise ValueError(tr('资源路径越界'))
