@@ -1,4 +1,5 @@
 """Recover the axial ray omitted by Nona's inverse stereographic transform."""
+from .i18n import tr
 import ctypes
 import math
 from pathlib import Path
@@ -18,7 +19,7 @@ def _write_pixel(path, x, y, rgba):
     with tifffile.TiffFile(path) as tif:
         page = tif.pages[0]
         if page.is_tiled or page.shape[-1] != 4 or page.dtype != np.uint16 or page.planarconfig != 1:
-            raise ValueError("无法更新此 Nona 重投影图层的中心采样。")
+            raise ValueError(tr("无法更新此 Nona 重投影图层的中心采样。"))
         strip, row = divmod(y, page.rowsperstrip)
         rows = min(page.rowsperstrip, page.imagelength - strip * page.rowsperstrip)
         buffer = np.empty((rows, page.imagewidth, 4), dtype=np.uint16)
@@ -33,14 +34,14 @@ def _write_pixel(path, x, y, rgba):
     lib.TIFFClose.restype = None
     handle = lib.TIFFOpenW(str(path), b'r+')
     if not handle:
-        raise OSError(f"无法打开临时重投影图层：{path}")
+        raise OSError(tr("无法打开临时重投影图层：{path}", path=path))
     try:
         args = (handle, strip, buffer.ctypes.data, buffer.nbytes)
         if lib.TIFFReadEncodedStrip(*args) != buffer.nbytes:
-            raise OSError("读取中心采样所在的 TIFF 条带失败。")
+            raise OSError(tr("读取中心采样所在的 TIFF 条带失败。"))
         buffer[row, x] = rgba
         if lib.TIFFWriteEncodedStrip(*args) != buffer.nbytes or not lib.TIFFFlush(handle):
-            raise OSError("写入中心采样所在的 TIFF 条带失败。")
+            raise OSError(tr("写入中心采样所在的 TIFF 条带失败。"))
     finally:
         lib.TIFFClose(handle)
 

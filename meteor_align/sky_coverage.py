@@ -1,4 +1,5 @@
 """从有效逐帧模型取得天球边界；不通过相邻矩阵推算姿态。"""
+from .i18n import tr
 import numpy as np
 import cv2
 from .astrometry import bound_model
@@ -18,9 +19,9 @@ def frame_coverage(item):
         contours,_=cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE)
         if not contours:
             center=model.pixel_to_sky((w-1)/2,(h-1)/2)
-            if not np.isfinite(center).all():raise ValueError('天球中心含无效坐标')
+            if not np.isfinite(center).all():raise ValueError(tr('天球中心含无效坐标'))
             return dict(id=item['id'],status='solved',center_icrs_deg=list(center),boundary_icrs_deg=[],
-                        validation=item['astrometry'].get('validation'),reason='已通过定位验证，暂无可渲染的可信天空区域')
+                        validation=item['astrometry'].get('validation'),reason=tr('已通过定位验证，暂无可渲染的可信天空区域'))
         outlines=[c.reshape(-1,2) for c in contours if len(c)>=3]
         if outlines:
             points=np.concatenate(outlines)
@@ -35,7 +36,7 @@ def frame_coverage(item):
     if regional:
         center=model.pixel_to_sky(*boundary.mean(axis=0))
     if not np.isfinite(sky).all() or not np.isfinite(center).all():
-        raise ValueError('天球边界或中心含无效坐标')
+        raise ValueError(tr('天球边界或中心含无效坐标'))
     return dict(id=item['id'],status='solved',center_icrs_deg=list(center),boundary_icrs_deg=sky.tolist(),validation=item['astrometry'].get('validation'))
 
 
@@ -59,7 +60,7 @@ def spherical_coverage(project,width=720):
     sky=canvas.pixel_to_sky_points(np.column_stack((xx.ravel(),yy.ravel())))
     items=[i for i in project['sources'] if i.get('enabled',True)]
     require_sky(items)
-    if not items:raise ValueError('没有已启用星空素材')
+    if not items:raise ValueError(tr('没有已启用星空素材'))
     signatures=[signature(i['path']) for i in items]
     footprints=[]
     for item in items:
@@ -79,7 +80,7 @@ def spherical_coverage(project,width=720):
         for j in range(i+1,len(items)):
             overlap=footprints[i]&footprints[j]
             if overlap.any():links.append(dict(source=items[i]['id'],target=items[j]['id'],sample_cells=int(overlap.sum()),sphere_fraction=fraction(overlap)))
-    if signatures!=[signature(i['path']) for i in items]:raise ValueError('覆盖检查期间素材变化')
+    if signatures!=[signature(i['path']) for i in items]:raise ValueError(tr('覆盖检查期间素材变化'))
     report=dict(frame='ICRS',grid_size=[w,h],source_ids=[i['id'] for i in items],covered_sphere_fraction=fraction(counts>0),overlap_sphere_fraction=fraction(counts>1),uncovered_sphere_fraction=fraction(counts==0),overlap_pairs=links,source_signatures=signatures,scope='sampled full celestial sphere (4pi), not local visible sky; half-degree grid at width 720; no horizon closure or sub-grid hole guarantee')
     report['excluded_sources']=[dict(id=i['id'],reason=i.get('last_catalog_solve',{}).get('reason') or i.get('status','未启用')) for i in project['sources'] if not i.get('enabled',True)]
     return counts,report

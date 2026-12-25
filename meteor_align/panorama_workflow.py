@@ -1,16 +1,17 @@
 """项目构图意图与当前可交付的全景流程。"""
+from .i18n import tr
 from .astrometry import model_current
 from .material_roles import require_sky
 
-MODES={'local':'局部星空接片','surround':'360° 环景（天空居中、地景环绕）'}
+MODES={'local':tr('局部星空接片'),'surround':tr('360° 环景（天空居中、地景环绕）')}
 
 
 def panorama_settings(project):
     value=dict(project.get('panorama',{}))
     value.setdefault('mode','local');value.setdefault('width',2400);value.setdefault('balance',True)
-    if value['mode'] not in MODES:raise ValueError('未知全景素材模式')
+    if value['mode'] not in MODES:raise ValueError(tr('未知全景素材模式'))
     maximum=8000 if value['mode']=='surround' else 6000
-    if not isinstance(value['width'],int) or not 256<=value['width']<=maximum:raise ValueError(f'当前模式输出宽度须为 256–{maximum}')
+    if not isinstance(value['width'],int) or not 256<=value['width']<=maximum:raise ValueError(tr("当前模式输出宽度须为 256–{maximum}", maximum=maximum))
     return value
 
 

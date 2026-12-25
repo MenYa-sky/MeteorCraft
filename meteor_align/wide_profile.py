@@ -1,4 +1,5 @@
 """Select a compatible, independently validated lens prior for one wide-field retry."""
+from .i18n import tr
 from dataclasses import dataclass
 import math
 from pathlib import Path
@@ -35,7 +36,7 @@ def optical_identity(path, metadata):
         software = str(top.get(305, '')).strip()
         if (not camera[1] or not lens or not all(math.isfinite(v) and v > 0 for v in (focal, equivalent, aperture))
                 or not (software or metadata.get('producer'))):
-            raise ValueError('缺少相机、镜头、焦距或处理流程标识')
+            raise ValueError(tr('缺少相机、镜头、焦距或处理流程标识'))
         identity = (camera, str(exif.get(42033, '')).strip(), lens, str(exif.get(42037, '')).strip(),
                     focal, equivalent, aperture, tuple(image.size), int(top.get(274, 1)), software)
     with tifffile.TiffFile(path) as image:
@@ -43,7 +44,7 @@ def optical_identity(path, metadata):
         tag = page.tags.get(34675)
         icc = tag.value if tag is not None else None
     if signature(path) != before:
-        raise ValueError('读取镜头信息期间输入图像已变化')
+        raise ValueError(tr('读取镜头信息期间输入图像已变化'))
     processing = tuple(metadata.get(key) for key in ('producer', 'processing', 'operation', 'color_encoding',
                                                       'source_profile', 'source_bits', 'container_bits'))
     return identity, processing, icc

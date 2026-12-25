@@ -1,4 +1,5 @@
 """Presentation geometry for a local Hugin stitch, in zero-based pixel centres."""
+from .i18n import tr
 from functools import lru_cache
 import json
 import math
@@ -44,12 +45,12 @@ def unpack(composition):
             or len(spec["native"]) != 2 or any(type(n) is not int or n<2 for n in spec["native"])
             or not np.isfinite(target["scale"]) or target["scale"]<=0 or np.shape(target["center"])!=(2,)
             or not np.isfinite(target["center"]).all() or spec["base"]["kind"] != target["kind"]):
-        raise ValueError("局部构图与拼接画布不匹配。")
+        raise ValueError(tr("局部构图与拼接画布不匹配。"))
     for key,n in (("pose",3),("axes",2)):
         matrix = np.asarray(target[key])
         if (matrix.shape != (n,n) or not np.allclose(matrix @ matrix.T,np.eye(n),atol=1e-7)
                 or not np.isclose(np.linalg.det(matrix),1.)):
-            raise ValueError("局部构图的旋转矩阵无效。")
+            raise ValueError(tr("局部构图的旋转矩阵无效。"))
     return raw, spec
 
 
@@ -60,7 +61,7 @@ def pack(composition, spec):
 def outline(alpha):
     contours, _ = cv2.findContours((alpha > 0).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not contours:
-        raise ValueError("底图没有有效像素。")
+        raise ValueError(tr("底图没有有效像素。"))
     return np.concatenate(contours).reshape(-1, 2)
 
 
@@ -71,20 +72,20 @@ def make_spec(composition, base_native, points, values):
     angles = [values[k] for k in ("yaw","pitch","roll")]
     if values.get("wrap_offset"):
         if not allows_wrap_offset(composition):
-            raise ValueError("水平展开起点仅适用于左右相连的画布。")
+            raise ValueError(tr("水平展开起点仅适用于左右相连的画布。"))
         angles[0] -= values["wrap_offset"]
     pose = Rotation.from_euler("YXZ", angles, degrees=True).as_matrix()
     target = {**base, "pose": pose.tolist()}
     projected = chart_pixels(chart_rays(points, base), target)
     if not np.isfinite(projected).all():
-        raise ValueError("该角度使部分素材超出了当前投影，请减小角度或切换投影。")
+        raise ValueError(tr("该角度使部分素材超出了当前投影，请减小角度或切换投影。"))
     size = np.array(base["size"])
     low = np.minimum(np.floor(projected.min(0)-1), [0,0])
     high = np.maximum(np.ceil(projected.max(0)+1), size-1)
     if not any(values[k] for k in ("yaw","pitch","roll")):
         low,high = np.zeros(2),size-1
     if np.any(high-low > size.max()*16):
-        raise ValueError("该角度接近投影极点，请减小角度。")
+        raise ValueError(tr("该角度接近投影极点，请减小角度。"))
     angle = np.radians(values["rotation"])
     axes = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
     center = (high+low)/2
@@ -218,7 +219,7 @@ def write_framed_tiff(source, destination, spec, size, raw_dims, wrap, native):
     w,h = size
     with _mapped(source,destination.parent) as raw:
         if raw.shape != (raw_dims[1],raw_dims[0],4) or raw.dtype != np.uint16:
-            raise ValueError("融合图像尺寸与局部构图不一致。")
+            raise ValueError(tr("融合图像尺寸与局部构图不一致。"))
         out = tifffile.memmap(destination,shape=(h,w,4),dtype=np.uint16,photometric="rgb",
                               extrasamples="unassalpha",bigtiff=needs_bigtiff(size,16),metadata=None,
                               iccprofile=icc,resolution=(300,300))

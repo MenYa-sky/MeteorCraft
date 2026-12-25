@@ -1,4 +1,5 @@
 """Composite reviewed meteor signal on a same-seam, original-photo viewport."""
+from .i18n import tr
 from pathlib import Path
 from collections import OrderedDict
 from threading import Lock
@@ -113,7 +114,7 @@ class MeteorViewportSource:
                     pass  # The verified project-specific cache may still contain these seams.
             seams = PreviewSeams.restore(paths, composition, Path(self.record["image"]).read_bytes(), data)
             if archive and seams is None:
-                raise ValueError("已采用底图的接缝不可用，显示普通合成预览。")
+                raise ValueError(tr("已采用底图的接缝不可用，显示普通合成预览。"))
         from .viewport_renderer import for_presentation
         if seams is not None:
             return seams.renderer(composition,size,paths)
@@ -123,7 +124,7 @@ class MeteorViewportSource:
     def renderer(self, composition, size, paths):
         plan = self.plan
         if composition != self.context[0] or tuple(paths) != self.context[2] or not self.current():
-            raise ValueError("整组合成的底图或原片已变化。")
+            raise ValueError(tr("整组合成的底图或原片已变化。"))
         external = plan.external_image is not None
         with tifffile.TiffFile(paths[0]) as tif:
             profile, transfer = meteor_profile(tif.pages[0], external)
@@ -160,7 +161,7 @@ class MeteorViewportSource:
                             alpha, flux = target_sky.clip_signal(self.plan.sky, sky_transform, (ys, xs), alpha, flux)
                             blend_signal(base[area], composite[area], layer[area], alpha, flux, transfer)
             if not self.current():
-                raise ValueError("流星原片或底图已变化。")
+                raise ValueError(tr("流星原片或底图已变化。"))
             if self.layer_only or plan.ha_effect:
                 straight_layer(base, composite, layer)
             if self.layer_only:

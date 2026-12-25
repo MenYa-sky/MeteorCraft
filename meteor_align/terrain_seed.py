@@ -1,4 +1,5 @@
 """Terrain provides an initial orientation only; stars must independently pass."""
+from .i18n import tr
 import itertools,json
 from pathlib import Path
 import numpy as np
@@ -29,17 +30,17 @@ def search_rotation(pair,intrinsics):
     r=fit_rotation(a,b)
     for _ in range(3):
         keep=angular_errors(a,b,r)<.5
-        if keep.sum()<20:raise ValueError('搜索候选对应支持不足')
+        if keep.sum()<20:raise ValueError(tr('搜索候选对应支持不足'))
         r=fit_rotation(a[keep],b[keep])
     errors=angular_errors(camera_rays(pair['check_a'],intrinsics),camera_rays(pair['check_b'],intrinsics),r)
     score=float(np.percentile(errors,95))
-    if len(errors)<6 or not np.isfinite(score) or score>1.:raise ValueError('搜索候选误差过大')
+    if len(errors)<6 or not np.isfinite(score) or score>1.:raise ValueError(tr('搜索候选误差过大'))
     return r,score
 
 def terrain_states(project,output,progress,cancelled):
     items=project['sources'];features={};intr=[];masks={};anchors=set();diagnostics=[];searches={}
     for i,item in enumerate(items):
-        if cancelled():raise InterruptedError('已停止')
+        if cancelled():raise InterruptedError(tr('已停止'))
         if not item.get('enabled',True):continue
         if model_current(item.get('astrometry'),item['path']):
             if item.get('content_role')=='mixed':anchors.add(i)
@@ -60,7 +61,7 @@ def terrain_states(project,output,progress,cancelled):
             if target not in searches or score<searches[target][0]:searches[target]=(score,ref,relative)
 
     for i,j in sorted(itertools.combinations(features,2),key=lambda ij:abs(ij[0]-ij[1])):
-        if cancelled():raise InterruptedError('已停止')
+        if cancelled():raise InterruptedError(tr('已停止'))
         try:
             pair=pair_matches(features[i],features[j]);remember_search(i,j,pair);rot,validation=rotation_edge(pair,intrinsics)
             edges.append(dict(source=i,target=j,source_id=items[i]['id'],target_id=items[j]['id'],rotation=rot.tolist(),check_a=pair['check_a'].tolist(),check_b=pair['check_b'].tolist(),validation=validation))
@@ -69,16 +70,16 @@ def terrain_states(project,output,progress,cancelled):
     # the same held-out rotation checks and independent stellar acceptance apply.
     missing=set(masks)-connected_to(anchors,edges)
     if missing:
-        progress('地景候选：为未连接照片补充降噪特征')
+        progress(tr('地景候选：为未连接照片补充降噪特征'))
         refined={}
         for i in masks:
-            if cancelled():raise InterruptedError('已停止')
+            if cancelled():raise InterruptedError(tr('已停止'))
             try:refined[i]=image_features(items[i]['path'],masks[i],width=1200,denoise=True)
             except ValueError as error:diagnostics.append(dict(id=items[i]['id'],stage='denoised_features',reason=str(error)))
         existing={(e['source'],e['target']) for e in edges}
         for i,j in sorted(itertools.combinations(refined,2),key=lambda ij:abs(ij[0]-ij[1])):
             if (i,j) in existing or (i not in missing and j not in missing):continue
-            if cancelled():raise InterruptedError('已停止')
+            if cancelled():raise InterruptedError(tr('已停止'))
             for tolerance in (6.,12.):
                 try:
                     pair=pair_matches(refined[i],refined[j],geometric_tolerance=tolerance)

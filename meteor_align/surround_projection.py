@@ -1,4 +1,5 @@
 """任意已准备素材的有限立体环景画布；不绑定示例、文件编号或天区。"""
+from .i18n import tr
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +26,7 @@ def _tangent_right(direction, pose):
         length = np.linalg.norm(tangent)
         if length >= .1:
             return tangent / length
-    raise ValueError('无法建立环景构图方向')
+    raise ValueError(tr('无法建立环景构图方向'))
 
 
 def _region_evidence(project, geometry, probability_folder, directions, cancelled):
@@ -36,7 +37,7 @@ def _region_evidence(project, geometry, probability_folder, directions, cancelle
     margin = .05 * np.asarray([width, height])
     for item in project['sources']:
         if cancelled():
-            raise InterruptedError('环景构图参考检查已取消')
+            raise InterruptedError(tr('环景构图参考检查已取消'))
         sid = item['id']
         probability = np.load(Path(probability_folder) / (sid + '-prob.npy'), allow_pickle=False)
         for domain, poses in (('sky', geometry['sky_poses']), ('ground', geometry['poses'])):
@@ -60,7 +61,7 @@ def estimate_center(project, geometry, probability_folder, cancelled, *, evidenc
     """Pick a composition direction using only classified, located regions."""
     if not geometry['sky_poses'] or not geometry['poses']:
         return dict(method='relative_surround_regions_v1', status='insufficient',
-                    coordinate_frame=geometry['coordinate_frame'], reason='缺少可信的天空或地景姿态')
+                    coordinate_frame=geometry['coordinate_frame'], reason=tr('缺少可信的天空或地景姿态'))
     if evidence is None:
         def evidence(directions):
             return _region_evidence(project, geometry, probability_folder, directions, cancelled)
@@ -75,7 +76,7 @@ def estimate_center(project, geometry, probability_folder, cancelled, *, evidenc
                   sky_cells=int(sky.sum()), ground_cells=int(ground.sum()),
                   conflict_cells=int(conflict.sum()), unknown_cells=int(unknown.sum()))
     if sky.sum() < 256 or ground.sum() < 192:
-        return dict(result, reason='可信天空或地景的球面覆盖不足')
+        return dict(result, reason=tr('可信天空或地景的球面覆盖不足'))
 
     # Candidate axes must place certified sky near the center, preserve
     # usable terrain around it, and explain the signed sky/ground split.
@@ -84,7 +85,7 @@ def estimate_center(project, geometry, probability_folder, cancelled, *, evidenc
     supported = []
     for direction in candidate_axes:
         if cancelled():
-            raise InterruptedError('环景构图参考检查已取消')
+            raise InterruptedError(tr('环景构图参考检查已取消'))
         elevation = np.einsum('ij,j->i', sphere, direction)
         cap = elevation >= np.cos(np.deg2rad(30))
         if np.count_nonzero(sky & cap) < .78 * cap.sum():
@@ -114,13 +115,13 @@ def estimate_center(project, geometry, probability_folder, cancelled, *, evidenc
         supported.append((score, direction, sectors, int(np.count_nonzero(sky & cap)),
                           float(np.count_nonzero(known & ring) / ring.sum())))
     if not supported:
-        return dict(result, reason='可信天空中心和多方位地景未同时得到支持')
+        return dict(result, reason=tr('可信天空中心和多方位地景未同时得到支持'))
     score, direction, sectors, cap_sky, ring_known = max(supported, key=lambda row: row[0])
     # Competing distant solutions of comparable quality indicate that the
     # photographs do not constrain a reliable automatic reference direction.
     if any(other @ direction < np.cos(np.deg2rad(35)) and value >= score - .035
            for value, other, *_ in supported):
-        return dict(result, reason='多个明显不同方向获得近似覆盖证据')
+        return dict(result, reason=tr('多个明显不同方向获得近似覆盖证据'))
     # Validate the chosen center after ranking. A central hole must not
     # redirect the search to another direction merely to clear this gate.
     axis = np.eye(3)[np.argmin(np.abs(direction))]
@@ -138,7 +139,7 @@ def estimate_center(project, geometry, probability_folder, cancelled, *, evidenc
     result.update(center_probe_count=len(safe_sky), center_safe_probe_count=int(safe_sky.sum()),
                   center_conflict_probe_count=int(central_conflict.sum()))
     if not safe_sky[0] or safe_sky.mean() < .90 or central_conflict.any():
-        return dict(result, reason='构图中心附近缺少可信天空安全覆盖或存在天地冲突')
+        return dict(result, reason=tr('构图中心附近缺少可信天空安全覆盖或存在天地冲突'))
     return dict(result, status='accepted', up_vector=direction.tolist(), ground_sectors=sectors.tolist(),
                 center_sky_cells=cap_sky, ring_known_fraction=ring_known, score=score)
 
@@ -178,13 +179,13 @@ def _full_extent(project, geometry, center, frame):
         for angles, pole, forward in footprints:
             if np.isfinite(pole).all() and ((pole >= -.5) & (pole <= [w-.5, h-.5])).all():
                 if (vectors(forward(pole)) @ nadir.T).item() > 1 - 1e-8:
-                    raise ValueError(f'{sid} 包含投影背点，无法用有限方形画布完整显示')
+                    raise ValueError(tr("{sid} 包含投影背点，无法用有限方形画布完整显示", sid=sid))
             xy = plane.sky_to_pixel_points(angles)
             if not np.isfinite(xy).all():
-                raise ValueError(f'{sid} 的投影边界无效，无法确认完整覆盖范围')
+                raise ValueError(tr("{sid} 的投影边界无效，无法确认完整覆盖范围", sid=sid))
             extent = max(extent, float(np.abs(xy).max()))
     if extent <= 0:
-        raise ValueError('缺少可投影的照片边界')
+        raise ValueError(tr('缺少可投影的照片边界'))
     # Same relative margin at every resolution (six pixels per 1600-pixel sample).
     return extent * 800 / 794
 

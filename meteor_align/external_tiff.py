@@ -1,4 +1,5 @@
 """Resample the adopted TIFF on the same centered pixel grid as its spherical chart."""
+from .i18n import tr
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -97,7 +98,7 @@ def viewport_rgba(path, native, size, box, cancelled):
 
     left, top, right, bottom = box
     if not (0 <= left < right <= size[0] and 0 <= top < bottom <= size[1]):
-        raise ValueError("局部预览范围超出外部底图。")
+        raise ValueError(tr("局部预览范围超出外部底图。"))
     check(cancelled)
     if tuple(native) == tuple(size):
         return _rgba(read_window(path, box), False)

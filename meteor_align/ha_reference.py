@@ -1,4 +1,5 @@
 """Render the adopted composition once at the fixed native output resolution."""
+from .i18n import tr
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -26,7 +27,7 @@ def _native_size(record, composition, folder, chart, cancelled):
 
 def _check_inputs(observed):
     if any(signature(row[0]) != row for row in observed):
-        raise ValueError("已采用的全景底图或参与拼接的原片已变化，请重新采用底图。")
+        raise ValueError(tr("已采用的全景底图或参与拼接的原片已变化，请重新采用底图。"))
 
 
 def _publish(staged, target):
@@ -42,7 +43,7 @@ def _publish(staged, target):
 def project_base(stitch_record, files_dir, cancelled=lambda: False, progress=lambda text: None):
     """Return a native 16-bit TIFF using only the adopted crop, pose and source files."""
     if not stitch_record or stitch_record.get("flavor") != "desktop_stitch":
-        raise ValueError("请先在全景底图页采用工程底图。")
+        raise ValueError(tr("请先在全景底图页采用工程底图。"))
     check(cancelled)
     chart, pto, dependencies = geometry(stitch_record)
     observed = [stitch_record["image_signature"], *dependencies]
@@ -52,22 +53,22 @@ def project_base(stitch_record, files_dir, cancelled=lambda: False, progress=lam
     # open session without adding reproducible renders to the saved package.
     folder = Path(files_dir) / "ha-reference"
     if folder.resolve() != folder or not folder.parent.is_dir():
-        raise ValueError("无法访问工程的配套目录，不能生成原尺寸底图。")
+        raise ValueError(tr("无法访问工程的配套目录，不能生成原尺寸底图。"))
     folder.mkdir(exist_ok=True)
     size = _native_size(stitch_record, composition, folder, chart, cancelled)
     options = {"percent": 100, "format": "tiff", "bits": 16, "color": "source"}
     key = fingerprint(["ha-native-v1", observed, size, options])
     target = folder / (key + ".tif")
     if target.resolve() != target:
-        raise ValueError("工程底图文件路径不能经过链接。")
+        raise ValueError(tr("工程底图文件路径不能经过链接。"))
     if target.is_file():
         with tifffile.TiffFile(target) as tif:
             page = tif.pages[0]
             if (page.imagewidth, page.imagelength) != size or page.bitspersample != 16:
-                raise ValueError(f"原尺寸底图的尺寸或位深已变化，请检查文件：{target}")
+                raise ValueError(tr("原尺寸底图的尺寸或位深已变化，请检查文件：{target}", target=target))
         return target
 
-    progress(f"生成已采用全景的原尺寸底图 · {size[0]} × {size[1]}")
+    progress(tr("生成已采用全景的原尺寸底图 · {v0} × {v1}", v0=size[0], v1=size[1]))
     paths = [Path(row[0]) for row in dependencies[1:]]
     with TemporaryDirectory(dir=folder, prefix="render-") as tmp:
         work = Path(tmp) / "work"
@@ -89,7 +90,7 @@ def project_mask(stitch_record, base_path, cancelled=lambda: False):
     record = stitch_record or {}
     mask = record.get("_sky_mask")
     if not mask:
-        raise ValueError("当前工程底图没有匹配的天空遮罩。")
+        raise ValueError(tr("当前工程底图没有匹配的天空遮罩。"))
     project = {"meteorcraft_ui": {"selected_reference": record, "target_sky_mask": mask}}
     matte = target_sky.load_mask(project, formal=True)
     _, pto, _ = geometry(record)
@@ -98,7 +99,7 @@ def project_mask(stitch_record, base_path, cancelled=lambda: False):
     key = fingerprint(["ha-mask-v1", path.name, size, mask["digest"]])
     target = path.with_name("sky-" + key + ".tif")
     if target.resolve() != target:
-        raise ValueError("工程天空遮罩文件不能经过链接。")
+        raise ValueError(tr("工程天空遮罩文件不能经过链接。"))
     if target.is_file():
         return target
     transform = target_sky.coordinates(pto.read_bytes(), size)

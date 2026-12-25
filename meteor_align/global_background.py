@@ -1,4 +1,5 @@
 """全局一阶色差候选；只在独立检查通过后允许后续接入渲染。"""
+from .i18n import tr
 import numpy as np
 
 
@@ -22,7 +23,7 @@ def measure(samples,masks,positions,baseline,coefficients,selection=None):
 
 
 def fit_global(samples,masks,positions,baseline,candidate_pairs,anchor,regularization=0.):
-    if not np.isfinite(regularization) or regularization<0:raise ValueError('约束强度无效')
+    if not np.isfinite(regularization) or regularization<0:raise ValueError(tr('约束强度无效'))
     n=len(samples);b=basis(positions)
     train=(np.floor(np.asarray(positions)*16).astype(int).sum(axis=1)%2)==0
     columns=[k for k in range(n*3) if k//3!=anchor]

@@ -1,4 +1,5 @@
 """仅为同一路径、签名仍有效的原片复用已有工程校准。"""
+from .i18n import tr
 import copy
 from pathlib import Path
 from .astrometry import model_current,bound_model
@@ -13,7 +14,7 @@ def reuse_calibration(project,previous,include_roles=False):
         candidates=by_path.get(str(Path(item['path']).resolve()).casefold(),[])
         valid=[v for v in candidates if model_current(v.get('astrometry'),item['path'])]
         if len(valid)!=1:
-            result['skipped'].append({'id':item['id'],'reason':'没有唯一且签名有效的同路径校准'});continue
+            result['skipped'].append({'id':item['id'],'reason':tr('没有唯一且签名有效的同路径校准')});continue
         source=valid[0]
         try:bound_model(source['astrometry'],item['path'])
         except (ValueError,OSError,KeyError,TypeError) as error:

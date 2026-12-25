@@ -1,10 +1,11 @@
 """Load native codecs on demand and translate missing TIFF codec errors."""
+from .i18n import tr
 from contextlib import contextmanager
 
 
 _UNAVAILABLE = (
-    "无法加载图像编解码组件 imagecodecs。请稍后重新启动 MeteorCraft。"
-    "若仍失败，请检查安全软件的隔离记录并修复安装。"
+    tr("无法加载图像编解码组件 imagecodecs。请稍后重新启动 MeteorCraft。"
+    "若仍失败，请检查安全软件的隔离记录并修复安装。")
 )
 
 

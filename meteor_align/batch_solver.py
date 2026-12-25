@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import INPUT_VERSION, validate_page
-"""整批协同定位：复用种子、邻近优先、其他参考、成功后循环传播。"""
+tr("""整批协同定位：复用种子、邻近优先、其他参考、成功后循环传播。""")
 from pathlib import Path
 from datetime import datetime
 import json
@@ -12,6 +13,9 @@ from .material_roles import role_of
 from .sky_region import make_sky_region, calibration_region, limited_sky_notice, RECOVERY_METHOD
 
 
+# Failure reasons are saved in the project journal and matched by substring, so match both languages.
+PRECISION_MARKERS = ('保留星未通过', 'Held-out stars failed')
+EDGE_MARKERS = ('广角边缘独立保留星覆盖不足', 'Wide-angle edge held-out coverage insufficient')
 OVERLAP_FALLBACK_METHOD = '可靠重叠参考'
 OVERLAP_FALLBACK_VERSION = 'wide-overlap-fallback-v1'
 PROFILE_FALLBACK_METHOD = '同镜头物理预测'
@@ -49,20 +53,20 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
     attempted_references = {}
     total=sum(i.get('enabled',True) and role_of(i) in ('sky','mixed') for i in items)
     def write():save_project(output/'solve-result.json',report)
-    last_step={'time':started,'id':None,'message':'初始化'}
+    last_step={'time':started,'id':None,'message':tr('初始化')}
     def event(message='',state='processing',i=None):
         now=time.monotonic()
         if now-last_step['time']>.01:report['step_timings'].append(dict(id=last_step['id'],step=last_step['message'],seconds=round(now-last_step['time'],3)))
         last_step.update(time=now,id=items[i]['id'] if i is not None else current['id'],message=message)
-        progress('@@FLOW '+json.dumps(dict(stage='定位',id=items[i]['id'] if i is not None else current['id'],state=state,
+        progress('@@FLOW '+json.dumps(dict(stage=tr('定位'),id=items[i]['id'] if i is not None else current['id'],state=state,
             message=message,done=len(finished),total=total,solved=len(known),elapsed=round(time.monotonic()-started,1),
             item_elapsed=round(time.monotonic()-current['start'],1)),ensure_ascii=False))
     def check():
-        if cancelled():raise InterruptedError('任务已停止，已完成结果保留')
+        if cancelled():raise InterruptedError(tr('任务已停止，已完成结果保留'))
     def emit(i,record,status,**extra):
         row=dict(id=items[i]['id'],status=status,**extra);report['results'].append(row)
         items[i]['last_catalog_solve']=row;on_result(i,record,row);finished.add(i)
-        event({'solved':'定位完成','reused':'已复用有效定位','failed':'自动处理已结束，需查看原因','skipped':'等待确认类型'}.get(status,status),status,i);write()
+        event({'solved':tr('定位完成'),'reused':tr('已复用有效定位'),'failed':tr('自动处理已结束，需查看原因'),'skipped':tr('等待确认类型')}.get(status,status),status,i);write()
     def accept(i,record,method):
         if i in regions:record['sky_region']=regions[i]
         known[i]=record;items[i]['astrometry']=record
@@ -100,8 +104,8 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
             attempted_references.setdefault(i, set()).add(j)
         if token in journal and journal[token].get('status')=='failed':
             report['cached_attempts']+=1;return False
-        title={'blind':'自动识别初始星场','hint':'按新增天区提示搜索'}.get(method,method)
-        current.update(id=items[i]['id'],start=time.monotonic());event('正在'+title+('，参考 '+items[j]['id'] if j is not None else ''),i=i)
+        title={'blind':tr('自动识别初始星场'),'hint':tr('按新增天区提示搜索')}.get(method,tr(method))
+        current.update(id=items[i]['id'],start=time.monotonic());event(tr('正在')+title+(tr('，参考 ')+items[j]['id'] if j is not None else ''),i=i)
         failure_flags = ()
         try:
             record=action(token);accept(i,record,method);status='solved';reason=''
@@ -118,7 +122,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
         journal[token]=dict(id=items[i]['id'],**row);report['attempts'].append(row);report['timings'].append(row);write()
         # Persist both successes and failures, including cancellation between frames.
         save_project(output/'attempt-state.json',journal)
-        if status=='failed':event('等待备用方法：'+reason,'retry',i)
+        if status=='failed':event(tr('等待备用方法：')+reason,'retry',i)
         return status=='solved'
     def rank(i,j):
         a,b=metadata[i],metadata[j]
@@ -144,7 +148,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                 for j in refs:
                     if attempt(i,'相邻星空匹配',lambda token:pair(i,j,'相邻星空匹配',token),j):changed=True;break
                     last=journal.get(key(i,'相邻星空匹配',j),{})
-                    if '保留星未通过' in last.get('reason',''):
+                    if any(m in last.get('reason','') for m in PRECISION_MARKERS):
                         precision+=1
                         if attempt(i,'共享镜头精修',lambda token:pair(i,j,'共享镜头精修',token),j):changed=True;break
                         if precision>=2:break
@@ -162,7 +166,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                     record=solver.solve(items[i]['path'],output/token,initial_state=state)[0]
                     record['seed_provenance']=dict(method='measured_sequence',anchors=[items[j]['id'] for j in anchors],scope='candidate only; independently star validated')
                     return record
-                if attempt(i,'序列姿态候选 '+','.join(map(str,anchors)),sequence_action,anchor):break
+                if attempt(i,tr('序列姿态候选 ')+','.join(map(str,anchors)),sequence_action,anchor):break
         propagate()
     def overlap_fallback():
         for i in list(pending):
@@ -171,7 +175,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                 continue
             source = Path(items[i]['path'])
             current.update(id=items[i]['id'], start=time.monotonic())
-            event('衡量未尝试参考的天空重叠', i=i)
+            event(tr('衡量未尝试参考的天空重叠'), i=i)
             candidates = []
             for j in sorted(known):
                 check()
@@ -219,7 +223,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
             if index not in optics or optics[index][0] != before:
                 identity = optical_identity(path, metadata[index])
                 if signature(path) != before:
-                    raise ValueError('读取镜头先验时源图像已变化')
+                    raise ValueError(tr('读取镜头先验时源图像已变化'))
                 optics[index] = (before, identity)
             return optics[index]
 
@@ -245,7 +249,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                 if any(
                     journal.get(key(i, method, j), {}).get('status') == 'failed'
                     and any(marker in journal[key(i, method, j)]['reason']
-                            for marker in ('保留星未通过', '广角边缘独立保留星覆盖不足'))
+                            for marker in PRECISION_MARKERS + EDGE_MARKERS)
                     for method in ('相邻星空匹配', OVERLAP_FALLBACK_METHOD)
                 ):
                     reference = j
@@ -293,7 +297,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                 if (signature(items[i]['path']) != prior.target_signature
                         or not model_current(known[reference], items[reference]['path'])
                         or not model_current(prior.record, prior.path)):
-                    raise ValueError('同镜头先验验证所需的源图像已变化')
+                    raise ValueError(tr('同镜头先验验证所需的源图像已变化'))
                 relative, state, _ = pair_seed(i, reference)
                 check()
                 return solvers[i].solve(items[i]['path'], output/token,
@@ -308,7 +312,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
             check()
             if not item.get('enabled',True):continue
             if role_of(item) not in ('sky','mixed'):continue
-            current.update(id=item['id'],start=time.monotonic());event('检查已有定位与天空区域',i=i)
+            current.update(id=item['id'],start=time.monotonic());event(tr('检查已有定位与天空区域'),i=i)
             try:
                 with tifffile.TiffFile(item['path']) as image:validate_page(image.pages[0])
                 metadata[i]=frame_metadata(item['path'])
@@ -326,7 +330,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                                                        allow_recovery=not item.get('_provisional_sky',False))
                     if regions[i].get('method')==RECOVERY_METHOD:
                         report.setdefault('sky_region_candidates',{})[item['id']]=regions[i]
-                        event('使用顶部连通天空候选，仍需独立星表验证',i=i)
+                        event(tr('使用顶部连通天空候选，仍需独立星表验证'),i=i)
                 local=dict(settings,max_centroid_stars=int(settings.get('max_centroid_stars',1200)))
                 if metadata[i].get('time_seconds') is not None:local['date']=metadata[i]['capture_time'][:10].replace(':','-')
                 try:local['focal_mm']=float(metadata[i]['focal_mm'])
@@ -363,7 +367,7 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                 from .terrain_seed import terrain_states,VERSION as TERRAIN_VERSION
                 try:
                     current.update(id=None,start=time.monotonic())
-                    event('建立地景重叠辅助定位；仍需星表独立验证')
+                    event(tr('建立地景重叠辅助定位；仍需星表独立验证'))
                     # Use only the models accepted by this run as orientation anchors.
                     terrain_items=[dict(v,astrometry=known.get(i)) for i,v in enumerate(items)]
                     terrain_key=hashlib.sha256(json.dumps([TERRAIN_VERSION,[(signature(v['path']),v.get('enabled',True),v.get('content_role'),v.get('calibration_sky_region'),(v.get('astrometry') or {}).get('origin')) for v in terrain_items]],sort_keys=True).encode()).hexdigest()
@@ -380,14 +384,14 @@ def run_batch_job(project,settings,output,on_result,progress,cancelled,solver_cl
                             return solver.solve(items[i]['path'],output/token,initial_state=state)[0]
                         if attempt(i,'地景辅助星表验证',solve_terrain):propagate()
                 except InterruptedError:raise
-                except Exception as error:report['terrain_error']=str(error);event('地景辅助未通过：'+str(error))
+                except Exception as error:report['terrain_error']=str(error);event(tr('地景辅助未通过：')+str(error))
             if len(known)==before_terrain:break
         overlap_fallback()
         profile_fallback()
         for i in pending:
             reasons=[v['reason'] for v in journal.values() if v.get('id')==items[i]['id'] and v.get('input_version')==INPUT_VERSION and v.get('reason')]
-            reason=next((v for v in reversed(reasons) if '保留星未通过' in v),reasons[-1] if reasons else '尚未找到可用定位参考，本轮初始星场搜索已结束；可补充大致天区或指定参考照片')
-            emit(i,None,'failed',reason=reason+'；已有方法已尝试，不会在无新信息时重复运行')
+            reason=next((v for v in reversed(reasons) if any(m in v for m in PRECISION_MARKERS)),reasons[-1] if reasons else tr('尚未找到可用定位参考，本轮初始星场搜索已结束；可补充大致天区或指定参考照片'))
+            emit(i,None,'failed',reason=reason+tr('；已有方法已尝试，不会在无新信息时重复运行'))
         report['status']='completed_with_failures' if any(r['status']=='failed' for r in report['results']) else 'completed'
     except InterruptedError as error:report.update(status='cancelled',reason=str(error))
     except Exception as error:report.update(status='failed',reason=str(error))

@@ -1,4 +1,5 @@
 """Source-bound meteor layers for the adopted panorama."""
+from .i18n import tr
 from copy import deepcopy
 from functools import lru_cache
 from io import BytesIO
@@ -41,7 +42,7 @@ def meteor_profile(page, external):
             raise ValueError()
         name = ImageCms.getProfileDescription(profile).strip()
     except (OSError, TypeError, ValueError, ImageCms.PyCMSError) as error:
-        raise ValueError("TIFF 中的 RGB ICC 配置文件无法读取。") from error
+        raise ValueError(tr("TIFF 中的 RGB ICC 配置文件无法读取。")) from error
     if name in ("sRGB built-in", "sRGB IEC61966-2.1", "Adobe RGB (1998)"):
         return tag.value, name == "Adobe RGB (1998)"
     return tag.value, tag.value
@@ -112,7 +113,7 @@ def _sky_signal(pixels, polygon, adobe):
         ring &= coverage > 0
     y, x = np.nonzero(ring)
     if len(x) < 40:
-        raise ValueError("选区外缺少可测量的天空，请调整边界。")
+        raise ValueError(tr("选区外缺少可测量的天空，请调整边界。"))
     rgb = _linear(pixels[..., :3], adobe)
     step = max(1, len(x) // 6000)
     x, y = x[::step], y[::step]
@@ -125,7 +126,7 @@ def _sky_signal(pixels, polygon, adobe):
         noise = np.maximum(1e-6, 1.4826*np.median(np.abs(residual[good]), axis=0))
         good = (np.abs(residual) < 3*noise).all(axis=1)
         if good.sum() < 20:
-            raise ValueError("选区周围的天空估计不稳定，请调整边界。")
+            raise ValueError(tr("选区周围的天空估计不稳定，请调整边界。"))
     yy, xx = np.ogrid[:mask.shape[0], :mask.shape[1]]
     sky = plane[0] + xx[..., None]*plane[1] + yy[..., None]*plane[2]
     signal = np.maximum(rgb - sky - noise, 0).astype(np.float32)
@@ -168,7 +169,7 @@ def _inverse(target, model, anchor, transform, period=None):
         b = _wrap_delta(forward(source+[0, 1], model) - estimate, period)
         det = a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]
         if not np.isfinite(det).all() or np.any(np.abs(det) < 1e-10):
-            raise ValueError("选区经过投影奇点，请缩小选区。")
+            raise ValueError(tr("选区经过投影奇点，请缩小选区。"))
         source += np.column_stack(((delta[:, 0]*b[:, 1]-delta[:, 1]*b[:, 0])/det,
                                    (a[:, 0]*delta[:, 1]-a[:, 1]*delta[:, 0])/det))
     return source
@@ -236,12 +237,12 @@ def projected_regions(polygon, model, size):
     """Return pixel bounds for each visible copy of the projected outline."""
     polygon = np.asarray(polygon, dtype=float)
     if not np.isfinite(polygon).all():
-        raise ValueError("原片选区坐标无效，请检查选区。")
+        raise ValueError(tr("原片选区坐标无效，请检查选区。"))
     # Include curved edge extrema and repeat the first point to measure winding.
     edges = np.concatenate([np.linspace(a,b,max(2,int(np.linalg.norm(a-b)/4)+2))
                             for a,b in zip(polygon,np.roll(polygon,-1,axis=0))])
     boundary = forward(edges, model)
-    singular = "选区经过投影奇点，请检查选区和星点定位。"
+    singular = tr("选区经过投影奇点，请检查选区和星点定位。")
     if not np.isfinite(boundary).all():
         raise ValueError(singular)
     limit = np.asarray(size) - .5
@@ -345,7 +346,7 @@ def _resample(polygon, source, model, source_icc, base_icc, adobe, size, cancell
         points = _inverse(target, model, anchor, transform, period=period)
         residual = _wrap_delta(forward(points, model) - target, period)
         if not np.isfinite(points).all() or not (np.linalg.norm(residual, axis=1) < .05).all():
-            raise ValueError("选区反投影未收敛，请检查选区和星点定位。")
+            raise ValueError(tr("选区反投影未收敛，请检查选区和星点定位。"))
         grid = (points-origin).reshape(*xx.shape,2).astype(np.float32)
         alpha = cv2.remap(support,grid,None,cv2.INTER_LINEAR)
         flux = cv2.remap(premultiplied,grid,None,cv2.INTER_LINEAR)
@@ -407,11 +408,11 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
     record = project["meteorcraft_ui"]["selected_reference"]
     external = record.get("flavor") == "external"
     if not external and record.get("flavor") != "desktop_stitch":
-        raise ValueError("请先选择流星底图。")
+        raise ValueError(tr("请先选择流星底图。"))
     chart, _, deps = geometry(record)
     reference = record["image"]
     if reference != project["reference"] or signature(reference) != record["image_signature"]:
-        raise ValueError("底图已变化，请重新采用。")
+        raise ValueError(tr("底图已变化，请重新采用。"))
     identity = base_identity(record, chart, deps)
     from .ha_adoption import effect_inputs, active_effect, enhanced, overlay
     effect = active_effect(project)
@@ -449,7 +450,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
         if sky is None:
             sky = target_sky.load_meteor_mask(project, formal=not preview)
         if not current_alignment(row, binding(row["path"], reference), identity):
-            raise ValueError(f"{row['id']} 的定位已变化，请重新检查。")
+            raise ValueError(tr("{v0} 的定位已变化，请重新检查。", v0=row['id']))
         if transform is not None:
             model = resized_model(model, base.shape[1::-1])
         observed.append(row["binding"][1])
@@ -482,7 +483,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
                     after_mask |= bool(np.any(flux > 0))
                     blend_signal(base[area], composite[area], layer[area], alpha, flux, transfer)
             if not visible and not clipped:
-                raise ValueError(f"{row['id']} 的选区没有覆盖输出像素。")
+                raise ValueError(tr("{v0} 的选区没有覆盖输出像素。", v0=row['id']))
             had_visible_signal |= before_mask
             if occluded is not None and before_mask and not after_mask:
                 occluded.append(f"{row['id']} · {candidate.get('id','流星')}")
@@ -490,7 +491,7 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
     check(cancelled)
     if preview:
         if any(signature(item[0]) != item for item in observed):
-            raise ValueError('输入在预览期间发生变化，请重新检查。')
+            raise ValueError(tr('输入在预览期间发生变化，请重新检查。'))
         if layer_only or effect:
             for top in range(0,base.shape[0],128):
                 check(cancelled)
@@ -501,12 +502,12 @@ def _render(project, cancelled, *, preview=False, occluded=None, outside=None, l
         output = layer if layer_only else composite
         return display_meteor_pixels(output, base_icc, transfer)
     if not accepted:
-        raise ValueError("请先在流星原片上确认至少一个保留选区。")
+        raise ValueError(tr("请先在流星原片上确认至少一个保留选区。"))
     for top in range(0, base.shape[0], 128):
         area = slice(top, top+128)
         straight_layer(base[area], composite[area], layer[area])
     if has_unclipped_sky and not layer[...,3].any() and not had_visible_signal:
-        raise ValueError("选区内没有测得高于背景的轨迹信号，请检查选区。")
+        raise ValueError(tr("选区内没有测得高于背景的轨迹信号，请检查选区。"))
     if effect:
         composite = overlay(enhanced(base, effect, (0, 0, *base.shape[1::-1]), transform), layer)
     return layer, composite, options, observed
@@ -530,7 +531,7 @@ def export(project, parent, cancelled=lambda: False):
                              compression="lzw",**options)
         check(cancelled)
         if any(signature(item[0])!=item for item in observed):
-            raise ValueError("输入在导出期间发生变化，请重新核对。")
+            raise ValueError(tr("输入在导出期间发生变化，请重新核对。"))
         destination = parent/("流星小样-"+uuid4().hex[:8])
         stage.rename(destination)
     finally:

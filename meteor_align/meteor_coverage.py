@@ -1,9 +1,10 @@
 """逐选区范围检查：包含外扩与羽化，分类与抽样比例不当作位置精度证明。"""
+from .i18n import tr
 import numpy as np,cv2
 from .core import selection_alpha
 from .astrometry import SkyMapping,bound_model
 
-LABELS={'inside':'画布内','clipped':'部分裁切','outside':'完全在外','unknown':'无法可靠判断'}
+LABELS={'inside':tr('画布内'),'clipped':tr('部分裁切'),'outside':tr('完全在外'),'unknown':tr('无法可靠判断')}
 
 def inspect_selection(mapping,size,polygons,feather,expansion):
     w,h=size;sw,sh=mapping.source.image_width_px,mapping.source.image_height_px;rows=[]
@@ -24,12 +25,12 @@ def inspect_selection(mapping,size,polygons,feather,expansion):
                 ra,dec=target.center;poles=[[(ra+180)%360,-dec]]
             for pole in poles:
                 q=mapping.source.sky_to_pixel_points(np.array([pole]))[0]
-                if np.isfinite(q).all() and 0<=q[0]<sw and 0<=q[1]<sh and mask[int(q[1]),int(q[0])]:raise ValueError('选区包含投影奇点')
-            if not np.isfinite(all_points).all():raise ValueError('选区映射包含无效坐标')
+                if np.isfinite(q).all() and 0<=q[0]<sw and 0<=q[1]<sh and mask[int(q[1]),int(q[0])]:raise ValueError(tr('选区包含投影奇点'))
+            if not np.isfinite(all_points).all():raise ValueError(tr('选区映射包含无效坐标'))
             # 跨展开接缝的边界不可用普通包围框推断。
             for contour in contours:
                 q=mapping.forward(contour.reshape(-1,2))
-                if len(q)>1 and np.max(np.linalg.norm(np.diff(q,axis=0),axis=1))>max(w,h):raise ValueError('选区可能跨越投影展开边界')
+                if len(q)>1 and np.max(np.linalg.norm(np.diff(q,axis=0),axis=1))>max(w,h):raise ValueError(tr('选区可能跨越投影展开边界'))
             inside=(all_points[:,0]>=0)&(all_points[:,0]<=w-1)&(all_points[:,1]>=0)&(all_points[:,1]<=h-1)
             low=all_points.min(0);high=all_points.max(0)
             outside=high[0]<0 or low[0]>w-1 or high[1]<0 or low[1]>h-1
@@ -47,7 +48,7 @@ def inspect_canvas(project,canvas):
         if not item.get('enabled',True) or not item.get('polygons'):continue
         try:
             if coordinate_frame(canvas) != 'ICRS':
-                raise ValueError('相对底图的流星后置对齐尚未接入')
+                raise ValueError(tr('相对底图的流星后置对齐尚未接入'))
             mapping=SkyMapping(bound_model(item.get('astrometry'),item['path']),canvas)
             part=inspect_selection(mapping,size,item['polygons'],item.get('feather_px',12),item.get('expansion_px',0))
         except (ValueError,OSError,KeyError,TypeError) as e:part=[dict(selection=k+1,status='unknown',label=LABELS['unknown'],reason=str(e)) for k in range(len(item['polygons']))]
@@ -57,5 +58,5 @@ def inspect_canvas(project,canvas):
 
 
 def summary(report):
-    if not report['rows']:return '没有流星选区：输出空透明流星层；未验证流星位置。'
-    return '流星范围：'+'，'.join(LABELS[k]+' '+str(v) for k,v in report['counts'].items())
+    if not report['rows']:return tr('没有流星选区：输出空透明流星层；未验证流星位置。')
+    return tr('流星范围：')+tr('，').join(LABELS[k]+' '+str(v) for k,v in report['counts'].items())

@@ -1,4 +1,5 @@
 """Hα registration against an adopted panorama, in native output pixel coordinates."""
+from .i18n import tr
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +39,7 @@ class Panorama:
 
     def renderer(self, size):
         if self.seams is None:
-            raise ValueError("原尺寸精校需要与当前构图匹配的接缝，请重新生成并采用拼接预览。")
+            raise ValueError(tr("原尺寸精校需要与当前构图匹配的接缝，请重新生成并采用拼接预览。"))
         renderer = self.seams.renderer(self.composition, size, self.paths)
         renderer.composite_window = lambda rgba, *_: rgba.copy()
         return renderer
@@ -73,7 +74,7 @@ def coarse(ref, layer, pairs=None):
         if not np.isfinite(metrics["holdout_p95_px"]) or metrics["holdout_p95_px"] > 2:
             guess = registration._polynomial_prediction(source[~held], native[~held], 4)
             if guess is None:
-                raise ValueError("初配不可靠，请在覆盖边缘补选同名星。")
+                raise ValueError(tr("初配不可靠，请在覆盖边缘补选同名星。"))
             mesh, metrics = ha_local_warp.fit_local_warp(
                 guess, size, ref.native, source[~held], native[~held], source[held], native[held], 3., ref.cancelled)
             return mesh, metrics, source
@@ -149,7 +150,7 @@ def refine(ref, layer, model, seeds):
                 if pos is not None and tree.query(pos)[0] >= 20:
                     cells.append((pos, (row+2*col)%4 == 0))
         if len(cells) < 16:
-            raise ValueError("独立星点不足，请补选分散的同名星。")
+            raise ValueError(tr("独立星点不足，请补选分散的同名星。"))
         pts = np.array([c for c,_ in cells])
         projected = np.stack([forward(pts+delta) for delta in ((0,0),(1,0),(0,1))],axis=1)
         # Cover the populated target cells, including the irregular footprint edges.
@@ -192,7 +193,7 @@ def render_base(ref, size, work, dest, progress):
 
     w,h=size
     if shutil.disk_usage(work).free < (w*h*42 + 256_000_000):
-        raise ValueError("正式输出工作盘空间不足")
+        raise ValueError(tr("正式输出工作盘空间不足"))
     _,profile=desktop_stitch._input_details(ref.paths)
     renderer = ref.renderer(size)
     raw=work/"ha-base-raw.tif"
@@ -200,7 +201,7 @@ def render_base(ref, size, work, dest, progress):
                  extrasamples="unassalpha",iccprofile=profile,resolution=(300,300),bigtiff=needs_bigtiff(size,16))
     try:
         for y in range(0,h,1024):
-            stage(progress, y*95//h, f"渲染采用接缝的底图 · {y*100//h}%")
+            stage(progress, y*95//h, tr("渲染采用接缝的底图 · {v0}%", v0=y * 100 // h))
             for x in range(0,w,1024):
                 box=(x,y,min(x+1024,w),min(y+1024,h))
                 with TemporaryDirectory(dir=work) as tmp:

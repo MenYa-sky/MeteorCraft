@@ -1,4 +1,5 @@
 """Bounded review pointers and read-only TIFF mapping; no copies of originals."""
+from .i18n import tr
 from pathlib import Path
 import json,hashlib
 import tifffile
@@ -28,9 +29,9 @@ def read_window(path, box, *, channel=None):
         page=image.pages[0]
         height,width,channels=validate_page(page, allow_associated=True)
         if not (0<=left<right<=width and 0<=top<bottom<=height):
-            raise ValueError('局部像素范围超出原图')
+            raise ValueError(tr('局部像素范围超出原图'))
         if channel is not None and not 0 <= channel < channels:
-            raise ValueError('来源颜色通道超出原图')
+            raise ValueError(tr('来源颜色通道超出原图'))
         associated = associated_alpha(page)
         def samples(block):
             if channel is not None and (not associated or channel == 3):

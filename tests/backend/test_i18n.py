@@ -47,3 +47,33 @@ class I18nTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CoupledMessageTests(unittest.TestCase):
+    """Code that matches backend message text must still match once the messages are English."""
+
+    def test_progress_prefix_table_matches_english_messages(self):
+        import ast
+        import json
+        import re
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads((root / "meteor_align/locales/en.json").read_text("utf-8"))
+        table = re.search(r"_PREVIEW_STAGES = \((.*?)\n\)", (root / "src/meteorcraft_ui/stitching.py").read_text("utf-8"), re.S)
+        prefixes = [row[0] for row in ast.literal_eval("(" + table[1] + ")")]
+        for prefix in prefixes:
+            self.assertIn(prefix, catalog, prefix)
+            for key, english in catalog.items():
+                if key.startswith(prefix):
+                    self.assertTrue(english.startswith(catalog[prefix]), (key, english))
+
+    def test_solver_failure_markers_survive_translation(self):
+        import json
+        from pathlib import Path
+        from meteor_align.batch_solver import EDGE_MARKERS, PRECISION_MARKERS
+        catalog = json.loads((Path(__file__).resolve().parents[2] / "meteor_align/locales/en.json").read_text("utf-8"))
+        for zh, en in (PRECISION_MARKERS, EDGE_MARKERS):
+            keys = [k for k in catalog if k.startswith(zh)]
+            self.assertTrue(keys, zh)
+            for key in keys:
+                self.assertTrue(catalog[key].startswith(en), (key, catalog[key]))

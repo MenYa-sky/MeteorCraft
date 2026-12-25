@@ -1,4 +1,5 @@
 """Panorama export settings and target sampling on a fixed composition."""
+from .i18n import tr
 import re
 import numpy as np
 
@@ -11,24 +12,24 @@ DEFAULTS = dict(percent=100, width=None, format="tiff", bits=16, color="source",
 
 def normalize(options=None):
     if options is not None and (not isinstance(options, dict) or set(options) - DEFAULTS.keys()):
-        raise ValueError("无法识别全景导出规格。")
+        raise ValueError(tr("无法识别全景导出规格。"))
     values = {**DEFAULTS, **(options or {})}
     if type(values["percent"]) is not int or values["percent"] not in (25, 50, 100):
-        raise ValueError("请选择 25%、50%、100% 或自定义宽度。")
+        raise ValueError(tr("请选择 25%、50%、100% 或自定义宽度。"))
     width = values["width"]
     if width is not None and (type(width) is not int or width < 2):
-        raise ValueError("自定义宽度须为至少 2 的整数。")
+        raise ValueError(tr("自定义宽度须为至少 2 的整数。"))
     if values["acceleration"] not in ("auto", "cpu"):
-        raise ValueError("请选择自动或仅 CPU 色彩转换。")
+        raise ValueError(tr("请选择自动或仅 CPU 色彩转换。"))
     fmt = values["format"]
     if fmt not in ("tiff", "png", "jpeg") or values["color"] not in ("source", "srgb"):
-        raise ValueError("导出格式或目标色彩空间无效。")
+        raise ValueError(tr("导出格式或目标色彩空间无效。"))
     if type(values["bits"]) is not int or values["bits"] not in ((8, 16) if fmt == "tiff" else (8,)):
-        raise ValueError("TIFF 支持 8 或 16 位，PNG 和 JPEG 分享图使用 8 位。")
+        raise ValueError(tr("TIFF 支持 8 或 16 位，PNG 和 JPEG 分享图使用 8 位。"))
     if type(values["quality"]) is not int or not 1 <= values["quality"] <= 100:
-        raise ValueError("JPEG 质量须为 1–100。")
+        raise ValueError(tr("JPEG 质量须为 1–100。"))
     if not isinstance(values["background"], str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", values["background"]):
-        raise ValueError("请选择有效的 JPEG 背景颜色。")
+        raise ValueError(tr("请选择有效的 JPEG 背景颜色。"))
     values["background"] = values["background"].upper()
     return values
 
@@ -94,7 +95,7 @@ def output_canvas(canvas, options):
     if canvas.pixel_cells:
         unit = 3 if canvas.size[0] * 2 == canvas.size[1] * 3 else 2
         if values["width"] and width % unit:
-            raise ValueError(f"当前投影的导出宽度须为 {unit} 的倍数。")
+            raise ValueError(tr("当前投影的导出宽度须为 {unit} 的倍数。", unit=unit))
         width = max(unit, round(width / unit) * unit)
         height = round(width * h / w)
     if [width, height] == canvas.size:

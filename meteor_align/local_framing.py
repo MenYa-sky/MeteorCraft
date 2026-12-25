@@ -1,4 +1,5 @@
 """投影后的统一画布变换；所有源图和地景使用同一个逆变换。"""
+from .i18n import tr
 import numpy as np
 
 DEFAULTS=dict(rotation=0.,zoom=1.,vertical=0.,left=0.,right=0.,top=0.,bottom=0.)
@@ -7,11 +8,11 @@ DEFAULTS=dict(rotation=0.,zoom=1.,vertical=0.,left=0.,right=0.,top=0.,bottom=0.)
 class FramedCanvas:
     def __init__(self,base,values):
         self.base=base;self.values={**DEFAULTS,**values};v=self.values
-        if set(v)!=set(DEFAULTS) or not np.isfinite(list(v.values())).all():raise ValueError('构图参数无效')
-        if abs(v['rotation'])>180 or not .5<=v['zoom']<=3 or abs(v['vertical'])>50:raise ValueError('旋转、缩放或上下位置超出范围')
-        if any(not 0<=v[k]<=45 for k in ('left','right','top','bottom')):raise ValueError('每边裁剪范围为 0–45%')
+        if set(v)!=set(DEFAULTS) or not np.isfinite(list(v.values())).all():raise ValueError(tr('构图参数无效'))
+        if abs(v['rotation'])>180 or not .5<=v['zoom']<=3 or abs(v['vertical'])>50:raise ValueError(tr('旋转、缩放或上下位置超出范围'))
+        if any(not 0<=v[k]<=45 for k in ('left','right','top','bottom')):raise ValueError(tr('每边裁剪范围为 0–45%'))
         from .projection_family import family_of
-        if family_of(base)=='cubemap' and v!=DEFAULTS:raise ValueError('立方体六面展开保持完整 3:2 排列；请重置裁剪、旋转与缩放，朝向可用球面控制调整。')
+        if family_of(base)=='cubemap' and v!=DEFAULTS:raise ValueError(tr('立方体六面展开保持完整 3:2 排列；请重置裁剪、旋转与缩放，朝向可用球面控制调整。'))
         angle=np.deg2rad(v['rotation']);self.matrix=np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
         w,h=base.size;self.center=(np.array(base.size)-1)/2
         corners=np.array([[0,0],[w-1,0],[0,h-1],[w-1,h-1]])
@@ -23,7 +24,7 @@ class FramedCanvas:
         self.crop=np.array([v['left']/100*span[0],v['top']/100*span[1]])
         extent=span*np.array([1-(v['left']+v['right'])/100,1-(v['top']+v['bottom'])/100])
         self.size=(np.ceil(extent).astype(int)+1).tolist()
-        if min(self.size)<2 or np.prod(self.size)>6000000:raise ValueError('裁剪画布无效或过大')
+        if min(self.size)<2 or np.prod(self.size)>6000000:raise ValueError(tr('裁剪画布无效或过大'))
 
     def from_base(self,p):
         # Fixed 2D transforms should not launch threaded BLAS from a render worker.
@@ -44,4 +45,4 @@ class FramedCanvas:
 
 
 def framing_notice(v):
-    return '缩放、上下移动或裁剪可能截去天空／地景，未来流星也采用相同边界。' if v['zoom']>1 or v['vertical'] or any(v[k] for k in ('left','right','top','bottom')) else '当前未主动裁边；空缺保留透明。'
+    return tr('缩放、上下移动或裁剪可能截去天空／地景，未来流星也采用相同边界。') if v['zoom']>1 or v['vertical'] or any(v[k] for k in ('left','right','top','bottom')) else tr('当前未主动裁边；空缺保留透明。')

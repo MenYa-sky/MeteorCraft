@@ -3,6 +3,7 @@
 Inputs are geometrically aligned linear RGB in [0,1]. No spatial resampling,
 alpha changes, multiplicative contrast scaling or pointwise base replacement.
 """
+from .i18n import tr
 import numpy as np
 import cv2
 
@@ -20,9 +21,9 @@ def linear_to_srgb(rgb):
 def fit_background_offset(source,base,valid,selection):
     """Use cell medians and robust planar regression; withhold every fifth cell."""
     if source.shape!=base.shape or source.shape[:2]!=selection.shape or valid.shape!=selection.shape:
-        raise ValueError('背景匹配输入画布尺寸不一致')
+        raise ValueError(tr('背景匹配输入画布尺寸不一致'))
     yy,xx=np.nonzero(selection)
-    if not len(xx):raise ValueError('流星选区为空')
+    if not len(xx):raise ValueError(tr('流星选区为空'))
     h,w=selection.shape
     x0=max(0,int(xx.min())-65);x1=min(w,int(xx.max())+66)
     y0=max(0,int(yy.min())-65);y1=min(h,int(yy.max())+66)
@@ -44,9 +45,9 @@ def fit_background_offset(source,base,valid,selection):
             # Median backgrounds independently: star brightness differs by exposure.
             values.append(np.median(b[top:top+12,left:left+12][m],axis=0)-np.median(a[top:top+12,left:left+12][m],axis=0))
     X=np.asarray(design);Y=np.asarray(values)
-    if len(X)<20 or np.linalg.matrix_rank(X)<3:raise ValueError('选区外有效背景不足，保留原图层等待人工处理')
+    if len(X)<20 or np.linalg.matrix_rank(X)<3:raise ValueError(tr('选区外有效背景不足，保留原图层等待人工处理'))
     hold=np.arange(len(X))%5==0;coeff=np.zeros((3,3));train=~hold
-    if np.linalg.cond(X[train])>30:raise ValueError('背景样本分布不充分，拒绝外推')
+    if np.linalg.cond(X[train])>30:raise ValueError(tr('背景样本分布不充分，拒绝外推'))
     for channel in range(3):
         weights=np.ones(train.sum())
         for _ in range(8):
@@ -56,7 +57,7 @@ def fit_background_offset(source,base,valid,selection):
             weights=np.minimum(1,1.5*sigma/np.maximum(np.abs(residual),1e-8))
     predicted=X[hold]@coeff
     original=np.median(np.abs(Y[hold]),axis=0);remaining=np.median(np.abs(Y[hold]-predicted),axis=0)
-    if np.any(remaining>original+1e-4):raise ValueError('背景保留样本未改善，拒绝采用')
+    if np.any(remaining>original+1e-4):raise ValueError(tr('背景保留样本未改善，拒绝采用'))
     return dict(coefficients=coeff.tolist(),center=center.tolist(),scale=scale,
         sample_cells=len(X),heldout_cells=int(hold.sum()),before_median_abs=original.tolist(),after_median_abs=remaining.tolist(),
         method='linear RGB additive plane from selection-excluded cell medians; robust fit; fixed heldout cells')

@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import read_image
-"""有重叠星场的相对对齐与选区导出；全景绝对模型由后续适配器接入。"""
+tr("""有重叠星场的相对对齐与选区导出；全景绝对模型由后续适配器接入。""")
 
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def align(source_path, reference_path):
     source, reference = read_image(source_path), read_image(reference_path)
     sp, tp = _relative_points(source), _relative_points(reference)
     if min(len(sp), len(tp)) < 24:
-        raise ValueError(f'可靠星点不足：素材 {len(sp)}，目标 {len(tp)}，需要人工辅助匹配')
+        raise ValueError(tr("可靠星点不足：素材 {v0}，目标 {v1}，需要人工辅助匹配", v0=len(sp), v1=len(tp)))
     if source.shape[2] == 4 or reference.shape[2] == 4:
         # Use original-pixel catalogs so transparent holes and checkerboard
         # display pixels cannot participate in the coarse correspondence.
@@ -94,13 +95,13 @@ def align(source_path, reference_path):
     valid = (distances < 16) & (reverse[indices] == np.arange(len(sp)))
     sp, tp = sp[valid], tp[indices[valid]]
     if len(sp) < 24:
-        raise ValueError(f'可靠星点对不足：{len(sp)}，需要人工辅助校准')
+        raise ValueError(tr("可靠星点对不足：{v0}，需要人工辅助校准", v0=len(sp)))
     # 固定划分保留点，保留点不参与拟合及后续模型选择。
     holdout = np.arange(len(sp)) % 4 == 0
     cv2.setRNGSeed(20261109)
     matrix, inliers = cv2.findHomography(sp[~holdout], tp[~holdout], cv2.RANSAC, 3.0)
     if matrix is None or inliers.sum() < 16:
-        raise ValueError('星点不足以建立稳定投影变换')
+        raise ValueError(tr('星点不足以建立稳定投影变换'))
     errors = np.linalg.norm(transform_points(matrix, sp[holdout]) - tp[holdout], axis=1)
     metrics = {
         'paired_stars': len(sp), 'fit_inliers': int(inliers.sum()), 'holdout_stars': int(holdout.sum()),
@@ -114,13 +115,13 @@ def align(source_path, reference_path):
 def selection_alpha(size, polygons, feather_px, expansion_px=0):
     """按原图像素先外扩再羽化；预览、范围预检和导出共享此定义。"""
     if not isinstance(expansion_px, (int, np.integer)) or not 0 <= expansion_px <= 200:
-        raise ValueError('选区外扩必须为 0–200 的整数像素')
+        raise ValueError(tr('选区外扩必须为 0–200 的整数像素'))
     width, height = size
     mask = np.zeros((height, width), np.uint8)
     for polygon in polygons:
         cv2.fillPoly(mask, [np.rint(polygon).astype(np.int32)], 1)
     if not mask.any():
-        raise ValueError('选区未覆盖源图')
+        raise ValueError(tr('选区未覆盖源图'))
     if expansion_px:
         mask = (distance_transform_edt(mask == 0) <= expansion_px).astype(np.uint8)
     alpha = mask.astype(np.float32) if feather_px == 0 else np.minimum(cv2.distanceTransform(mask, cv2.DIST_L2, 5)/feather_px, 1)
@@ -176,7 +177,7 @@ def export_region(source_path, matrix, target_size, polygons, feather_px, rgba_p
     """预乘后重采样，再还原直通颜色，避免透明边缘黑边；蒙版取相同 alpha。"""
     rgba_path, mask_path = Path(rgba_path), Path(mask_path)
     if rgba_path.exists() or mask_path.exists():
-        raise FileExistsError('导出目标已存在，请选择新的输出目录')
+        raise FileExistsError(tr('导出目标已存在，请选择新的输出目录'))
     prepared = prepare_region(source_path, matrix, polygons, feather_px, expansion_px)
     width, height = target_size
     rgba_path.parent.mkdir(parents=True, exist_ok=True)
@@ -188,7 +189,7 @@ def export_region(source_path, matrix, target_size, polygons, feather_px, rgba_p
         nonzero = 0
         for top, rgb, a in region_tiles(prepared, target_size):
             if cancelled and cancelled():
-                raise InterruptedError('相对图层输出已停止')
+                raise InterruptedError(tr('相对图层输出已停止'))
             rows = len(a)
             np.divide(rgb, a[:, :, None], out=rgb, where=a[:, :, None] > 1e-6)
             rgb[a <= 1e-6] = 0
@@ -211,16 +212,16 @@ def export_merged(sources, target_size, rgba_path, mask_path, progress=None, can
     """按列表顺序正常透明合成，后项在上；底图像素不参与输出。"""
     sources = [item for item in sources if item.get('enabled', True)]
     if not sources:
-        raise ValueError('请至少勾选一份素材')
+        raise ValueError(tr('请至少勾选一份素材'))
     rgba_path, mask_path = Path(rgba_path), Path(mask_path)
     partial = rgba_path.with_name(rgba_path.name + '.partial')
     mask_partial = mask_path.with_name(mask_path.name + '.partial')
     if any(path.exists() for path in (rgba_path, mask_path, partial, mask_partial)):
-        raise FileExistsError('导出目标已存在，请选择新的输出目录')
+        raise FileExistsError(tr('导出目标已存在，请选择新的输出目录'))
     width, height = target_size
     # 普通 TIFF 便于后期软件读取；超大画布在开始写入前给出明确限制。
     if width * height * 8 >= 4_000_000_000:
-        raise ValueError('合并层超过当前普通 TIFF 大小限制，需后续 PSB／大图输出支持')
+        raise ValueError(tr('合并层超过当前普通 TIFF 大小限制，需后续 PSB／大图输出支持'))
     rgba_path.parent.mkdir(parents=True, exist_ok=True)
     rgba = tifffile.memmap(partial, shape=(height, width, 4), dtype=np.uint16,
                           photometric='rgb', extrasamples='unassalpha', metadata=None)
@@ -229,9 +230,9 @@ def export_merged(sources, target_size, rgba_path, mask_path, progress=None, can
         rgba[:] = 0
         for index, item in enumerate(sources):
             if cancelled and cancelled():
-                raise InterruptedError('合并已停止，未生成完整流星合并层；请重新导出')
+                raise InterruptedError(tr('合并已停止，未生成完整流星合并层；请重新导出'))
             if progress:
-                progress(f"合并 {index+1}/{len(sources)}  {item['id']}")
+                progress(tr("合并 {v0}/{v1}  {v2}", v0=index + 1, v1=len(sources), v2=item['id']))
             mapping = mapping_factory(item) if mapping_factory else np.asarray(item['matrix'])
             prepared = prepare_region(item['path'], mapping, item['polygons'], item['feather_px'], item.get('expansion_px', 0))
             nonzero = 0
@@ -254,7 +255,7 @@ def export_merged(sources, target_size, rgba_path, mask_path, progress=None, can
             results.append({'id': item['id'], 'canvas_status': 'outside' if nonzero == 0 else 'clipped' if outside.any() else 'inside', 'alpha_pixels': nonzero})
             del prepared
         if cancelled and cancelled():
-            raise InterruptedError('合并已停止，未生成完整流星合并层；请重新导出')
+            raise InterruptedError(tr('合并已停止，未生成完整流星合并层；请重新导出'))
         output_mask = tifffile.memmap(mask_partial, shape=(height, width), dtype=np.uint16, photometric='minisblack', metadata=None)
         try:
             for top in range(0, height, 256):

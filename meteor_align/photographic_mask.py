@@ -1,5 +1,6 @@
 """Project-bound soft adjustment of the existing sky/ground photographic mix."""
 
+from .i18n import tr
 import math
 
 import cv2
@@ -19,16 +20,16 @@ def normalize(record):
         return None
     if (not isinstance(record, dict) or set(record) - {'version', 'brushes', 'inputs_digest', 'wire_details', 'source_background', 'coordinate_frame'}
             or type(record.get('version')) is not int or record['version'] != 1):
-        raise ValueError('天地蒙版格式无效。')
+        raise ValueError(tr('天地蒙版格式无效。'))
     from .relative_panorama import canvas_frame_name
 
     frame = record.get('coordinate_frame', 'ICRS')
     if not canvas_frame_name(frame):
-        raise ValueError('天地蒙版坐标系无效。')
+        raise ValueError(tr('天地蒙版坐标系无效。'))
     digest = record.get('inputs_digest')
     if digest is not None and (not isinstance(digest, str) or len(digest) != 64
                                or any(char not in '0123456789abcdef' for char in digest)):
-        raise ValueError('天地蒙版底图绑定无效。')
+        raise ValueError(tr('天地蒙版底图绑定无效。'))
     wires = []
     if 'wire_details' in record:
         from .wire_detail import normalize_records
@@ -39,20 +40,20 @@ def normalize(record):
         background = normalize_records(record['source_background'])
     brushes = record.get('brushes', [] if wires or background else None)
     if not isinstance(brushes, list) or len(brushes) > MAX_BRUSHES:
-        raise ValueError(f'天地蒙版最多保留 {MAX_BRUSHES} 处调整。')
+        raise ValueError(tr("天地蒙版最多保留 {MAX_BRUSHES} 处调整。", MAX_BRUSHES=MAX_BRUSHES))
     clean = []
     for brush in brushes:
         if not isinstance(brush, dict) or set(brush) != {'direction', 'radius_rad', 'bias'}:
-            raise ValueError('天地蒙版选区无效。')
+            raise ValueError(tr('天地蒙版选区无效。'))
         direction = brush['direction']
         radius, bias = brush['radius_rad'], brush['bias']
         if not isinstance(direction, list) or len(direction) != 3 or any(
             type(value) not in (int, float) or not -2 <= value <= 2
             for value in [*direction, radius, bias]
         ):
-            raise ValueError('天地蒙版坐标或强度无效。')
+            raise ValueError(tr('天地蒙版坐标或强度无效。'))
         if abs(math.hypot(*direction) - 1) > 1e-7 or not 1e-7 <= radius <= .35 or not 0 < abs(bias) <= 1:
-            raise ValueError('天地蒙版坐标、半径或强度超出范围。')
+            raise ValueError(tr('天地蒙版坐标、半径或强度超出范围。'))
         clean.append(dict(direction=list(map(float, direction)), radius_rad=float(radius), bias=float(bias)))
     if not clean and not wires and not background:
         return None
@@ -73,21 +74,21 @@ def normalize_for_canvas(record, canvas):
 
     normalized = normalize(record)
     if normalized and normalized.get('coordinate_frame', 'ICRS') != coordinate_frame(canvas):
-        raise ValueError('天地蒙版与当前底图坐标系不一致，请使用当前底图重新编辑蒙版。')
+        raise ValueError(tr('天地蒙版与当前底图坐标系不一致，请使用当前底图重新编辑蒙版。'))
     return normalized
 
 
 def brush_at(canvas, roi, size, point, radius_px, bias):
     """Convert a click on the signed native-density detail crop to a sphere."""
     if len(point) != 2 or not np.isfinite(point).all() or np.any(np.asarray(point) < 0) or np.any(np.asarray(point) > 1):
-        raise ValueError('请选择检查图内的位置。')
+        raise ValueError(tr('请选择检查图内的位置。'))
     if type(radius_px) is not int or not MIN_RADIUS_PX <= radius_px <= MAX_RADIUS_PX:
-        raise ValueError('天地蒙版半径超出范围。')
+        raise ValueError(tr('天地蒙版半径超出范围。'))
     w, h = np.asarray(size) - 1
     x, y, width, height = roi
     center = (np.asarray([x, y]) + np.asarray(point) * [width, height]) * (np.asarray(canvas.size) - 1)
     if np.any(center < 0) or np.any(center > np.asarray(canvas.size) - 1):
-        raise ValueError('此处位于原尺寸画布之外。')
+        raise ValueError(tr('此处位于原尺寸画布之外。'))
     step = np.asarray([width, height]) * (np.asarray(canvas.size) - 1) / [w, h]
     offset = step * radius_px
     probes = np.asarray([center, center + [offset[0], 0], center + [0, offset[1]]])

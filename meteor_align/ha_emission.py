@@ -1,4 +1,5 @@
 """Extract diffuse excess in the encoded intensity space of a finished Hα TIFF."""
+from .i18n import tr
 from dataclasses import dataclass, replace
 
 import cv2
@@ -8,7 +9,7 @@ from scipy import ndimage
 
 def _check(cancelled):
     if cancelled and cancelled():
-        raise InterruptedError('已取消 Hα 处理')
+        raise InterruptedError(tr('已取消 Hα 处理'))
 
 
 def _proxy(pixels, cancelled, *, rgb_peak=False):

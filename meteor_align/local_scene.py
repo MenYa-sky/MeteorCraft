@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import normalize, validate_page
-"""局部天空与地景：独立姿态、完整覆盖及透明输出。"""
+tr("""局部天空与地景：独立姿态、完整覆盖及透明输出。""")
 from pathlib import Path
 import json
 import numpy as np
@@ -25,15 +26,15 @@ def solve_ground(project, graph, probabilities):
         with tifffile.TiffFile(item['path']) as image:shapes.add(tuple(image.pages[0].shape[:2]))
         metadata=frame_metadata(item['path']);equipment.add((metadata.get('camera'),metadata.get('focal_mm')))
     if len(shapes)!=1 or len(equipment)!=1:
-        raise ValueError('当前局部地景求解需同相机、同焦距、同尺寸素材；多镜头请先分别建立镜头模型')
+        raise ValueError(tr('当前局部地景求解需同相机、同焦距、同尺寸素材；多镜头请先分别建立镜头模型'))
     known={i for i,v in enumerate(items) if model_current(v.get('astrometry'),v['path']) and v['content_role']=='mixed'}
-    if not known:raise ValueError('需要至少一份已校准的混合照片作为地景朝向参考')
+    if not known:raise ValueError(tr('需要至少一份已校准的混合照片作为地景朝向参考'))
     edges=graph['edges'];degree={i:sum(e['source']==i or e['target']==i for e in edges) for i in known}
     anchor=max(known,key=lambda i:degree[i]);t0=frame_metadata(items[anchor]['path'])['time_seconds']
     priors={}
     for i in known:
         t=frame_metadata(items[i]['path'])['time_seconds']
-        if t is None or t0 is None:raise ValueError('地景时刻统一需要同一相机有效拍摄时间')
+        if t is None or t0 is None:raise ValueError(tr('地景时刻统一需要同一相机有效拍摄时间'))
         earth=Rotation.from_rotvec([0,0,2*np.pi*(t-t0)/86164.0905]).as_matrix()
         priors[i]=np.array(items[i]['astrometry']['payload']['frame_pose']['icrs_to_camera'])@earth
     reflection=np.diag([1.,1.,-1.]) if np.linalg.det(priors[anchor])<0 else np.eye(3)
@@ -55,7 +56,7 @@ def solve_ground(project, graph, probabilities):
             if i!=anchor:values.extend(2*Rotation.from_matrix(rr[i]@r.T).as_rotvec())
         return values
     x=np.concatenate([Rotation.from_matrix(poses[i]).as_rotvec() for i in slots]);fit=least_squares(residual,x,loss='soft_l1',f_scale=np.deg2rad(.1),max_nfev=80)
-    if not fit.success:raise ValueError('地景姿态优化未收敛，不发布合成结果')
+    if not fit.success:raise ValueError(tr('地景姿态优化未收敛，不发布合成结果'))
     rr=unpack(fit.x);checks=[]
     for e in active:
         errors=angular_errors(camera_rays(e['check_a'],graph['intrinsics']),camera_rays(e['check_b'],graph['intrinsics']),rr[e['target']]@rr[e['source']].T)
@@ -67,7 +68,7 @@ def local_canvas(project,ground,width):
     sky=[v for v in project['sources'] if v.get('content_role')!='ground' and model_current(v.get('astrometry'),v['path'])]
     located=[frame_coverage(v) for v in sky]
     footprints=[v for v in located if v['boundary_icrs_deg']]
-    if not located or (not footprints and not ground['poses']):raise ValueError('没有可渲染的天空或地景覆盖')
+    if not located or (not footprints and not ground['poses']):raise ValueError(tr('没有可渲染的天空或地景覆盖'))
     direction=vectors(np.array([v['center_icrs_deg'] for v in footprints or located])).mean(0);direction/=np.linalg.norm(direction)
     center=[float(np.rad2deg(np.arctan2(direction[1],direction[0]))%360),float(np.rad2deg(np.arcsin(direction[2])))]
     # 以地景参考图的图像上方确定展示朝向，不更改星空校准。
@@ -86,7 +87,7 @@ def local_canvas(project,ground,width):
     xy=base.sky_to_pixel_points(np.concatenate(allsky));xy=xy[np.isfinite(xy).all(1)]
     low=xy.min(0);high=xy.max(0);padding=(high-low)*.015;low-=padding;high+=padding
     scale=(high[0]-low[0])/(width-1);height=int(np.ceil((high[1]-low[1])/scale))+1
-    if height*width>80000000:raise ValueError('覆盖画布过大，需要先调整构图中心')
+    if height*width>80000000:raise ValueError(tr('覆盖画布过大，需要先调整构图中心'))
     return StereoCanvas(center,low,scale,[width,height],rotation,mirror_x=True)
 
 
@@ -94,7 +95,7 @@ def mapped_grid(model,canvas,step=12):
     """规则网格插值，独立单元中心检查源像素误差，不合格自动加密。"""
     from .relative_panorama import coordinate_frame
     if coordinate_frame(model) != coordinate_frame(canvas):
-        raise ValueError('天空来源与画布的坐标系不一致')
+        raise ValueError(tr('天空来源与画布的坐标系不一致'))
     w,h=canvas.size
     from .projection_family import family_of
     if family_of(canvas) is not None or coordinate_frame(model) != 'ICRS':
@@ -121,4 +122,4 @@ def mapped_grid(model,canvas,step=12):
         errors=np.linalg.norm(dense[points[:,1],points[:,0]]-exact,axis=1)[valid]
         if len(errors) and errors.max()<=.5:return dense,dict(grid_spacing=spacing,check_count=len(errors),max_source_px=float(errors.max()))
         if spacing==1:return dense,dict(grid_spacing=1,check_count=len(errors),max_source_px=float(errors.max()) if len(errors) else None)
-    raise RuntimeError('采样网格失败')
+    raise RuntimeError(tr('采样网格失败'))

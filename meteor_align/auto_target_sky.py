@@ -1,4 +1,5 @@
 """An unconfirmed target-sky matte from the adopted image itself."""
+from .i18n import tr
 from pathlib import Path
 
 import cv2
@@ -27,7 +28,7 @@ def _predict(rgb):
     with sky_segment._lock:
         value = sky_segment._infer(np.ascontiguousarray(blob),False).copy()
     if not sky_segment._valid_mask(value):
-        raise ValueError("天空模型输出无效。")
+        raise ValueError(tr("天空模型输出无效。"))
     return value
 
 
@@ -83,7 +84,7 @@ def _whole(rgb, valid, cancelled):
     xx = np.flatnonzero(valid.any(axis=0))
     yy = np.flatnonzero(valid.any(axis=1))
     if len(xx)<8 or len(yy)<8:
-        raise ValueError("底图有效覆盖太小，无法自动确认天空。")
+        raise ValueError(tr("底图有效覆盖太小，无法自动确认天空。"))
     crop = np.s_[yy[0]:yy[-1]+1,xx[0]:xx[-1]+1]
     selected = valid[crop]
     if selected.all():
@@ -95,7 +96,7 @@ def _whole(rgb, valid, cancelled):
         coverage = cv2.resize(valid32,tuple(_SIZE),interpolation=cv2.INTER_AREA)
         support = coverage>=.25
         if support.mean()<.15:
-            raise ValueError("底图透明区域过多，无法自动确认天空。")
+            raise ValueError(tr("底图透明区域过多，无法自动确认天空。"))
         mixed = cv2.resize(rgb[crop]*valid32[...,None],tuple(_SIZE),interpolation=cv2.INTER_AREA)
         sample = np.zeros_like(mixed)
         np.divide(mixed,coverage[...,None],out=sample,where=support[...,None])
@@ -130,7 +131,7 @@ def _separate(rgb, valid, probability, peak, low, views, cancelled, *, radial=Fa
     lab = cv2.cvtColor(rgb,cv2.COLOR_RGB2LAB)
     sky = valid&(views>0)&(probability>.90)&(peak>.97)
     if sky.sum() < max(32,.005*valid.sum()):
-        raise ValueError("没有足够一致的天空证据。请导入人工确认的天空遮罩。")
+        raise ValueError(tr("没有足够一致的天空证据。请导入人工确认的天空遮罩。"))
     sky_b = lab[...,2][sky]
     warm = lab[...,2] > np.percentile(sky_b,75)+3
     model_ground = valid & (views > 0) & (probability < .025) & (peak < .06)
@@ -140,7 +141,7 @@ def _separate(rgb, valid, probability, peak, low, views, cancelled, *, radial=Fa
     if cool_foreground:
         ground = model_ground & (views >= 2) if radial else model_ground
     if ground.sum() < minimum:
-        raise ValueError("没有足够独立的前景证据。请导入人工确认的天空遮罩。")
+        raise ValueError(tr("没有足够独立的前景证据。请导入人工确认的天空遮罩。"))
     p_color,density = _color_density(lab,sky,ground)
     check(cancelled)
     model = _log_odds(probability,.12)*.70
@@ -149,7 +150,7 @@ def _separate(rgb, valid, probability, peak, low, views, cancelled, *, radial=Fa
     confident_sky = sky&(p_color>.65)
     confident_ground = ground&(p_color<.30)
     if confident_sky.sum()<32 or confident_ground.sum()<32:
-        raise ValueError("颜色和天空模型的证据不一致。请导入人工确认的天空遮罩。")
+        raise ValueError(tr("颜色和天空模型的证据不一致。请导入人工确认的天空遮罩。"))
     labels = np.full(valid.shape,cv2.GC_BGD,np.uint8)
     labels[valid] = cv2.GC_PR_BGD
     labels[valid&(estimate>0)] = cv2.GC_PR_FGD
@@ -172,7 +173,7 @@ def _separate(rgb, valid, probability, peak, low, views, cancelled, *, radial=Fa
     if cool_foreground:
         uncertain |= valid & ((views == 0) | (sky & ~cut) | (model_ground & cut))
     if not np.any(valid&~uncertain):
-        raise ValueError("底图没有可确认的自动分割区域。请导入人工确认的天空遮罩。")
+        raise ValueError(tr("底图没有可确认的自动分割区域。请导入人工确认的天空遮罩。"))
     return cut.astype(np.uint8)*255,uncertain.astype(np.uint8)*255
 
 
@@ -199,13 +200,13 @@ def _generate(record, cancelled, *, meteors, saved=None):
     path = Path(record["image"])
     stamp = signature(path)
     if record.get("image_signature")!=stamp:
-        raise ValueError("采用底图已变化，请重新采用。")
+        raise ValueError(tr("采用底图已变化，请重新采用。"))
     with tifffile.TiffFile(path) as tif:
         page = tif.pages[0]
         if list(page.shape[:2][::-1])!=list(record["size"]) or len(page.shape)!=3 or page.shape[-1] not in (3,4):
-            raise ValueError("采用底图尺寸或颜色通道不支持。")
+            raise ValueError(tr("采用底图尺寸或颜色通道不支持。"))
         if page.dtype not in (np.dtype("uint8"),np.dtype("uint16")):
-            raise ValueError("采用底图位深不支持。")
+            raise ValueError(tr("采用底图位深不支持。"))
         external = record.get("flavor") == "external"
         with tiff_codec_errors():
             if external:
@@ -278,10 +279,10 @@ def _generate(record, cancelled, *, meteors, saved=None):
     except InterruptedError:
         raise
     except (cv2.error,OSError,RuntimeError,MemoryError) as error:
-        raise ValueError("无法生成天空遮罩。请导入人工确认的遮罩。") from error
+        raise ValueError(tr("无法生成天空遮罩。请导入人工确认的遮罩。")) from error
     check(cancelled)
     if signature(path)!=stamp:
-        raise ValueError("采用底图在计算遮罩期间发生变化。")
+        raise ValueError(tr("采用底图在计算遮罩期间发生变化。"))
     return result
 
 

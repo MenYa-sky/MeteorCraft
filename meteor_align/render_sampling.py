@@ -1,4 +1,5 @@
 """Bounded coordinate blocks; interpolation and source feathering are unchanged."""
+from .i18n import tr
 import numpy as np
 import cv2
 from .blend_weights import feather_weights
@@ -7,7 +8,7 @@ from .blend_weights import feather_weights
 def ground_coordinates(canvas, ground, source_id, rows=128):
     from .relative_panorama import coordinate_frame
     if coordinate_frame(canvas) != ground.get('coordinate_frame', 'ICRS'):
-        raise ValueError('地景来源与画布的坐标系不一致')
+        raise ValueError(tr('地景来源与画布的坐标系不一致'))
     from .catalog_solver import vectors
     from .ground_camera import pixels
     from .performance import ordered_map

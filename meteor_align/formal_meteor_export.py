@@ -1,4 +1,5 @@
 """Formal, bounded-memory meteor pair export from the adopted panorama composition."""
+from .i18n import tr
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
@@ -42,7 +43,7 @@ def reviewed_plan(project, *, preview=False, base_only=False):
         check_migrated_sources(project)
     record = project.get("meteorcraft_ui", {}).get("selected_reference", {})
     if record.get("flavor") not in ("desktop_stitch", "external") or record["image"] != project.get("reference"):
-        raise ValueError("请先选择流星底图。")
+        raise ValueError(tr("请先选择流星底图。"))
     chart, pto, dependencies = geometry(record)
     identity = base_identity(record, chart, dependencies)
     external = Path(record["image"]) if record["flavor"] == "external" else None
@@ -55,7 +56,7 @@ def reviewed_plan(project, *, preview=False, base_only=False):
         observed.extend(effect_inputs(plan.ha_effect))
     if preview and base_only:
         if signature(record["image"]) != observed[0]:
-            raise ValueError("已采用底图发生变化。")
+            raise ValueError(tr("已采用底图发生变化。"))
         return plan
     for row in project.get("sources", []):
         if row.get("usage") not in ("meteor", "both") or not row.get("meteor_enabled", row.get("enabled", True)):
@@ -66,13 +67,13 @@ def reviewed_plan(project, *, preview=False, base_only=False):
         if polygons:
             pair = binding(row["path"], record["image"])
             if not current_alignment(row, pair, identity):
-                raise ValueError(f"{row['id']} 的定位已变化，请重新对齐。")
+                raise ValueError(tr("{v0} 的定位已变化，请重新对齐。", v0=row['id']))
             observed.append(pair[1])
             plan.sources.append((row["path"], model, polygons))
     if not plan.sources:
-        raise ValueError("请先在流星原片上确认至少一个保留选区。")
+        raise ValueError(tr("请先在流星原片上确认至少一个保留选区。"))
     if any(signature(s[0]) != s for s in observed):
-        raise ValueError("底图或素材已变化，请重新核对。")
+        raise ValueError(tr("底图或素材已变化，请重新核对。"))
     plan.sky = target_sky.load_meteor_mask(project, formal=not preview)
     return plan
 
@@ -143,7 +144,7 @@ def _signals(plan, size, storage, icc, adobe, block, progress, cancelled):
     has_unclipped_sky = False
     for index, (path, model, polygons) in enumerate(scaled_sources(plan, size)):
         check(cancelled)
-        report_stage(progress, 100*index/len(plan.sources), f"投影流星选区 · {Path(path).name}")
+        report_stage(progress, 100*index/len(plan.sources), tr("投影流星选区 · {v0}", v0=Path(path).name))
         regions = []
         for polygon in polygons:
             boxes, clipped = projected_regions(polygon, model, size)
@@ -173,9 +174,9 @@ def _signals(plan, size, storage, icc, adobe, block, progress, cancelled):
                     for bx in range(x.start//bw, (x.stop-1)//bw+1):
                         items[by,bx].append(entry)
             if not visible and not clipped:
-                raise ValueError("保留选区没有覆盖正式画布，请核对流星位置。")
+                raise ValueError(tr("保留选区没有覆盖正式画布，请核对流星位置。"))
     if has_unclipped_sky and not has_signal:
-        raise ValueError("选区内没有高于背景的轨迹信号，请检查选区。")
+        raise ValueError(tr("选区内没有高于背景的轨迹信号，请检查选区。"))
     return items
 
 
@@ -187,9 +188,9 @@ def _segments(tif, signals, storage, layer_only, block, adobe, progress, cancell
     columns = (width+bw-1)//bw
     blanks = {}
     last = -1
-    title = "写出流星透明层" if layer_only else "写出流星合成图"
+    title = tr("写出流星透明层") if layer_only else tr("写出流星合成图")
     if base_only:
-        title = "写出全景底图"
+        title = tr("写出全景底图")
     for index, (offset, count) in enumerate(zip(page.dataoffsets, page.databytecounts)):
         check(cancelled)
         percent = index * 100 // len(page.dataoffsets)
@@ -263,7 +264,7 @@ def write_pair(base_path, plan, options, work, stage, progress, cancelled, inclu
         page = tif.pages[0]
         if (page.shape != (size[1],size[0],4) or page.dtype != np.uint16 or page.compression.name != "LZW"
                 or int(page.predictor) != 1 or tif.byteorder != "<" or int(page.planarconfig) != 1):
-            raise ValueError("正式底图的编码与流星双图不一致。")
+            raise ValueError(tr("正式底图的编码与流星双图不一致。"))
         profile, transfer = meteor_profile(page, bool(plan.external_image))
         tile = (page.tilelength,page.tilewidth) if page.is_tiled else None
         block = tile or (page.rowsperstrip,size[0])
@@ -290,34 +291,34 @@ def write_pair(base_path, plan, options, work, stage, progress, cancelled, inclu
             # Some writers consume exactly the expected segment count without
             # advancing once more to run the generator's final validation.
             next(iterator, None)
-            progress(f"读回核验 {filename}")
+            progress(tr("读回核验 {filename}", filename=filename))
             with tifffile.TiffFile(stage / filename) as result:
                 output = result.pages[0]
                 if (output.shape != page.shape or output.bitspersample != bits
                         or tuple(map(int, output.extrasamples)) != (2,)
                         or meteor_profile(output, bool(plan.external_image))[0] != profile):
-                    raise ValueError(f"{filename} 导出规格核验失败。")
+                    raise ValueError(tr("{filename} 导出规格核验失败。", filename=filename))
                 last = -1
                 for n, (decoded, _, _) in enumerate(output.segments(maxworkers=1, buffersize=8 * 1024 * 1024)):
                     percent = int(start + span*(.75 + .25*n/len(output.dataoffsets)))
                     if percent != last:
-                        report_stage(progress, percent, f"读回核验 {filename}")
+                        report_stage(progress, percent, tr("读回核验 {filename}", filename=filename))
                         last = percent
                     check(cancelled)
                     if decoded is None:
-                        raise ValueError(f"{filename} 图像数据不完整。")
+                        raise ValueError(tr("{filename} 图像数据不完整。", filename=filename))
 
 
 def export_pair(plan, options, directory, work_parent, progress, cancelled, *, include_base=False, stage_only=False, rendered_base=None):
     if options["format"] != "tiff" or options["bits"] not in (8, 16) or options["color"] != "source":
-        raise ValueError("正式流星双图需要原片色彩空间和 8/16 位 TIFF。")
+        raise ValueError(tr("正式流星双图需要原片色彩空间和 8/16 位 TIFF。"))
     directory = Path(directory)
     destination = directory / ((".meteorcraft-ready-" if stage_only else "流星双图-") + uuid4().hex[:12])
     work_bytes, output_bytes = requirements(plan, options, include_base)
     def verify_inputs():
         check(cancelled)
         if any(signature(s[0]) != s for s in plan.signatures):
-            raise ValueError("底图或素材已变化，请重新核对。")
+            raise ValueError(tr("底图或素材已变化，请重新核对。"))
     verify_inputs()
     with workspace(destination, work_parent, work_bytes, output_bytes, directory_output=True) as (work, stage):
         base = work / "base.tif"
@@ -330,7 +331,7 @@ def export_pair(plan, options, directory, work_parent, progress, cancelled, *, i
             render_base(ref, stitch.export_size(plan.native_size, options), work, base, portion(progress,1,68))
         elif plan.external_image:
             from .external_tiff import prepare_base
-            report_stage(progress, 1, "正在读取外部全景 TIFF。")
+            report_stage(progress, 1, tr("正在读取外部全景 TIFF。"))
             prepare_base(plan.external_image, base, stitch.export_size(plan.native_size, options), work, cancelled)
         else:
             rendering = work / "panorama"

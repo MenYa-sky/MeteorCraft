@@ -1,4 +1,5 @@
 """Fit and sample a native-pixel inverse grid from independently identified stars."""
+from .i18n import tr
 import base64
 from functools import lru_cache
 import zlib
@@ -13,7 +14,7 @@ class InsufficientCoverage(ValueError):
 
 def _check(cancelled):
     if cancelled():
-        raise InterruptedError("Hα 配准已停止。")
+        raise InterruptedError(tr("Hα 配准已停止。"))
 
 
 def _area(points):
@@ -52,15 +53,15 @@ def _corrector(predict, a, b, size):
 def _grid(payload, rows, cols):
     if not (isinstance(rows,int) and isinstance(cols,int) and
             2 <= rows <= 324 and 2 <= cols <= 324 and len(payload) < 1_200_000):
-        raise ValueError("逆网格尺寸或编码长度无效。")
+        raise ValueError(tr("逆网格尺寸或编码长度无效。"))
     expected = rows*cols*8
     decoder = zlib.decompressobj()
     try:
         raw = decoder.decompress(base64.b64decode(payload,validate=True), expected+1)
     except (ValueError,zlib.error) as exc:
-        raise ValueError("逆网格数据损坏。") from exc
+        raise ValueError(tr("逆网格数据损坏。")) from exc
     if len(raw) != expected or not decoder.eof or decoder.unused_data:
-        raise ValueError("逆网格数据长度无效。")
+        raise ValueError(tr("逆网格数据长度无效。"))
     return np.frombuffer(raw, dtype='<f4').reshape(rows, cols, 2)
 
 
@@ -106,7 +107,7 @@ def _mesh(forward, size, target_size, cancelled):
                       for v in (down[:,:-1], down[:,1:])])
     sign = np.sign(np.median(areas))
     if not np.all(areas*sign > 1e-7):
-        raise ValueError("局部网格存在折叠或奇点。")
+        raise ValueError(tr("局部网格存在折叠或奇点。"))
     # Extend the inverse interpolation by tangent planes around the physical edge.
     # Sampling still clips against the original source boundary, pixel by pixel.
     for axis in (0,1):
@@ -128,7 +129,7 @@ def _mesh(forward, size, target_size, cancelled):
     lower = np.maximum(0, np.floor(target.min(0))).astype(int)
     upper = np.minimum(np.array(target_size)-1, np.ceil(target.max(0))).astype(int)
     if np.any(upper <= lower):
-        raise ValueError("网格与参考画布没有重叠。")
+        raise ValueError(tr("网格与参考画布没有重叠。"))
     step = max(2, int(np.ceil(max(upper-lower)/320)))
     xs, ys = [np.arange(lo, hi+step, step) for lo,hi in zip(lower,upper)]
     grid = np.full((len(ys),len(xs),2), np.nan, dtype='<f4')
@@ -149,7 +150,7 @@ def _mesh(forward, size, target_size, cancelled):
     for horizontal in (across[:-1], across[1:]):
         for vertical in (down[:,:-1], down[:,1:]):
             if np.any(det(horizontal, vertical)[cells]*sign <= 1e-7):
-                raise ValueError("保存的逆采样网格存在折叠或奇点。")
+                raise ValueError(tr("保存的逆采样网格存在折叠或奇点。"))
     payload = base64.b64encode(zlib.compress(grid.tobytes(), 4)).decode('ascii')
     return dict(kind='local_warp', shape=list(grid.shape[:2]), origin=lower.tolist(),
                 step=step, grid=payload, source_size=list(map(int,size)))
@@ -160,12 +161,12 @@ def fit_local_warp(predict, size, target_size, a, b, aa, bb, limit, cancelled):
     _check(cancelled)
     a,b,aa,bb = (np.asarray(p, dtype=float).reshape(-1,2) for p in (a,b,aa,bb))
     if len(a)<32 or len(aa)<8:
-        raise InsufficientCoverage("已确认的训练星或独立核验星不足。")
+        raise InsufficientCoverage(tr("已确认的训练星或独立核验星不足。"))
     if (min(_area(a),_area(aa)) < .02*np.prod(size) or
             _area(bb) < .15*_area(b)):
-        raise InsufficientCoverage("训练星或独立核验星空间覆盖不足。")
+        raise InsufficientCoverage(tr("训练星或独立核验星空间覆盖不足。"))
     if cKDTree(a).query(aa)[0].min()<1 or cKDTree(b).query(bb)[0].min()<1:
-        raise ValueError("核验星与训练星重复。")
+        raise ValueError(tr("核验星与训练星重复。"))
     limit = min(float(limit), 3.)
     failures = []
     candidates = []
@@ -176,11 +177,11 @@ def fit_local_warp(predict, size, target_size, a, b, aa, bb, limit, cancelled):
             errors = np.linalg.norm(expected-bb,axis=1)
             p95 = float(np.percentile(errors,95))
             if not np.isfinite(p95) or p95 > limit:
-                raise ValueError(f"独立核验 P95 {p95:.2f} px")
+                raise ValueError(tr("独立核验 P95 {p95:.2f} px", p95=p95))
             model = _mesh(forward,size,target_size,cancelled)
             addr = np.column_stack(inverse_local(model,*bb.T))
             if np.any(addr < 0):
-                raise ValueError("逆采样未覆盖独立核验星")
+                raise ValueError(tr("逆采样未覆盖独立核验星"))
             # Express the inverse sampling error in original reference pixels.
             errors = np.maximum(errors, np.linalg.norm(expected-forward(addr), axis=1))
             p95 = float(np.percentile(errors,95))
@@ -189,9 +190,9 @@ def fit_local_warp(predict, size, target_size, a, b, aa, bb, limit, cancelled):
                     holdout_p95_px=p95, holdout_median_px=float(np.median(errors)),
                     correction_method=name)))
             else:
-                raise ValueError(f"逆采样 P95 {p95:.2f} px")
+                raise ValueError(tr("逆采样 P95 {p95:.2f} px", p95=p95))
         except (np.linalg.LinAlgError, QhullError, ValueError) as exc:
             failures.append(f"{name}: {exc}")
     if not candidates:
-        raise ValueError(f"原尺寸独立核验或逆采样未通过 {limit:g} 像素门槛。" + "；".join(failures))
+        raise ValueError(tr("原尺寸独立核验或逆采样未通过 {limit:g} 像素门槛。", limit=limit) + tr("；").join(failures))
     return min(candidates,key=lambda candidate: candidate[1]['holdout_p95_px'])

@@ -1,5 +1,6 @@
 """Move reviewed meteor registrations between verified desktop panorama bases."""
 
+from .i18n import tr
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
@@ -36,10 +37,10 @@ class _Base:
     @classmethod
     def read(cls, record):
         if record.get("flavor") != "desktop_stitch":
-            raise ValueError("只有带有工程拼接几何的底图可迁移流星定位。")
+            raise ValueError(tr("只有带有工程拼接几何的底图可迁移流星定位。"))
         meteor._check_signatures([record["image_signature"]])
         if record["image_signature"] != signature(record["image"]):
-            raise ValueError("采用底图已变化。")
+            raise ValueError(tr("采用底图已变化。"))
         chart, pto, deps = meteor.geometry(record)
         data = pto.read_bytes()
         line, crop, _, _, wrap = _composition_parts(data)
@@ -67,7 +68,7 @@ def _camera_fields(row):
     for token in geometry.split()[1:]:
         key = re.match(rb"[A-Za-z]+", token)
         if key is None:
-            raise ValueError("原片的 PTO 几何字段无法识别。")
+            raise ValueError(tr("原片的 PTO 几何字段无法识别。"))
         name = key.group()
         if name not in _COLOR_FIELDS:
             fields[name] = token[len(name):]
@@ -130,7 +131,7 @@ def _shared_frames(old, new):
 
 def _common_rotation(native, old, new, frames, cancelled):
     if len(frames) < 2:
-        raise ValueError("共同原片不足，无法核对新旧底图位置。")
+        raise ValueError(tr("共同原片不足，无法核对新旧底图位置。"))
     old_points, new_points = [], []
     grid = np.linspace(.12, .88, 5)
     for path, (left, right) in frames.items():
@@ -145,17 +146,17 @@ def _common_rotation(native, old, new, frames, cancelled):
     good = _inside(a, old.chart["size"]) & _inside(b, new.chart["size"])
     indices = np.asarray(old_points)[good, 0]
     if len(indices) < 24 or len(np.unique(indices)) < 2:
-        raise ValueError("共同原片在新旧底图里的有效投影不足。")
+        raise ValueError(tr("共同原片在新旧底图里的有效投影不足。"))
     origin, target = meteor.chart_rays(a[good], old.chart), meteor.chart_rays(b[good], new.chart)
     training = np.arange(len(origin)) % 4 != 0
     _, spread, _ = np.linalg.svd(origin[training], full_matrices=False)
     if spread[-1] / spread[0] < .08:
-        raise ValueError("共同原片的投影范围不足以核对换底图。")
+        raise ValueError(tr("共同原片的投影范围不足以核对换底图。"))
     transform = meteor.rotation(origin[training], target[training])
     error = np.linalg.norm(meteor.chart_pixels(origin @ transform, new.chart) - b[good], axis=1)
     if (np.linalg.det(transform) < .999 or not np.isfinite(error).all()
             or np.max(error) > .15*new.chart["size"][0]/1600):
-        raise ValueError("共同原片无法验证同一球面变换。请重新定位流星。")
+        raise ValueError(tr("共同原片无法验证同一球面变换。请重新定位流星。"))
     return transform
 
 
@@ -203,7 +204,7 @@ def _transport(model, chart, transform):
         return
     correction = np.asarray(model["correction"], dtype=float)
     if correction.shape != (6,2) or not np.isfinite(correction).all():
-        raise ValueError("原定位的像素修正无效。")
+        raise ValueError(tr("原定位的像素修正无效。"))
     if not np.any(correction):
         return
     if old == chart and np.array_equal(transform, np.eye(3)):
@@ -213,7 +214,7 @@ def _transport(model, chart, transform):
     axial = (old["kind"] in (0,4) and np.max(np.abs(relative[2] - [0,0,1])) < 1e-8
              and np.max(np.abs(relative[:,2] - [0,0,1])) < 1e-8)
     if old["kind"] != chart["kind"] or not (same_direction or axial):
-        raise ValueError("新投影无法精确复用原来的像素修正。请重新定位流星。")
+        raise ValueError(tr("新投影无法精确复用原来的像素修正。请重新定位流星。"))
 
     # With an unchanged view axis this projection is a similarity on the
     # image plane, so its quadratic correction can be changed exactly.
@@ -234,7 +235,7 @@ def _original_evidence(native, old, new, model, frames, transform, required):
         model["original_pairs"] = []
         return {}
     if len(available) < (4 if required else 1):
-        raise ValueError("可用的原片同名星不足，无法核对这一张照片。")
+        raise ValueError(tr("可用的原片同名星不足，无法核对这一张照片。"))
     left = [(frames[p["frame"]][0], *p["original"]) for p in available]
     right = [(frames[p["frame"]][1], *p["original"]) for p in available]
     old_xy = _project(native, old, left)
@@ -244,11 +245,11 @@ def _original_evidence(native, old, new, model, frames, transform, required):
             or np.any(np.linalg.norm(reported-old_xy, axis=1) > .1*old.chart["size"][0]/1600)
             or np.any(np.linalg.norm(_mapped(old_xy,old.chart,new.chart,transform)-new_xy, axis=1)
                       > .15*new.chart["size"][0]/1600)):
-        raise ValueError("原片同名星不能验证新旧底图的落点。")
+        raise ValueError(tr("原片同名星不能验证新旧底图的落点。"))
     actual = meteor.forward([p["source"] for p in available], model)
     errors = np.linalg.norm(actual - new_xy, axis=1)
     if not np.isfinite(errors).all() or np.percentile(errors,95) > 3*new.chart["size"][0]/1600:
-        raise ValueError("迁移后的流星原片位置与同名星不符。")
+        raise ValueError(tr("迁移后的流星原片位置与同名星不符。"))
     model["original_pairs"] = [{**p, "canvas": xy.tolist()} for p,xy in zip(available,new_xy)]
     return {"migration_original_stars":len(available), "migration_original_p95_px":float(np.percentile(errors,95))}
 
@@ -260,7 +261,7 @@ def _holdout(model, old, new, transform, stars, manual):
     source = np.asarray([row["source"] for row in saved], dtype=float)
     valid = _inside(mapped, limits)
     if not valid.any() or not len(stars):
-        raise ValueError("新底图无法核对这一张照片的留出星。")
+        raise ValueError(tr("新底图无法核对这一张照片的留出星。"))
     positions, inputs = mapped[valid], source[valid]
     distances, indexes = cKDTree(stars).query(positions)
     reverse = cKDTree(positions).query(stars)[1]
@@ -270,7 +271,7 @@ def _holdout(model, old, new, transform, stars, manual):
     errors = np.linalg.norm(predicted-targets, axis=1)
     if (len(errors) < (2 if manual else 5) or not np.isfinite(errors).all()
             or np.percentile(errors,95) > 3*limits[0]/1600):
-        raise ValueError("新底图的留出星定位核对未通过。")
+        raise ValueError(tr("新底图的留出星定位核对未通过。"))
     model["holdout"] = [{**saved[i], "target":a.tolist(), "predicted":b.tolist()}
                         for i,a,b in zip(np.flatnonzero(valid)[found],targets,predicted)]
     return dict(holdout_stars=len(errors), holdout_median_px=float(np.median(errors)),
@@ -289,7 +290,7 @@ def _track_candidates(model, coverage, *, verify_extent=True):
         source = np.array(item.get("outline",item["source"]), dtype=float)
         if (source.ndim != 2 or source.shape[1] != 2 or len(source) < 3
                 or not _inside(source,camera["size"]).all()):
-            raise ValueError("原流星轮廓的像素坐标无效。")
+            raise ValueError(tr("原流星轮廓的像素坐标无效。"))
         outline = meteor.forward(source, model)
         contour = outline
         accepted = item.get("decision") == "accepted"
@@ -310,12 +311,12 @@ def _track_candidates(model, coverage, *, verify_extent=True):
             if (not np.isfinite(contour).all() or np.max(np.linalg.norm(jumps, axis=1)) > .25*chart["size"][0]
                     or not meteor.monotone(source, np.asarray(camera["size"]), camera["kind"],
                                            camera["focal"], np.asarray(camera["params"]))):
-                raise ValueError("已保留流星的投影无效或不连续，请核对定位。")
+                raise ValueError(tr("已保留流星的投影无效或不连续，请核对定位。"))
             if period is not None or not visible:
                 # A wrapped contour can enclose a pole even when every sample is on canvas.
                 projected_regions(source, model, chart["size"])
         if not np.isfinite(outline).all():
-            item.update(target=[], local_status="超出投影范围")
+            item.update(target=[], local_status=tr("超出投影范围"))
             item.pop("nearest_distance_px",None)
             item.pop("nearest_error_px",None)
             continue
@@ -328,14 +329,14 @@ def _track_candidates(model, coverage, *, verify_extent=True):
         else:
             item.pop("nearest_distance_px",None)
             item.pop("nearest_error_px",None)
-        item.update(target=outline.tolist(), local_status="附近有核对星" if supported else "轨迹位置待核对")
+        item.update(target=outline.tolist(), local_status=tr("附近有核对星") if supported else tr("轨迹位置待核对"))
 
 
 def _source_binding(row, new):
     after = binding(row["path"],new.record["image"])
     saved = row.get("binding")
     if not saved or saved[1] != after[1]:
-        raise ValueError("流星原片签名已变化，无法沿用原片上的审核选区。")
+        raise ValueError(tr("流星原片签名已变化，无法沿用原片上的审核选区。"))
     return after
 
 
@@ -344,7 +345,7 @@ def _rebind(row, model, new, after, metrics, manual):
     for field in ("error","stitch_migration_error","last_export","canvas_status"):
         row.pop(field,None)
     row.update(stitch_alignment=model,binding=after,metrics=metrics,
-               status="人工星点已核对" if manual else "星点已核对")
+               status=tr("人工星点已核对") if manual else tr("星点已核对"))
     return row
 
 
@@ -352,7 +353,7 @@ def _move_row(row, native, old, new, transform, frames, stars, coverage, same):
     before = binding(row["path"],old.record["image"])
     after = _source_binding(row,new)
     if not meteor.current_alignment(row,before,old.identity):
-        raise ValueError("旧定位与已采用底图不一致。")
+        raise ValueError(tr("旧定位与已采用底图不一致。"))
     updated = deepcopy(row)
     model = updated["stitch_alignment"]
     manual = updated.get("calibration", {}).get("mode") == "stitch_manual"
@@ -376,7 +377,7 @@ def _move_row(row, native, old, new, transform, frames, stars, coverage, same):
         source, targets = manual_points["pairs"]
         changed = _mapped(targets,old.chart,new.chart,transform)
         if not _inside(changed,new.chart["size"]).all():
-            raise ValueError("人工同名星超出新底图。")
+            raise ValueError(tr("人工同名星超出新底图。"))
         manual_points.update(binding=after,pairs=[source,changed.tolist()])
         residual = np.linalg.norm(meteor.forward(source,model)-changed,axis=1)
         metrics.update(point_count=len(source),residuals_px=residual.tolist())
@@ -398,7 +399,7 @@ def _solve_row(row, new, prepared, coverage, cancelled):
 
 
 def _mark_failure(row, error):
-    message = str(error) or "旧定位无法可靠迁移，请重新定位这一张流星。"
+    message = str(error) or tr("旧定位无法可靠迁移，请重新定位这一张流星。")
     row.update(stitch_migration_error=message,status=_FAILURE_STATUS,error=message)
 
 
@@ -413,7 +414,7 @@ def migrate(project, new, cancelled, *, verified_inputs=None):
     try:
         current = project["meteorcraft_ui"]["selected_reference"]
         if current["image"] != project["reference"]:
-            raise ValueError("旧采用底图已变化。")
+            raise ValueError(tr("旧采用底图已变化。"))
         old = _Base.read(current)
     except _BAD_DATA as error:
         old_error = error
@@ -476,7 +477,7 @@ def migrate(project, new, cancelled, *, verified_inputs=None):
                 except InterruptedError:
                     raise
                 except _BAD_DATA as solve_error:
-                    _mark_failure(row,f"{str(migration_error).rstrip('。')}。自动重新定位未通过。{solve_error}")
+                    _mark_failure(row,tr("{v0}。自动重新定位未通过。{solve_error}", v0=str(migration_error).rstrip('。.'), solve_error=solve_error))
                     continue
             observed.append(updated["binding"][1])
             sources[index] = updated

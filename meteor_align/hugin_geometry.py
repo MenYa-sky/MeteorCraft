@@ -1,4 +1,5 @@
-﻿"""Build source-bound relative poses from Hugin's own full-frame projection samples."""
+"""Build source-bound relative poses from Hugin's own full-frame projection samples."""
+from .i18n import tr
 from pathlib import Path
 import io
 import json
@@ -33,8 +34,7 @@ def tool(name):
         if path.is_file():
             return str(path)
     raise ValueError(
-        f'缺少 Hugin 工具：{bundled}。请安装 Hugin（并将 Hugin\\bin 加入 PATH 或设置 HUGIN_BIN），'
-        '或直接使用 Releases 提供的独立 MSI 安装包。'
+        tr("缺少 Hugin 工具：{bundled}。请安装 Hugin（并将 Hugin\\bin 加入 PATH 或设置 HUGIN_BIN），或直接使用 Releases 提供的独立 MSI 安装包。", bundled=bundled)
     )
 
 
@@ -43,7 +43,7 @@ def project_samples(pto, count, size):
     panorama = next(line for line in data.splitlines() if line.startswith(b'p '))
     fields = dict(re.findall(rb'(?:^| )([fwhv])([-+.\d]+)', panorama))
     if fields[b'f'] != b'2' or float(fields[b'v']) != 360:
-        raise ValueError('Hugin 对齐输出须使用 360° 等距柱状坐标')
+        raise ValueError(tr('Hugin 对齐输出须使用 360° 等距柱状坐标'))
     w, h = (float(fields[k]) for k in (b'w', b'h'))
     points = sample_grid(size, 11)
     coordinates = ''.join(f'{index} {x} {y}\n' for index in range(count) for x, y in points)
@@ -86,7 +86,7 @@ def convert(pto, items, size, initial):
         error = np.linalg.norm(warp(pinhole, model['relative_lens']) - points[~train], axis=1)
         maximum = float(np.max(error))
         if not np.isfinite(maximum) or maximum > 2:
-            raise ValueError(f"Hugin 全幅几何转换超差：{item['id']}（{maximum:.2f} px）")
+            raise ValueError(tr("Hugin 全幅几何转换超差：{v0}（{maximum:.2f} px）", v0=item['id'], maximum=maximum))
         rotations[item['id']] = pose
         errors[item['id']] = maximum
     # Preserve the native convention that the anchor is the identity.
@@ -95,7 +95,7 @@ def convert(pto, items, size, initial):
 
 
 def run_stage(stage, command, items, out, log_path, progress, cancelled):
-    progress(stage + f' · {len(items)} 张')
+    progress(stage + tr(" · {v0} 张", v0=len(items)))
     with log_path.open('wb') as log, log_path.open('rb') as monitor:
         task = subprocess.Popen(command, cwd=out, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -105,7 +105,7 @@ def run_stage(stage, command, items, out, log_path, progress, cancelled):
             optimizing = False
             while task.poll() is None:
                 if cancelled():
-                    raise InterruptedError('Hugin 对齐已取消')
+                    raise InterruptedError(tr('Hugin 对齐已取消'))
                 lines = (partial + monitor.read()).split(b'\n')
                 partial = lines.pop()
                 for line in lines:
@@ -115,14 +115,14 @@ def run_stage(stage, command, items, out, log_path, progress, cancelled):
                         if frame < len(items) and frame not in seen:
                             seen.add(frame)
                             progress('@@RENDER ' + json.dumps(dict(done=len(seen), total=len(items),
-                                message=f"Hugin 特征分析已开始 {len(seen)}/{len(items)} · {items[frame]['id']}")))
+                                message=tr("Hugin 特征分析已开始 {v0}/{v1} · {v2}", v0=len(seen), v1=len(items), v2=items[frame]['id']))))
                     elif re.match(rb'i\d+ <> i\d+ :', line):
                         matched_pairs += 1
                         if matched_pairs == 1 or matched_pairs % 10 == 0:
-                            progress(f'Hugin 正在匹配 · 已检查 {matched_pairs} 对照片')
+                            progress(tr("Hugin 正在匹配 · 已检查 {matched_pairs} 对照片", matched_pairs=matched_pairs))
                     elif not optimizing and line.startswith(b'Iteration:'):
                         optimizing = True
-                        progress(f'Hugin 正在优化全景参数 · {len(items)} 张')
+                        progress(tr("Hugin 正在优化全景参数 · {v0} 张", v0=len(items)))
                 time.sleep(.2)
         finally:
             if task.poll() is None:
@@ -132,7 +132,7 @@ def run_stage(stage, command, items, out, log_path, progress, cancelled):
                     task.kill()
                 task.wait()
     if task.returncode:
-        raise ValueError(f'{stage}失败，退出码 {task.returncode}，详见 {log_path.name}')
+        raise ValueError(tr("{stage}失败，退出码 {v1}，详见 {v2}", stage=stage, v1=task.returncode, v2=log_path.name))
 
 
 def solve(items, size, initial, out, progress, cancelled):
@@ -140,16 +140,16 @@ def solve(items, size, initial, out, progress, cancelled):
     pto = out / 'alignment.pto'
     stages = {}
     tool('pano_trafo')
-    commands = [('建立 Hugin 工程', [tool('pto_gen'), '-o', str(pto), *[i['path'] for i in items]]),
-                ('Hugin 同名点匹配与相机求解', [tool('hugin_executor'), '--assistant', str(pto)]),
-                ('检查 Hugin 连通性', [tool('checkpto'), str(pto)])]
+    commands = [(tr('建立 Hugin 工程'), [tool('pto_gen'), '-o', str(pto), *[i['path'] for i in items]]),
+                (tr('Hugin 同名点匹配与相机求解'), [tool('hugin_executor'), '--assistant', str(pto)]),
+                (tr('检查 Hugin 连通性'), [tool('checkpto'), str(pto)])]
     for index, (stage, command) in enumerate(commands):
         before = time.perf_counter()
         run_stage(stage, command, items, out, out / f'hugin-{index}.log', progress, cancelled)
         stages[stage] = time.perf_counter() - before
     image_lines = [line for line in pto.read_bytes().splitlines() if line.startswith(b'i ')]
     if len(image_lines) != len(items):
-        raise ValueError('Hugin 工程输入张数不一致')
+        raise ValueError(tr('Hugin 工程输入张数不一致'))
     for row, item in zip(image_lines, items):
         name = re.search(rb' n"([^"]+)"', row)
         encodings = ['utf-8', 'mbcs'] if os.name == 'nt' else ['utf-8']
@@ -160,8 +160,8 @@ def solve(items, size, initial, out, progress, cancelled):
             except UnicodeDecodeError:
                 continue
         else:
-            raise ValueError('Hugin 工程素材顺序或路径不一致：' + item['id'])
-    progress('核对 Hugin 全幅投影')
+            raise ValueError(tr('Hugin 工程素材顺序或路径不一致：') + item['id'])
+    progress(tr('核对 Hugin 全幅投影'))
     intrinsics, lens, rotations, errors = convert(pto, items, size, initial)
     from .hugin_refine import refine
     candidate, report = refine(pto, items, size, progress, cancelled)

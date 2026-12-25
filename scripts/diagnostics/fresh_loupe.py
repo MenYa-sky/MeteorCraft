@@ -1,4 +1,5 @@
 """Isolated experiment retaining ownership from the first fused preview."""
+from meteor_align.i18n import tr
 from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -27,31 +28,31 @@ def _owners(native, layers, geometry, frame):
         match = re.search(r'saving mask "(loupe-\d+\.tif)"', line)
         if match:
             if not loaded or loaded[-1] in masks:
-                raise ValueError('接缝遮罩与图层对应关系不明确')
+                raise ValueError(tr('接缝遮罩与图层对应关系不明确'))
             masks[loaded[-1]] = native.folder / match[1]
     if loaded != list(range(len(layers))) or set(masks.values()) != set(native.folder.glob('loupe-*.tif')):
-        raise ValueError('接缝日志与输入图层或遮罩不一致')
+        raise ValueError(tr('接缝日志与输入图层或遮罩不一致'))
     for i, (layer, (x, y, w, h)) in enumerate(zip(layers, geometry)):
         stitch._check_cancelled(native.cancelled)
         valid = tifffile.imread(layer)[..., 3] > 0
         x, y = x-x0, y-y0
         if not (0 <= x < x+w <= width and 0 <= y < y+h <= height):
-            raise ValueError('图层越过融合画幅')
+            raise ValueError(tr('图层越过融合画幅'))
         region = owners[y:y+h, x:x+w]
         if region.shape != valid.shape:
-            raise ValueError('图层越过融合画幅')
+            raise ValueError(tr('图层越过融合画幅'))
         overlap = valid & (region >= 0)
         region[valid & (region < 0)] = i
         if i not in masks:
             if overlap.any() and i not in skipped:
-                raise ValueError(f'缺少第 {i+1} 层的接缝')
+                raise ValueError(tr("缺少第 {v0} 层的接缝", v0=i + 1))
             continue
         with tifffile.TiffFile(masks[i]) as tif:
             page = tif.pages[0]
             mask = page.asarray()
             mx, my = stitch._position(page, 'X'), stitch._position(page, 'Y')
         if mask.ndim != 2:
-            raise ValueError('接缝遮罩维度异常')
+            raise ValueError(tr('接缝遮罩维度异常'))
         l, t = max(x, mx), max(y, my)
         r, b = min(x+w, mx+mask.shape[1]), min(y+h, my+mask.shape[0])
         if l < r and t < b:
@@ -83,7 +84,7 @@ class PreviewSeams:
                     frame_arg = args[args.index('-f')+1]
                     match = re.fullmatch(r'(\d+)x(\d+)\+(-?\d+)\+(-?\d+)', frame_arg)
                     if match is None:
-                        self.report['error'] = '无法解析预览画幅'
+                        self.report['error'] = tr('无法解析预览画幅')
                         return original(stage, executable, *args, **options)
                     frame = tuple(map(int, match.groups()))
                     start = perf_counter()
@@ -110,7 +111,7 @@ class PreviewSeams:
                 stitch._validate_alignment(layout.pto, self.paths)
                 layers = sorted(native.folder.glob('layer-*.tif'))
                 if len(layers) != count or tuple(map(signature, self.paths)) != self.sources:
-                    raise ValueError('原片改变或重投影图层不完整')
+                    raise ValueError(tr('原片改变或重投影图层不完整'))
                 owners, masks = _owners(native, layers, stitch._remap_geometry(layers, profile), frame)
                 self.crop = tuple(layout.crop)
                 self.chart = tuple(stitch._parameters(layout.pto)[1:3])
@@ -131,7 +132,7 @@ class PreviewSeams:
     def renderer(self, composition, size, paths):
         renderer = _Renderer(composition, size, paths)
         if self.owners is None or sha256(composition).hexdigest() != self.digest or renderer.signatures != self.sources:
-            raise ValueError('本次预览尚无匹配的构图接缝')
+            raise ValueError(tr('本次预览尚无匹配的构图接缝'))
         renderer.preview = self.owners, self.crop, self.chart
         renderer.ownership = self.report['owner_sha256']
         return renderer
@@ -145,7 +146,7 @@ class _Renderer(ViewportRenderer):
             full = stitch._export_layout(self.composition, folder / 'full.pto', self.size)
             stitch._validate_alignment(full.pto, self.paths)
             if full.wrap:
-                raise ValueError('圆镜实验仅支持非周期画布')
+                raise ValueError(tr('圆镜实验仅支持非周期画布'))
             self._check_sources(cancelled)
             self.plan = (profile, full, full.pto.read_bytes(), stitch._parameters(full.pto)[1:3],
                          *self.preview)

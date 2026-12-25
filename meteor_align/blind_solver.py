@@ -1,4 +1,5 @@
 """Offline tetra3 supplies an initial state only; CatalogSolver validates it."""
+from .i18n import tr
 from pathlib import Path
 import sys
 import cv2
@@ -39,10 +40,10 @@ def locate(solver,image):
     x0=(w-crop_w)/2;y0=(h-crop_h)/2
     keep=(abs(stars['x']-w/2)<crop_w/2)&(abs(stars['y']-h/2)<crop_h/2)
     points=np.column_stack((stars['y'][keep]-y0,stars['x'][keep]-x0))[:150]
-    if len(points)<12:raise CatalogSolveFailure('中央天空区域可用星点不足，自动定位未成功；可提供大致天区或选择天空更多的照片', 'insufficient_centroids')
+    if len(points)<12:raise CatalogSolveFailure(tr('中央天空区域可用星点不足，自动定位未成功；可提供大致天区或选择天空更多的照片'), 'insufficient_centroids')
     fov=np.rad2deg(2*np.arctan(crop_w/(2*focal_px)))
-    if not 10<=fov<=30:raise ValueError('当前离线定位库适用 10–30° 检索窗口；此视场需要天区提示')
-    solver.progress('自动搜索全天星图：正在识别初始星场（无需填写天区）')
+    if not 10<=fov<=30:raise ValueError(tr('当前离线定位库适用 10–30° 检索窗口；此视场需要天区提示'))
+    solver.progress(tr('自动搜索全天星图：正在识别初始星场（无需填写天区）'))
     tetra=engine()
     for parity in (1,-1):
         solver.check_cancel()
@@ -60,9 +61,9 @@ def locate(solver,image):
         xy=plane(np.asarray(result['matched_stars'])[:,:2],center)
         matrix,inliers=cv2.findHomography(xy,pixels,cv2.RANSAC,12)
         if matrix is not None and inliers.sum()>=10:
-            solver.progress(f'已找到候选星场，{int(inliers.sum())} 颗星支持；继续独立星表精度检查')
+            solver.progress(tr("已找到候选星场，{v0} 颗星支持；继续独立星表精度检查", v0=int(inliers.sum())))
             return center,matrix
-    raise CatalogSolveFailure('本张自动搜索未找到可靠星场；将尝试其他照片或大致天区提示，未生成错误模型', 'seed_search')
+    raise CatalogSolveFailure(tr('本张自动搜索未找到可靠星场；将尝试其他照片或大致天区提示，未生成错误模型'), 'seed_search')
 
 def _wide_windows(stars, size, focal_px):
     """Project nominal camera rays onto true rotated, centered 24-degree planes."""
@@ -97,12 +98,12 @@ def locate_wide(solver, image):
     stars = processed_star_points(image, solver.sky_mask, max_stars=4000)
     windows = _wide_windows(stars, (width, height), focal_px)
     if not windows:
-        raise CatalogSolveFailure('广角天空没有足够可用星点来建立初值', 'insufficient_centroids')
+        raise CatalogSolveFailure(tr('广角天空没有足够可用星点来建立初值'), 'insufficient_centroids')
     tetra = engine()
     side = 1000
     scale = side / (2 * np.tan(np.deg2rad(12)))
     for index, (coords, original) in enumerate(windows, 1):
-        solver.progress(f'自动搜索广角星场 {index}/{len(windows)}')
+        solver.progress(tr("自动搜索广角星场 {index}/{v1}", index=index, v1=len(windows)))
         for parity in (1, -1):
             solver.check_cancel()
             sample = coords[:100, ::-1] * scale + side / 2
@@ -122,6 +123,6 @@ def locate_wide(solver, image):
             coordinates = plane(np.asarray(result['matched_stars'])[:, :2], center)
             matrix, inliers = cv2.findHomography(coordinates, original[nearest], cv2.RANSAC, 12)
             if matrix is not None and inliers is not None and inliers.sum() >= 10:
-                solver.progress(f'广角星场初值获 {int(inliers.sum())} 颗星支持，继续原尺寸保留星验证')
+                solver.progress(tr("广角星场初值获 {v0} 颗星支持，继续原尺寸保留星验证", v0=int(inliers.sum())))
                 return center, matrix
-    raise CatalogSolveFailure('广角自动搜索未找到可靠星场，未生成校准模型', 'seed_search')
+    raise CatalogSolveFailure(tr('广角自动搜索未找到可靠星场，未生成校准模型'), 'seed_search')

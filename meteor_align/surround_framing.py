@@ -1,4 +1,5 @@
 """Rotate a saved stereographic preview and its source-camera composition together."""
+from .i18n import tr
 from dataclasses import replace
 import io
 import math
@@ -16,7 +17,7 @@ def safe_scale(alpha):
     center = (width - 1) / 2
     rows = np.flatnonzero(alpha.any(axis=1))
     if width != height or not rows.size:
-        raise ValueError("360° 构图需要有覆盖的方形底图。")
+        raise ValueError(tr("360° 构图需要有覆盖的方形底图。"))
     mask = alpha[rows] != 0
     distance = np.maximum(center - mask.argmax(axis=1), width - 1 - mask[:, ::-1].argmax(axis=1) - center)
     radius = np.hypot(distance + .5, np.abs(rows - center) + .5).max()
@@ -45,7 +46,7 @@ def rotated_preview(directory, source, composition, native_size, delta, scale):
     layout = stitch._export_layout(composition, directory/'original.pto', (width, height))
     kind, _, _, field = stitch._parameters(layout.pto)
     if kind != 4:
-        raise ValueError('当前底图不是小星球投影。')
+        raise ValueError(tr('当前底图不是小星球投影。'))
     new_field = stitch._field_from_radius(kind, stitch._field_radius(kind, field/2)/scale)
     rotated = native.modify('rotated', layout.pto, f'--rotate=0,0,{delta:.10f}', f'--fov={new_field:.10f}')
     # Discard any input annotations preserved by pano_modify before adding the new bounds.

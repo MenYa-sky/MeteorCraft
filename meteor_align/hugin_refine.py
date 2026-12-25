@@ -1,4 +1,5 @@
 """Target full-resolution CPFind at the weakest overlapping camera pairs."""
+from .i18n import tr
 from collections import Counter
 from itertools import combinations
 import io
@@ -74,9 +75,9 @@ def refine(pto, items, size, progress, cancelled):
             stem = f'fine-{i}-{j}'
             source = out / (stem + '.pto')
             matched = out / (stem + '-matches.pto')
-            run('建立局部精匹配工程', stem, [tool('pto_gen'), '-o', str(source),
+            run(tr('建立局部精匹配工程'), stem, [tool('pto_gen'), '-o', str(source),
                 *[item['path'] for item in pair]], pair)
-            run('原尺寸核对重叠区域', stem+'-match', [tool('cpfind'), '--fullscale',
+            run(tr('原尺寸核对重叠区域'), stem+'-match', [tool('cpfind'), '--fullscale',
                 '--allpairs', '--keypath', str(out), '-o', str(matched), str(source)], pair)
             pair_ids = (i, j)
             points = [(pair_ids[a], pair_ids[b], x, y, u, v)
@@ -103,9 +104,9 @@ def refine(pto, items, size, progress, cancelled):
         candidate = out / 'refined.pto'
         extra = ''.join('c n%d N%d x%.6f y%.6f X%.6f Y%.6f t0\n' % p for p in additions)
         seeded.write_bytes(coarse + b'\n' + extra.encode())
-        run('精匹配相机求解', 'fine-optimize', [tool('autooptimiser'), '-a', '-o',
+        run(tr('精匹配相机求解'), 'fine-optimize', [tool('autooptimiser'), '-a', '-o',
             str(candidate), str(seeded)], items)
-        run('检查精匹配连通性', 'fine-check', [tool('checkpto'), str(candidate)], items)
+        run(tr('检查精匹配连通性'), 'fine-check', [tool('checkpto'), str(candidate)], items)
         for label, sample in [('original', original), ('held_out', holdout)]:
             distances = [errors(path, sample) for path in (pto, candidate)]
             before, after = [np.percentile(values, [50, 95]) for values in distances]

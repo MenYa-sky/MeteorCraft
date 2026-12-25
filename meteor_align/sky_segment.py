@@ -1,4 +1,5 @@
 """可选本地 skyseg ONNX，固定权重校验；不用逐图 min-max 拉伸输出。"""
+from .i18n import tr
 from pathlib import Path
 import hashlib, logging, threading
 import cv2
@@ -23,14 +24,14 @@ def segment_probability(path):
     cached=get('sky',path,key)
     if cached is not None:return cached
     value=_segment_probability(path,use_gpu)
-    if signature(path)!=key[0]:raise ValueError('图像计算期间改变')
+    if signature(path)!=key[0]:raise ValueError(tr('图像计算期间改变'))
     put('sky',path,key,value);return value
 
 
 def _model_bytes():
     data = MODEL.read_bytes()
     if hashlib.sha256(data).hexdigest() != SHA256:
-        raise ValueError("天空模型校验不符")
+        raise ValueError(tr("天空模型校验不符"))
     return data
 
 
@@ -48,19 +49,19 @@ def _infer(blob, use_gpu):
             if _gpu_session is None:
                 import onnxruntime as ort
                 if "DmlExecutionProvider" not in ort.get_available_providers():
-                    raise RuntimeError("DirectML 设备不可用")
+                    raise RuntimeError(tr("DirectML 设备不可用"))
                 options = ort.SessionOptions()
                 options.enable_mem_pattern = False
                 options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
                 _gpu_session = ort.InferenceSession(data, options, providers=["DmlExecutionProvider", "CPUExecutionProvider"])
                 if "DmlExecutionProvider" not in _gpu_session.get_providers():
-                    raise RuntimeError("DirectML 初始化失败")
+                    raise RuntimeError(tr("DirectML 初始化失败"))
             mask = _gpu_session.run(["1959"], {"input.1": blob})[0].squeeze()
             if not _valid_mask(mask):
-                raise ValueError("GPU 天空概率图无效")
+                raise ValueError(tr("GPU 天空概率图无效"))
             return mask
         except Exception as error:
-            logging.getLogger(__name__).warning("DirectML 不可用，改用 CPU：%s", error)
+            logging.getLogger(__name__).warning(tr("DirectML 不可用，改用 CPU：%s"), error)
             _gpu_session = None
             _gpu_failed = True
     if _net is None:
@@ -80,7 +81,7 @@ def _segment_probability(path, use_gpu=False):
     with _lock:
         mask = _infer(blob, use_gpu)
     if not _valid_mask(mask):
-        raise ValueError("天空模型输出无效")
+        raise ValueError(tr("天空模型输出无效"))
     return mask.copy()
 
 
@@ -95,13 +96,13 @@ def combine_evidence(result,segmentation):
     result=dict(result);result['segmentation']=segmentation;result['method']='skyseg-and-stars-v3'
     s,g,u=[segmentation[k] for k in ('sky_fraction','ground_fraction','uncertain_fraction')]
     stars=result['star_candidates'];cells=result['occupied_cells']
-    role='unclassified';reason='模型与星点证据不足或冲突，暗地面可能被模型误识别为天空'
+    role='unclassified';reason=tr('模型与星点证据不足或冲突，暗地面可能被模型误识别为天空')
     if u<.01 and s>.97 and g<.03 and stars>=80 and cells>=18:
-        role='sky';reason='天空占绝大部分且星点广泛分布；少量地景不改变天空组归属，相关像素仍需排除'
+        role='sky';reason=tr('天空占绝大部分且星点广泛分布；少量地景不改变天空组归属，相关像素仍需排除')
         result['sky_edge_exclusion_suggested']=g>.005
     elif u<.15 and s>.005 and g>.005 and stars>=3:
-        role='mixed';reason='分割模型同时发现天空与非天空区域，并有点状亮源支持；请检查地平线'
+        role='mixed';reason=tr('分割模型同时发现天空与非天空区域，并有点状亮源支持；请检查地平线')
     elif u<.05 and s>.995 and stars>=80 and cells>=18:
-        role='sky';reason='分割模型与广泛分布的星点共同支持星空；小块地景仍需预览核实'
+        role='sky';reason=tr('分割模型与广泛分布的星点共同支持星空；小块地景仍需预览核实')
     result.update(suggested_role=role,confidence='中' if role!='unclassified' else '低',reason=reason,scope='combined model and star evidence; suggestions only; night ground errors retained for review')
     return result

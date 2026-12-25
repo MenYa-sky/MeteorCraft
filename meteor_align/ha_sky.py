@@ -1,4 +1,5 @@
 """Conservative sky weights in the native orientation of a narrowband or RGB image."""
+from .i18n import tr
 import cv2
 import numpy as np
 
@@ -7,7 +8,7 @@ from . import sky_segment
 
 def _check(cancelled):
     if cancelled is not None and cancelled():
-        raise InterruptedError("已取消 Hα 天空识别")
+        raise InterruptedError(tr("已取消 Hα 天空识别"))
 
 
 def _thumbnail(pixels, cancelled):
@@ -80,7 +81,7 @@ def _edge_land(candidate, valid):
 def sky_map(pixels, *, role, cancelled=None):
     """Return an aspect-preserving float32 weight map. Axes match input pixels."""
     if role not in ('base', 'ha'):
-        raise ValueError("天空识别需要底图或 Hα 素材")
+        raise ValueError(tr("天空识别需要底图或 Hα 素材"))
     _check(cancelled)
     small = _thumbnail(pixels, cancelled)
     small = np.asarray(small, dtype=small.dtype.newbyteorder('='))

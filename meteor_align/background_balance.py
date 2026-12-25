@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import premultiplied_rgba, read_image
-"""同一天球位置的稳健常量色差校正；不拟合天空背景曲面。"""
+tr("""同一天球位置的稳健常量色差校正；不拟合天空背景曲面。""")
 import numpy as np
 import cv2
 import tifffile
@@ -8,7 +9,7 @@ from .astrometry import bound_model
 
 
 def collect_background_samples(items,canvas,phase=0.,use_supplied_canvas=False):
-    if not 0<=phase<.5:raise ValueError('测量网格偏移须在 0 到 0.5 之间')
+    if not 0<=phase<.5:raise ValueError(tr('测量网格偏移须在 0 到 0.5 之间'))
     # 测量画布由输入与投影决定，不使用导出尺寸或裁切后的像素网格。
     # 2400 是版本化的测量分辨率，不是最终输出分辨率。
     from .panorama import make_canvas,SphericalCanvas
@@ -19,7 +20,7 @@ def collect_background_samples(items,canvas,phase=0.,use_supplied_canvas=False):
         canvas=StereoCanvas(payload['center_deg'],payload['origin_plane'],payload['units_per_pixel']*factor,[1200,round((canvas.size[1]-1)/factor)+1])
     elif projection=='stereographic':canvas=make_canvas(items,2400)
     elif projection=='equirectangular':canvas=SphericalCanvas(2400)
-    else:raise ValueError('背景测量不支持此投影')
+    else:raise ValueError(tr('背景测量不支持此投影'))
     step=8 if canvas.payload()['projection']=='equirectangular' else 32
     if canvas.payload()['projection']=='stereographic':
         from .sky_coverage import frame_coverage
@@ -67,7 +68,7 @@ def collect_background_samples(items,canvas,phase=0.,use_supplied_canvas=False):
 def estimate_offsets(items,canvas,anchor=0,use_supplied_canvas=False):
     from .sky_region import recovered_sky_region,rendering_region
     active=[i for i,item in enumerate(items) if not recovered_sky_region(item) or rendering_region(item).any()]
-    if not active:raise ValueError('没有可用于天空颜色协调的可信天空覆盖')
+    if not active:raise ValueError(tr('没有可用于天空颜色协调的可信天空覆盖'))
     measured=[items[i] for i in active]
     measure_anchor=min(range(len(active)),key=lambda i:abs(active[i]-anchor))
     samples,masks,_,step,sampling=collect_background_samples(measured,canvas,use_supplied_canvas=use_supplied_canvas)
@@ -99,11 +100,11 @@ def solve_offsets(samples,masks,anchor=0):
             design.append(row);values.append(delta)
             edges.append((i,j,train,check))
     if n==1:return np.zeros((1,3)),dict(anchor=anchor,pairs=[])
-    if not design:raise ValueError('重叠区背景样本不足，不能自动协调')
+    if not design:raise ValueError(tr('重叠区背景样本不足，不能自动协调'))
     a=np.array(design);b=np.array(values);columns=[i for i in range(n) if i!=anchor]
-    if np.linalg.matrix_rank(a[:,columns])<n-1:raise ValueError('背景重叠图不连通，不能统一协调')
+    if np.linalg.matrix_rank(a[:,columns])<n-1:raise ValueError(tr('背景重叠图不连通，不能统一协调'))
     offsets=np.zeros((n,3));offsets[columns]=np.linalg.lstsq(a[:,columns],b,rcond=None)[0]
-    if not np.isfinite(offsets).all():raise ValueError('背景校正含无效数值，拒绝校正')
+    if not np.isfinite(offsets).all():raise ValueError(tr('背景校正含无效数值，拒绝校正'))
     # 多帧重叠可能存在不一致的色差环路。仅在拟合位置选择减弱强度，
     # 预留一半验收容差；检查位置绝不参与强度选择或失败后的重试。
     full_offsets=offsets.copy();strength=None;training=[]
@@ -117,7 +118,7 @@ def solve_offsets(samples,masks,anchor=0):
             trial.append(dict(source=i,target=j,before=float(np.median(abs(before))),after=float(np.median(abs(after)))))
         if all(r['after']<=r['before']+32 for r in trial):
             strength=candidate;training=trial;break
-    if strength is None:raise ValueError('拟合区域无法找到保守背景校正，拒绝校正')
+    if strength is None:raise ValueError(tr('拟合区域无法找到保守背景校正，拒绝校正'))
     offsets=full_offsets*strength
     report=[]
     all_before=[];all_after=[]
@@ -126,5 +127,5 @@ def solve_offsets(samples,masks,anchor=0):
         after=before+offsets[i]-offsets[j]
         all_before.extend(abs(before).ravel());all_after.extend(abs(after).ravel())
         report.append(dict(source=i,target=j,check_samples=len(check),before_median_rgb=np.median(before,axis=0).tolist(),after_median_rgb=np.median(after,axis=0).tolist(),before_median_abs=float(np.median(abs(before))),after_median_abs=float(np.median(abs(after)))))
-    if any(r['after_median_abs']>r['before_median_abs']+64 for r in report):raise ValueError('独立检查点色差恶化，拒绝校正')
+    if any(r['after_median_abs']>r['before_median_abs']+64 for r in report):raise ValueError(tr('独立检查点色差恶化，拒绝校正'))
     return offsets,dict(anchor=anchor,offsets_rgb=offsets.tolist(),pairs=report,strength=strength,full_candidate_max_abs=float(np.max(abs(full_offsets))),applied_max_abs=float(np.max(abs(offsets))),applied_limit=4096,training_pairs=training,check_median_abs_before=float(np.median(all_before)),check_median_abs_after=float(np.median(all_after)),method='conservative_constant_rgb_v3; bounded applied correction and strength selected on training positions only; separate check locations; not physical sky subtraction')

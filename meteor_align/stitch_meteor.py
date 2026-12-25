@@ -1,4 +1,5 @@
 """Place meteor photographs on the spherical chart of the selected panorama."""
+from .i18n import tr
 import json
 import logging
 import os
@@ -38,14 +39,14 @@ def geometry(record):
         from .external_panorama import verified_chart
         stamp = signature(record['image'])
         if stamp != record.get('image_signature'):
-            raise ValueError("外部全景 TIFF 已变化，请重新选择底图并对齐。")
+            raise ValueError(tr("外部全景 TIFF 已变化，请重新选择底图并对齐。"))
         chart = verified_chart(record)
         if chart is None:
-            raise ValueError("外部全景尚无经留出星核对的投影，请先用有共同星场的流星原片自动对齐。")
+            raise ValueError(tr("外部全景尚无经留出星核对的投影，请先用有共同星场的流星原片自动对齐。"))
         return chart, None, [stamp]
     saved = record.get('stitch_geometry') or {}
     if not saved.get('sources'):
-        raise ValueError("这张工程底图尚未保存拼接几何，请重新生成并采用底图。")
+        raise ValueError(tr("这张工程底图尚未保存拼接几何，请重新生成并采用底图。"))
     deps = [saved.get('pto'), *saved['sources']]
     _check_signatures(deps)
     path = Path(deps[0][0])
@@ -55,20 +56,20 @@ def geometry(record):
     line,crop,_,layers,_ = _composition_parts(data)
     size = local["target"]["size"] if local else [crop[1]-crop[0], crop[3]-crop[2]]
     if list(record['size']) != size or len(layers) != len(deps)-1:
-        raise ValueError("底图画布或原片张数与拼接几何不一致，请重新生成底图。")
+        raise ValueError(tr("底图画布或原片张数与拼接几何不一致，请重新生成底图。"))
     _validate_alignment(path, [Path(row[0]) for row in deps[1:]])
     if local:
         return {**local["target"], "raw_chart":local["base"]}, path, deps
     kind,w,h,fov = _panorama_fields(line)
     if kind not in (0,1,2,4,5,6):
-        raise ValueError("当前底图投影尚未支持流星定位。")
+        raise ValueError(tr("当前底图投影尚未支持流星定位。"))
     return dict(kind=kind, center=[(w-1)/2-crop[0],(h-1)/2-crop[2]],
                 scale=w/(2*_field_radius(kind,fov/2)), size=record['size']), path, deps
 
 
 def _check_signatures(deps):
     if any(not signed or signature(signed[0]) != signed for signed in deps):
-        raise ValueError("底图、拼接几何或参与拼接的原片已变化，请重新生成底图。")
+        raise ValueError(tr("底图、拼接几何或参与拼接的原片已变化，请重新生成底图。"))
 
 
 def base_identity(record, chart, deps):
@@ -87,7 +88,7 @@ def check_migrated_sources(project):
     for row in project.get("sources", []):
         if (row.get("stitch_migration_error") and row.get("usage") in ("both", "meteor")
                 and row.get("meteor_enabled", row.get("enabled", True)) and not all_stitch_candidates_rejected(row)):
-            raise ValueError(f"{row['id']} 的新版底图落点待复查，请先核对。")
+            raise ValueError(tr("{v0} 的新版底图落点待复查，请先核对。", v0=row['id']))
 
 
 def current_alignment(source, binding, identity):
@@ -168,7 +169,7 @@ def forward(points, model):
 def original_pairs(native, pto, index, path, chart, origin, cancelled):
     stars, _ = peaks(path)
     if len(stars) < 12:
-        raise ValueError("原片可辨星点不足。")
+        raise ValueError(tr("原片可辨星点不足。"))
     raw = native.transform(pto, np.column_stack([np.full(len(stars), index), stars]))
     raw[(raw == -1).all(axis=1)] = np.nan
     projected = framed_points(raw - origin, chart)
@@ -200,14 +201,14 @@ def _measure_field(record, chart, pto, deps, cancelled, progress):
         order=np.argsort(np.linalg.norm(locations-np.asarray(chart['size'])/2,axis=1))
         for i in order:
             check(cancelled)
-            progress(f'从拼接原片识别星点 · {sources[i].name}')
+            progress(tr("从拼接原片识别星点 · {v0}", v0=sources[i].name))
             try:
                 seed_pixels,world,orient,anchors=original_pairs(native,pto,i,sources[i],chart,origin,cancelled)
                 break
             except ValueError:
                 continue
         else:
-            raise ValueError("拼接原片中未找到可识别的星场，请在底图重叠区补选同名星。")
+            raise ValueError(tr("拼接原片中未找到可识别的星场，请在底图重叠区补选同名星。"))
     frames = dict(pto=pto, origin=origin, paths=sources, centers=locations, scanned={int(i)})
     # Refine the sky-to-canvas mapping on stars actually visible in the blend.
     catalog=engine().star_table
@@ -224,7 +225,7 @@ def _measure_field(record, chart, pto, deps, cancelled, progress):
     # Work in local sky regions to keep terrain peaks from dominating brightness ranks.
     skyset=xy[inside & (catalog[:,5]<4)]
     if not len(skyset) or len(stars)<12:
-        raise ValueError("底图上的可辨星点不足，请人工补点。")
+        raise ValueError(tr("底图上的可辨星点不足，请人工补点。"))
     co=np.zeros((6,2))
     basis=correction_basis(xy[inside],chart)
     indices=np.flatnonzero(inside)
@@ -259,15 +260,15 @@ def _read_field(path, key, chart, pto, deps):
     with storage.cache_file(path).open('rb') as stream:
         raw = stream.read(_MAX_FIELD_BYTES + 1)
     if len(raw) > _MAX_FIELD_BYTES:
-        raise ValueError('底图星场缓存过大。')
+        raise ValueError(tr('底图星场缓存过大。'))
     data = json.loads(raw)
     if data['key'] != key:
-        raise ValueError('底图星场缓存与工程依据不一致。')
+        raise ValueError(tr('底图星场缓存与工程依据不一致。'))
 
     def array(name, shape):
         values = np.asarray(data[name], dtype=np.float64)
         if values.shape != shape or not np.isfinite(values).all():
-            raise ValueError('底图星场缓存数据无效。')
+            raise ValueError(tr('底图星场缓存数据无效。'))
         return values
 
     paths = [Path(row[0]) for row in deps[1:]]
@@ -280,16 +281,16 @@ def _read_field(path, key, chart, pto, deps):
     if (not np.allclose(orientation @ orientation.T, np.eye(3), atol=1e-7)
             or not 12 <= len(stars) <= 2500 or not isinstance(seeds, list) or not 8 <= len(seeds) <= 80
             or type(frame) is not int or not 0 <= frame < len(paths) or len(data['anchors']) > 500):
-        raise ValueError('底图星场缓存结构无效。')
+        raise ValueError(tr('底图星场缓存结构无效。'))
     catalog_size = len(engine().star_table)
     if any(type(index) is not int or not 0 <= index < catalog_size for index in seeds):
-        raise ValueError('底图星场缓存索引无效。')
+        raise ValueError(tr('底图星场缓存索引无效。'))
     anchors = {}
     for index, anchor in data['anchors'].items():
         if (not 0 <= int(index) < catalog_size or anchor['frame'] != paths[frame].name
                 or any(np.asarray(anchor[name]).shape != (2,) or not np.isfinite(anchor[name]).all()
                        for name in ('original', 'canvas'))):
-            raise ValueError('底图星场缓存锚点无效。')
+            raise ValueError(tr('底图星场缓存锚点无效。'))
         anchors[int(index)] = anchor
     _,crop,_,_,_ = _composition_parts(pto.read_bytes())
     frames = dict(pto=pto, origin=np.array([crop[0],crop[2]]), paths=paths, centers=centers, scanned={frame})
@@ -317,7 +318,7 @@ def prepare(record, cancelled, progress):
             os.utime(storage.cache_file(cache_path), None)
         except (OSError, ValueError):
             pass
-        progress('复用工程底图星场')
+        progress(tr('复用工程底图星场'))
         return result
     result = _measure_field(record, chart, pto, deps, cancelled, progress)
     _check_signatures(observed)
@@ -330,7 +331,7 @@ def prepare(record, cancelled, progress):
             if len(payload) <= _MAX_FIELD_BYTES:
                 storage.save_cache_index(cache_path, field)
         except (OSError, ValueError) as error:
-            logging.getLogger(__name__).warning('底图星场缓存未保存：%s', error)
+            logging.getLogger(__name__).warning(tr('底图星场缓存未保存：%s'), error)
     return result
 
 
@@ -355,7 +356,7 @@ def solve(path,prepared,cancelled, *, measurements=None):
     inside=np.isfinite(predicted).all(axis=1)&((predicted>=0)&(predicted<chart['size'])).all(axis=1)
     candidates=np.flatnonzero(good&inside&(hip[indices]%4==0)&~np.isin(indices,np.r_[seeds,base_seeds]))
     if len(candidates)<5:
-        raise ValueError("重叠星场中的独立核对星不足，请在流星轨迹周围补选同名星。")
+        raise ValueError(tr("重叠星场中的独立核对星不足，请在流星轨迹周围补选同名星。"))
     # Identify each holdout by its catalog position, independently of the source pixel prediction.
     cxy=chart_pixels(catalog[indices[candidates],2:5]@orient.T,chart)
     cxy+=correction_basis(cxy,chart)@co
@@ -365,7 +366,7 @@ def solve(path,prepared,cancelled, *, measurements=None):
     use=candidates[ok]
     errors=np.linalg.norm(predicted[use]-targets[j[ok]],axis=1)
     if len(use)<5 or np.percentile(errors,95)>3*chart['size'][0]/1600:
-        raise ValueError(f"独立星核对未通过（{len(use)} 颗），请补选分散的同名星。")
+        raise ValueError(tr("独立星核对未通过（{v0} 颗），请补选分散的同名星。", v0=len(use)))
     shared = [a for a in np.flatnonzero(good & inside) if int(indices[a]) in anchors]
     if len(shared) < 4:
         center = np.median(predicted[good & inside],axis=0)
@@ -387,7 +388,7 @@ def solve(path,prepared,cancelled, *, measurements=None):
                 if len(shared) >= 4:
                     break
     if len(shared) < 4:
-        raise ValueError("与已定位拼接原片共同识别的星点不足，请在重叠星区补选同名星。")
+        raise ValueError(tr("与已定位拼接原片共同识别的星点不足，请在重叠星区补选同名星。"))
     model['original_pairs'] = [dict(hip=int(hip[indices[a]]), source=points[a].tolist(),
                                      **anchors[int(indices[a])]) for a in shared]
     model["seed_hip"] = hip[np.unique(np.r_[seeds,base_seeds])].astype(int).tolist()
@@ -401,7 +402,7 @@ def manual_fit(source,target,size,chart, *, holdout=None, estimate_focal=False):
     model, metrics = fit_camera_candidate(source,target,size,chart,holdout=holdout,estimate_focal=estimate_focal)
     p95 = metrics['holdout_p95_px']
     if p95 > 3*chart['size'][0]/1600:
-        raise ValueError(f"补点后的留出星 P95 {p95:.2f} px，请检查点序或在轨迹周围增加同名星。")
+        raise ValueError(tr("补点后的留出星 P95 {p95:.2f} px，请检查点序或在轨迹周围增加同名星。", p95=p95))
     return model, metrics
 
 
@@ -411,19 +412,19 @@ def fit_camera_candidate(source,target,size,chart, *, holdout, estimate_focal):
     source,target=np.asarray(source,float),np.asarray(target,float)
     size=np.asarray(size,float)
     if source.shape!=target.shape or source.ndim!=2 or source.shape[1]!=2 or len(source)<8:
-        raise ValueError("请依次选择至少 8 对同名星，包括轨迹附近的星。")
+        raise ValueError(tr("请依次选择至少 8 对同名星，包括轨迹附近的星。"))
     for xy,extent in ((source,size),(target,np.asarray(chart['size']))):
         if not np.isfinite(xy).all() or np.any(xy<0) or np.any(xy>extent-1):
-            raise ValueError("点选坐标超出图像。")
+            raise ValueError(tr("点选坐标超出图像。"))
         if (cKDTree(xy).query(xy,k=2)[0][:,1]<2).any():
-            raise ValueError("有重复或过近的星，请选择分散的同名星。")
+            raise ValueError(tr("有重复或过近的星，请选择分散的同名星。"))
         sv=np.linalg.svd(xy-xy.mean(axis=0),compute_uv=False)
         if sv[1]<.07*sv[0]:
-            raise ValueError("星点接近直线，请在两侧补点。")
+            raise ValueError(tr("星点接近直线，请在两侧补点。"))
     direction=chart_rays(target,chart)
     hold=np.arange(len(source))%4==0 if holdout is None else np.asarray(holdout, dtype=bool)
     if hold.shape != (len(source),) or hold.sum()<2 or (~hold).sum()<4:
-        raise ValueError("留出星分布不足，请在重叠区四周补点。")
+        raise ValueError(tr("留出星分布不足，请在重叠区四周补点。"))
     focal = size[0]*.4
     if estimate_focal:
         # The angular scale of training pairs also supports narrow telescope fields.
@@ -459,7 +460,7 @@ def fit_camera_candidate(source,target,size,chart, *, holdout, estimate_focal):
     camera = model['camera']
     physical = monotone(source,size,camera['kind'],camera['focal'],np.array(camera['params']))
     if not physical or not np.isfinite(errors).all():
-        raise ValueError("拟合的镜头投影不可逆或星点落在无效区域。")
+        raise ValueError(tr("拟合的镜头投影不可逆或星点落在无效区域。"))
     model['holdout']=[dict(source=a.tolist(),target=b.tolist(),predicted=c.tolist())
                       for a,b,c in zip(source[hold],target[hold],pred[hold])]
     return model,dict(point_count=len(source),holdout_stars=int(hold.sum()),holdout_p95_px=p95,
@@ -484,7 +485,7 @@ def locate_candidates(path, model, reference, cancelled):
     for item, outline, visible in zip(found["candidates"], outlines, visibility):
         points = np.asarray(item["polygon"])
         if not np.isfinite(outline).all():
-            candidates.append(dict(id=item["id"], source=item["polygon"], target=[], local_status="超出投影范围"))
+            candidates.append(dict(id=item["id"], source=item["polygon"], target=[], local_status=tr("超出投影范围")))
             continue
         center = outline.mean(axis=0)
         distances = np.linalg.norm(measured-center, axis=1)
@@ -492,7 +493,7 @@ def locate_candidates(path, model, reference, cancelled):
         in_domain = monotone(points,np.asarray(camera["size"]),camera["kind"],camera["focal"],np.asarray(camera["params"]))
         supported = (visible and in_domain and max(cKDTree(measured).query(outline)[0]) <= width*.04)
         candidates.append(dict(id=item["id"], source=item["polygon"], target=outline.tolist(),
-                               local_status="附近有核对星" if supported else "轨迹位置待核对",
+                               local_status=tr("附近有核对星") if supported else tr("轨迹位置待核对"),
                                nearest_distance_px=float(distances[idx]),
                                nearest_error_px=float(np.linalg.norm(predicted[idx]-measured[idx]))))
     return candidates

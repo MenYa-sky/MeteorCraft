@@ -1,4 +1,5 @@
 """组参考图到共同底图、组内逐帧到参考图的相对映射。"""
+from .i18n import tr
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,7 @@ class GroupAlignment:
             return np.eye(3), {'holdout_p95_px': 0., 'scope': 'same input identity; not a measured fit'}
         matrix, metrics = align(source, target)
         if metrics['holdout_p95_px'] > 3:
-            raise ValueError('相对匹配误差较大，需人工检查；本轮不允许导出')
+            raise ValueError(tr('相对匹配误差较大，需人工检查；本轮不允许导出'))
         return matrix, metrics
 
     def solve(self, item):
@@ -44,12 +45,12 @@ class GroupAlignment:
                     self.cache[anchor_id] = str(error)
             cached = self.cache[anchor_id]
             if isinstance(cached, str):
-                raise ValueError(f"组参考图 {anchor_id} 匹配失败：{cached}")
+                raise ValueError(tr("组参考图 {anchor_id} 匹配失败：{cached}", anchor_id=anchor_id, cached=cached))
             anchor_matrix, anchor_metrics = cached
             local_matrix, local_metrics = self.pair(item['path'], anchor['path'])
             matrix = anchor_matrix @ local_matrix
             if abs(matrix[2, 2]) < 1e-12 or not np.isfinite(matrix).all():
-                raise ValueError('组合映射无效')
+                raise ValueError(tr('组合映射无效'))
             matrix /= matrix[2, 2]
             metrics = {'scope': 'two relative fits; stage errors are not final canvas error',
                        'source_to_anchor': local_metrics, 'anchor_to_reference': anchor_metrics}

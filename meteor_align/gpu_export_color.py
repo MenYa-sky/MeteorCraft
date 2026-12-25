@@ -1,4 +1,5 @@
 """OpenCL interpolation for the verified Adobe RGB to LittleCMS sRGB transform."""
+from .i18n import tr
 import atexit
 import ctypes as ct
 import hashlib
@@ -197,7 +198,7 @@ def _choose_device(pixel_count, source, target, cpu):
         try:
             result = _assessment(candidate, source, target, cpu)
         except _GPU_ERRORS as error:
-            _log.info("跳过显卡 %s：%s", candidate.name, error)
+            _log.info(tr("跳过显卡 %s：%s"), candidate.name, error)
             continue
         if result["verified"]:
             blocks = pixel_count / _SAMPLE_PIXELS
@@ -208,7 +209,7 @@ def _choose_device(pixel_count, source, target, cpu):
         try:
             return OpenCLTransform(source, target, candidate)
         except _GPU_ERRORS as error:
-            _log.info("无法启动显卡 %s：%s", candidate.name, error)
+            _log.info(tr("无法启动显卡 %s：%s"), candidate.name, error)
     return None
 
 
@@ -239,7 +240,7 @@ def select_converter(pixel_count, source, target, cpu, *, used=None):
                             used(_device.name)
                         return result
                 except _GPU_ERRORS as error:
-                    _log.warning("GPU 色彩转换不可用，当前块起使用 CPU：%s", error)
+                    _log.warning(tr("GPU 色彩转换不可用，当前块起使用 CPU：%s"), error)
                     _unavailable = True
                     if _device is not None:
                         _device.close()

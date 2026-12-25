@@ -1,4 +1,5 @@
 """Local viewport renderer using the partitioned export seam solution."""
+from .i18n import tr
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
@@ -41,7 +42,7 @@ class ViewportRenderer:
     def _check_sources(self, cancelled):
         stitch._check_cancelled(cancelled)
         if tuple(map(signature, self.paths)) != self.signatures:
-            raise ValueError('底图原片发生变化，请重新生成预览。')
+            raise ValueError(tr('底图原片发生变化，请重新生成预览。'))
 
     def _read_plan(self, folder, cancelled, budget):
         if self.plan is None:
@@ -72,9 +73,9 @@ class ViewportRenderer:
         width, height = self.size
         l, t, r, b = box
         if not (0 <= l < r <= width and 0 <= t < b <= height):
-            raise ValueError('局部预览范围超出全景构图。')
+            raise ValueError(tr('局部预览范围超出全景构图。'))
         if max(r-l, b-t) > partition.CORE:
-            raise ValueError('局部预览范围超过单块尺寸。')
+            raise ValueError(tr('局部预览范围超过单块尺寸。'))
         for bounds, pixels in self.cache.items():
             x, y, right, bottom = bounds
             if x <= l and y <= t and r <= right and b <= bottom:
@@ -167,7 +168,7 @@ class FramedViewportRenderer(ViewportRenderer):
         self._check_sources(cancelled)
         l,t,r,b = box
         if not (0 <= l < r <= self.size[0] and 0 <= t < b <= self.size[1] and max(r-l,b-t)<=partition.CORE):
-            raise ValueError("局部预览范围超出当前构图。")
+            raise ValueError(tr("局部预览范围超出当前构图。"))
         if box in self.cache:
             self.cache.move_to_end(box)
             data = self.cache[box]
@@ -372,7 +373,7 @@ def _remap_remaining(native, layout, profile, layers, cancelled, job_memory):
         private = {}
         _remap(child, subset, profile, private, None, 'local-all', child.cancelled, omp_threads=3)
         if private.keys() - chosen:
-            raise ValueError('Nona 局部图层索引与激活的原片不一致。')
+            raise ValueError(tr('Nona 局部图层索引与激活的原片不一致。'))
         return private
 
     _run_groups(native, layers, cancelled, [remaining[i::count] for i in range(count)], run)
@@ -389,7 +390,7 @@ def _remap(native, layout, profile, layers, indices, stage, cancelled, *, omp_th
         stitch._check_cancelled(cancelled)
         l, r, t, b = layout.crop
         if not (l <= x < x+w <= r and t <= y < y+h <= b):
-            raise ValueError('Nona 局部图层位置与构图不一致。')
+            raise ValueError(tr('Nona 局部图层位置与构图不一致。'))
         layers[int(path.stem.rsplit('-', 1)[-1])] = x, y, tifffile.imread(path)
 
 

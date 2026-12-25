@@ -1,5 +1,6 @@
 """Explicit low-frequency recovery from the sampled original ground winner."""
 
+from .i18n import tr
 from dataclasses import dataclass, field
 
 import cv2
@@ -21,19 +22,19 @@ def region_at(canvas, roi, size, point, radius_px, strength):
 
     if (type(radius_px) is not int or not MIN_RADIUS_PX <= radius_px <= MAX_RADIUS_PX
             or len(point) != 2 or len(roi) != 4 or len(size) != 2):
-        raise ValueError('原片背景选区参数无效。')
+        raise ValueError(tr('原片背景选区参数无效。'))
     values = np.asarray([*point, *roi, *size], dtype=float)
     if (not np.isfinite(values).all() or np.any(np.asarray(point) < 0)
             or np.any(np.asarray(point) > 1) or np.any(np.asarray(size) <= 1)
             or min(roi[2:]) <= 0):
-        raise ValueError('请选择有效高清图内的位置。')
+        raise ValueError(tr('请选择有效高清图内的位置。'))
     native = np.asarray(canvas.size) - 1
     center = (np.asarray(roi[:2]) + np.asarray(point) * roi[2:]) * native
     radius = np.asarray(roi[2:]) * native / (np.asarray(size) - 1) * radius_px
     low = np.floor(center - radius).astype(int)
     high = (np.ceil(center + radius) + 1).astype(int)
     if np.any(low < 0) or np.any(high > canvas.size):
-        raise ValueError('选区靠近画布边缘，请缩小半径或选择更靠内的位置。')
+        raise ValueError(tr('选区靠近画布边缘，请缩小半径或选择更靠内的位置。'))
     record = dict(version=1, canvas=canvas.payload(), region=[*low.tolist(), *high.tolist()], strength=strength)
     return normalize_records([record])[0]
 
@@ -43,33 +44,33 @@ def normalize_records(records):
     if records is None:
         return []
     if not isinstance(records, list) or len(records) > _MAX_REGIONS:
-        raise ValueError('同源背景恢复最多保留两处。')
+        raise ValueError(tr('同源背景恢复最多保留两处。'))
     result = []
     for record in records:
         if (not isinstance(record, dict) or set(record) != {'version', 'canvas', 'region', 'strength'}
                 or type(record['version']) is not int or record['version'] != 1):
-            raise ValueError('同源背景恢复记录无效。')
+            raise ValueError(tr('同源背景恢复记录无效。'))
         payload = record['canvas']
         region = record['region']
         strength = record['strength']
         if (not isinstance(payload, dict) or payload.get('projection') != 'scaled_native_v1'
                 or type(strength) not in (int, float) or not 0 <= strength <= 1
                 or not isinstance(region, list) or len(region) != 4 or any(type(v) is not int for v in region)):
-            raise ValueError('同源背景恢复需要已确认的原尺寸选区及 0–1 的强度。')
+            raise ValueError(tr('同源背景恢复需要已确认的原尺寸选区及 0–1 的强度。'))
         size = payload.get('size')
         if (not isinstance(size, list) or len(size) != 2 or any(type(v) is not int or v < 2 for v in size)
                 or size[0] * size[1] > 100_000_000):
-            raise ValueError('同源背景恢复画布尺寸无效。')
+            raise ValueError(tr('同源背景恢复画布尺寸无效。'))
         try:
             canvas = canvas_from_payload(payload).payload()
         except (ValueError, KeyError, AttributeError, TypeError, OverflowError) as error:
-            raise ValueError('同源背景恢复画布无效。') from error
+            raise ValueError(tr('同源背景恢复画布无效。')) from error
         x0, y0, x1, y1 = region
         width, height = x1 - x0, y1 - y0
         if (canvas != payload or not (0 <= x0 < x1 <= size[0] and 0 <= y0 < y1 <= size[1])
                 or min(width, height) < 4 or width * height > _MAX_AREA
                 or max(width, height) > 2048):
-            raise ValueError('同源背景恢复选区超出原尺寸画布或局部处理范围。')
+            raise ValueError(tr('同源背景恢复选区超出原尺寸画布或局部处理范围。'))
         result.append(dict(version=1, canvas=canvas, region=list(region), strength=float(strength)))
     return result
 
@@ -110,13 +111,13 @@ def capture_winners(ground_rgb, ground_sky, owners, canvas, records, *, full):
         outcome = dict(region=region, changed_pixels=0)
         captured.records.append(outcome)
         if not full:
-            status, reason = 'native_canvas_required', '同源背景恢复仅在原尺寸结果计算。'
+            status, reason = 'native_canvas_required', tr('同源背景恢复仅在原尺寸结果计算。')
         elif record['canvas'] != canvas.payload():
-            status, reason = 'canvas_changed', '原尺寸画布已变化，请重新确认同源背景选区。'
+            status, reason = 'canvas_changed', tr('原尺寸画布已变化，请重新确认同源背景选区。')
         elif record['strength'] == 0:
-            status, reason = 'zero_strength', '同源背景恢复强度为零。'
+            status, reason = 'zero_strength', tr('同源背景恢复强度为零。')
         elif ground_sky is None:
-            status, reason = 'missing_evidence', '缺少原赢家的天空覆盖证据。'
+            status, reason = 'missing_evidence', tr('缺少原赢家的天空覆盖证据。')
         else:
             x0, y0, x1, y1 = region
             bounds = (max(0, x0 - _PAD), max(0, y0 - _PAD), min(w, x1 + _PAD), min(h, y1 + _PAD))
@@ -196,16 +197,16 @@ def apply(rgb, ground_rgb, matte, sky_cover, captured):
         initial.append(np.rint(rgb[y0:y1, x0:x1]).clip(0, 65535).astype(np.uint16))
     for item in captured.windows:
         if item.before_mask is None:
-            raise ValueError('缺少摄影蒙版调整前的同源背景记录。')
+            raise ValueError(tr('缺少摄影蒙版调整前的同源背景记录。'))
         corrected = _correct(item, rgb[item.view], ground_rgb[item.view], matte[item.view], sky_cover[item.view])
         outcome = records[item.result_index]
         if corrected:
             outcome.update(status='applied', changed_pixels=corrected)
             report['applied_regions'] += 1
         elif corrected is None:
-            outcome.update(status='no_support', reason='选区内无可信的同源天空覆盖。')
+            outcome.update(status='no_support', reason=tr('选区内无可信的同源天空覆盖。'))
         else:
-            outcome.update(status='no_change', reason='选区未产生可量化的颜色变化。')
+            outcome.update(status='no_change', reason=tr('选区未产生可量化的颜色变化。'))
     masks = []
     for index, item in enumerate(captured.windows):
         x0, y0, x1, y1 = item.region

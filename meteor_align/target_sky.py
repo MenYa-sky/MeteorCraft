@@ -1,4 +1,5 @@
 """A grayscale matte in the adopted panorama's cropped pixel grid."""
+from .i18n import tr
 from base64 import b64decode, b64encode
 from copy import deepcopy
 from hashlib import sha256
@@ -41,7 +42,7 @@ def matches(project):
 
 
 def _decode(data, size):
-    message = f"请选择与已采用底图同尺寸的灰度 PNG（{size[0]} × {size[1]}）。白色为天空，黑色为前景。"
+    message = tr("请选择与已采用底图同尺寸的灰度 PNG（{v0} × {v1}）。白色为天空，黑色为前景。", v0=size[0], v1=size[1])
     if Image.MAX_IMAGE_PIXELS and size[0] * size[1] > Image.MAX_IMAGE_PIXELS:
         # A native panorama can exceed Pillow's general image-size limit.
         # Check the user's TIFF dimensions and PNG type before allocating.
@@ -104,7 +105,7 @@ def cloud_key(record):
 def with_clouds(record, mask, coverage):
     """Keep the terrain digest intact for H-alpha recipes and manual review."""
     if mask.get("origin") != "auto_v1":
-        raise ValueError("无法替换人工天空遮罩。")
+        raise ValueError(tr("无法替换人工天空遮罩。"))
     data = png_bytes(coverage)
     return dict(mask, clouds=dict(key=deepcopy(cloud_key(record)), terrain=mask["digest"],
                                   size=list(coverage.shape[::-1]), digest=sha256(data).hexdigest(),
@@ -114,13 +115,13 @@ def with_clouds(record, mask, coverage):
 def _cloud_pixels(record, mask):
     cloud = mask.get("clouds")
     if not isinstance(cloud, dict) or cloud.get("key") != cloud_key(record) or cloud.get("terrain") != mask["digest"]:
-        raise ValueError("当前底图的云层遮挡尚未就绪，请在流星处理页生成。")
+        raise ValueError(tr("当前底图的云层遮挡尚未就绪，请在流星处理页生成。"))
     size = record["size"]
     if record.get("flavor") == "external" and max(size) > 3000:
         size = [max(2, round(n * (3000 / max(size)))) for n in size]
     data = b64decode(cloud["png"], validate=True)
     if cloud.get("size") != list(size) or sha256(data).hexdigest() != cloud.get("digest"):
-        raise ValueError("已保存的云层遮挡损坏，请重新生成。")
+        raise ValueError(tr("已保存的云层遮挡损坏，请重新生成。"))
     return _decode(data, size)
 
 
@@ -161,10 +162,10 @@ def review_flags(record, mask):
     if "origin" not in mask:
         return None
     if mask["origin"] != "auto_v1":
-        raise ValueError("天空遮罩版本无法识别，请重新生成或导入。")
+        raise ValueError(tr("天空遮罩版本无法识别，请重新生成或导入。"))
     data = b64decode(mask["uncertain"], validate=True)
     if sha256(data).hexdigest() != mask["uncertain_digest"]:
-        raise ValueError("天空遮罩复核记录损坏，请重新生成或导入。")
+        raise ValueError(tr("天空遮罩复核记录损坏，请重新生成或导入。"))
     return _decode(data, record["size"])
 
 
@@ -194,10 +195,10 @@ def load_mask(project, *, formal=False):
     record = metadata["selected_reference"]
     mask = metadata.get("target_sky_mask")
     if not matches(project):
-        raise ValueError("这版底图的天空遮罩尚未就绪，请在流星处理页查看生成状态。")
+        raise ValueError(tr("这版底图的天空遮罩尚未就绪，请在流星处理页查看生成状态。"))
     data = b64decode(mask["png"], validate=True)
     if sha256(data).hexdigest() != mask["digest"]:
-        raise ValueError("已保存的天空遮罩损坏，请重新导入。")
+        raise ValueError(tr("已保存的天空遮罩损坏，请重新导入。"))
     review_flags(record, mask)  # Validate persisted advisory metadata, without gating export.
     return _decode(data, record["size"])
 

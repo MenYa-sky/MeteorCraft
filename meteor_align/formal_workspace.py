@@ -1,5 +1,6 @@
 """Lease formal panorama work outside the shared preview/cache storage."""
 
+from .i18n import tr
 from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
@@ -34,17 +35,17 @@ def _plain(path, *, directory):
         return None
     expected = stat.S_ISDIR if directory else stat.S_ISREG
     if _is_link(info) or not expected(info.st_mode):
-        raise ValueError(f"正式导出路径的类型或链接状态无效：{path}")
+        raise ValueError(tr("正式导出路径的类型或链接状态无效：{path}", path=path))
     return info
 
 
 def _directory(path):
     if not path.is_absolute() or ".." in path.parts:
-        raise ValueError(f"正式导出需要绝对目录：{path}")
+        raise ValueError(tr("正式导出需要绝对目录：{path}", path=path))
     for component in (*reversed(path.parents), path):
         info = _plain(component, directory=True)
         if info is None:
-            raise FileNotFoundError(f"正式导出目录不可用：{component}")
+            raise FileNotFoundError(tr("正式导出目录不可用：{component}", component=component))
     return info
 
 
@@ -52,7 +53,7 @@ def _parent(path):
     info = _directory(path)
     for root in (cache_root(), ROOT / ".cache"):
         if path.is_relative_to(root.resolve()):
-            raise ValueError(f"正式导出目录须位于项目缓存之外：{path}")
+            raise ValueError(tr("正式导出目录须位于项目缓存之外：{path}", path=path))
     return info
 
 
@@ -77,7 +78,7 @@ def _registry():
         current = _plain(lock_path, directory=False)
         if (current is None or opened.st_nlink != 1 or not os.path.samestat(current, opened)
                 or (before is not None and not os.path.samestat(before, opened))):
-            raise ValueError(f"正式导出登记锁无效：{lock_path}")
+            raise ValueError(tr("正式导出登记锁无效：{lock_path}", lock_path=lock_path))
         lock.seek(0)
         if os.name == "nt":
             import msvcrt
@@ -197,7 +198,7 @@ def _paths(token, record):
     output_parent = Path(record["output_parent"])
     if (_identity(_parent(work_parent)) != record["work_parent_id"]
             or _identity(_parent(output_parent)) != record["output_parent_id"]):
-        raise ValueError("正式导出的父目录已变化。")
+        raise ValueError(tr("正式导出的父目录已变化。"))
     return (work_parent / f".meteorcraft-work-{token}",
             output_parent / f".meteorcraft-{token}.part")
 
@@ -210,7 +211,7 @@ def _filename(name):
 def _read(slot):
     info = _plain(slot, directory=False)
     if info is None or info.st_nlink != 1 or not 0 < info.st_size <= 32768:
-        raise ValueError("正式导出登记文件无效。")
+        raise ValueError(tr("正式导出登记文件无效。"))
     record = json.loads(slot.read_text(encoding="utf-8"))
     name = record["destination"]
     if (type(record["version"]) is not int or record["version"] != 1
@@ -218,13 +219,13 @@ def _read(slot):
             or not 0 < record["pid"] < 2**31
             or (record["birth"] is not None and (type(record["birth"]) is not int or record["birth"] <= 0))
             or any(type(record[key]) is not int or record[key] < 0 for key in ("work_bytes", "output_bytes"))):
-        raise ValueError("正式导出登记内容无效。")
+        raise ValueError(tr("正式导出登记内容无效。"))
     for field in ("work_parent_id", "output_parent_id", "work_id", "stage_id"):
         value = record.get(field) if field == "stage_id" else record[field]
         if field in ("work_id", "stage_id") and value is None:
             continue
         if not isinstance(value, list) or len(value) != 3 or any(type(n) is not int for n in value):
-            raise ValueError("正式导出登记目录身份无效。")
+            raise ValueError(tr("正式导出登记目录身份无效。"))
     return record
 
 
@@ -232,11 +233,11 @@ def _validate_tree(path):
     for child in path.iterdir():
         info = child.lstat()
         if _is_link(info):
-            raise ValueError(f"正式导出工作目录中存在链接：{child}")
+            raise ValueError(tr("正式导出工作目录中存在链接：{child}", child=child))
         if stat.S_ISDIR(info.st_mode):
             _validate_tree(child)
         elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise ValueError(f"正式导出工作目录中存在无法确认的文件：{child}")
+            raise ValueError(tr("正式导出工作目录中存在无法确认的文件：{child}", child=child))
 
 
 def _clean(slot, record):
@@ -250,7 +251,7 @@ def _clean(slot, record):
     else:
         if info is not None:
             if _identity(info) != record["work_id"]:
-                raise ValueError(f"正式导出工作目录身份已变化：{work}")
+                raise ValueError(tr("正式导出工作目录身份已变化：{work}", work=work))
             _validate_tree(work)
         directory_output = "stage_id" in record
         stage_info = _plain(stage, directory=directory_output)
@@ -262,17 +263,17 @@ def _clean(slot, record):
                     _validate_tree(stage)
                     shutil.rmtree(stage)
                 else:
-                    raise ValueError(f"正式导出暂存目录身份无法确认：{stage}")
+                    raise ValueError(tr("正式导出暂存目录身份无法确认：{stage}", stage=stage))
             else:
                 if stage_info.st_nlink != 1:
                     published = _plain(stage.with_name(record["destination"]), directory=False)
                     if published is None or not os.path.samestat(stage_info, published):
-                        raise ValueError(f"正式导出暂存文件身份无法确认：{stage}")
+                        raise ValueError(tr("正式导出暂存文件身份无法确认：{stage}", stage=stage))
                 stage.unlink()
         if info is not None:
             current = _plain(work, directory=True)
             if current is None or _identity(current) != record["work_id"]:
-                raise ValueError(f"正式导出工作目录身份已变化：{work}")
+                raise ValueError(tr("正式导出工作目录身份已变化：{work}", work=work))
             shutil.rmtree(work)
     slot.unlink()
 
@@ -283,7 +284,7 @@ def _slots(root):
             try:
                 yield slot, _read(slot)
             except (ValueError, OSError, KeyError, TypeError) as error:
-                _LOG.warning("无法核对正式导出登记 %s：%s", slot, error)
+                _LOG.warning(tr("无法核对正式导出登记 %s：%s"), slot, error)
 
 
 def _recover(root, records):
@@ -296,7 +297,7 @@ def _recover(root, records):
             if info is not None and info.st_nlink == 1:
                 pending.unlink()
         except (ValueError, OSError) as error:
-            _LOG.warning("无法清理正式导出的登记暂存 %s：%s", pending, error)
+            _LOG.warning(tr("无法清理正式导出的登记暂存 %s：%s"), pending, error)
     native_running = None
     for slot, record in records:
         birth = _process_birth(record["pid"])
@@ -316,7 +317,7 @@ def _recover(root, records):
             _clean(slot, record)
             removed += 1
         except (ValueError, OSError, KeyError, TypeError) as error:
-            _LOG.warning("已保留无法安全回收的正式导出任务 %s：%s", slot, error)
+            _LOG.warning(tr("已保留无法安全回收的正式导出任务 %s：%s"), slot, error)
     return removed
 
 
@@ -326,7 +327,7 @@ def recover_workspaces():
         with _registry() as root:
             return _recover(root, list(_slots(root)))
     except (OSError, ValueError) as error:
-        _LOG.warning("无法打开正式导出登记目录：%s", error)
+        _LOG.warning(tr("无法打开正式导出登记目录：%s"), error)
         return 0
 
 
@@ -351,15 +352,14 @@ def _check_space(work, output, record, records):
         required = needed[device] + _RESERVE
         free = shutil.disk_usage(path).free
         if free < required:
-            raise ValueError(f"正式导出磁盘空间不足：{path}。"
-                             f"需要 {required / 1e9:,.2f} GB（含余量及在途任务），可用 {free / 1e9:,.2f} GB。")
+            raise ValueError(tr("正式导出磁盘空间不足：{path}。需要 {v1:,.2f} GB（含余量及在途任务），可用 {v2:,.2f} GB。", path=path, v1=required / 1000000000.0, v2=free / 1000000000.0))
 
 
 @contextmanager
 def workspace(destination, work_parent, work_bytes, output_bytes, *, directory_output=False):
     """Yield an empty job directory and an unused, sibling output staging path."""
     if any(type(n) is not int or n < 0 for n in (work_bytes, output_bytes)):
-        raise ValueError("正式导出空间估算须为非负整数。")
+        raise ValueError(tr("正式导出空间估算须为非负整数。"))
     destination = Path(destination)
     output_parent = destination.parent
     work_parent = output_parent if work_parent is None else Path(work_parent)
@@ -367,9 +367,9 @@ def workspace(destination, work_parent, work_bytes, output_bytes, *, directory_o
         records = list(_slots(root))
         _recover(root, records)
         if not _filename(destination.name):
-            raise ValueError("目标文件名称无效，请选择新文件名。")
+            raise ValueError(tr("目标文件名称无效，请选择新文件名。"))
         if os.path.lexists(destination):
-            raise FileExistsError("目标文件已存在，请选择新文件名。")
+            raise FileExistsError(tr("目标文件已存在，请选择新文件名。"))
         pid = os.getpid()
         birth = _process_birth(pid)
         record = dict(version=1, pid=pid, birth=None if birth is _INDETERMINATE else birth,
@@ -384,7 +384,7 @@ def workspace(destination, work_parent, work_bytes, output_bytes, *, directory_o
         slot = root / f"{token}.json"
         work, stage = _paths(token, record)
         if destination in (work, stage) or any(os.path.lexists(path) for path in (slot, work, stage)):
-            raise FileExistsError("正式导出临时路径已被占用，请重试。")
+            raise FileExistsError(tr("正式导出临时路径已被占用，请重试。"))
         _write(slot, record)
         try:
             work.mkdir(mode=0o700)
@@ -412,11 +412,11 @@ def workspace(destination, work_parent, work_bytes, output_bytes, *, directory_o
         try:
             with _registry() as root:
                 if slot.parent != root:
-                    raise ValueError("正式导出登记目录已变化。")
+                    raise ValueError(tr("正式导出登记目录已变化。"))
                 if _native_running(owner=pid, work=work):
-                    _LOG.warning("正式导出子进程尚在运行，暂缓回收工作空间 %s", work)
+                    _LOG.warning(tr("正式导出子进程尚在运行，暂缓回收工作空间 %s"), work)
                 else:
                     _clean(slot, record)
         except (ValueError, OSError) as error:
-            _LOG.warning("正式导出工作空间待下次启动回收 %s：%s", work, error)
+            _LOG.warning(tr("正式导出工作空间待下次启动回收 %s：%s"), work, error)
 

@@ -1,4 +1,5 @@
 """显式生成位深或 ICC 色彩工作副本，原 TIFF 只读。"""
+from .i18n import tr
 from pathlib import Path
 import json
 import numpy as np
@@ -11,15 +12,15 @@ from .project import signature
 def prepare_working_image(source, destination):
     source=Path(source).resolve();destination=Path(destination).resolve()
     if destination.exists() or source==destination:
-        raise FileExistsError('拒绝覆盖原图或已有工作副本')
+        raise FileExistsError(tr('拒绝覆盖原图或已有工作副本'))
     before=signature(source)
     with tifffile.TiffFile(source) as image:
         page=image.pages[0]
         validate_page(page)
         if page.dtype != np.uint8:
-            raise ValueError('此适配器只处理 8 位 RGB TIFF')
+            raise ValueError(tr('此适配器只处理 8 位 RGB TIFF'))
         orientation=page.tags.get(274)
-        if orientation and orientation.value!=1:raise ValueError('非标准朝向需先明确处理，不能静默旋转')
+        if orientation and orientation.value!=1:raise ValueError(tr('非标准朝向需先明确处理，不能静默旋转'))
         data=page.asarray()
         extras=page.extrasamples
         tags=[]
@@ -35,14 +36,14 @@ def prepare_working_image(source, destination):
                 operation='uint16 = uint8 * 257; no added precision or colour conversion',
                 capture_time=str(exif.get(36867,'')),timezone_known=False,
                 camera=str(exif.get(272,'')),focal_mm=str(exif.get(37386,'')))
-    if signature(source)!=before:raise ValueError('读取期间源文件变化')
+    if signature(source)!=before:raise ValueError(tr('读取期间源文件变化'))
     destination.parent.mkdir(parents=True,exist_ok=True)
     # 排他创建，避免并发或重复运行覆盖结果。
     with destination.open('xb') as stream:
         tifffile.imwrite(stream,data.astype(np.uint16)*257,photometric='rgb',metadata=None,extrasamples=extras,
                          description=json.dumps(record,ensure_ascii=True),extratags=tags)
     with tifffile.TiffFile(destination) as check:
-        if not np.array_equal(check.asarray(),data.astype(np.uint16)*257):raise ValueError('工作副本像素核对失败')
+        if not np.array_equal(check.asarray(),data.astype(np.uint16)*257):raise ValueError(tr('工作副本像素核对失败'))
     return record
 
 def _capture_exif(source):
@@ -112,7 +113,7 @@ def adobe_rgb_profile(path):
             return (ImageCms.getProfileDescription(profile).strip() == 'Adobe RGB (1998)'
                     and profile.profile.xcolor_space.strip() == 'RGB')
         except (OSError, ValueError, ImageCms.PyCMSError) as error:
-            raise ValueError(f"{path} 的 ICC 无法读取，请从显影软件重新导出带有效 ICC 的 TIFF。") from error
+            raise ValueError(tr("{path} 的 ICC 无法读取，请从显影软件重新导出带有效 ICC 的 TIFF。", path=path)) from error
 
 
 def create_srgb_working_copy(source, destination):
@@ -128,32 +129,32 @@ def create_srgb_working_copy(source, destination):
     source = Path(source).resolve()
     destination = Path(destination).resolve()
     if source == destination or destination.exists():
-        raise FileExistsError('拒绝覆盖原图或已有工作副本')
+        raise FileExistsError(tr('拒绝覆盖原图或已有工作副本'))
     if destination.suffix.lower() not in ('.tif', '.tiff'):
-        raise ValueError('颜色工作副本须使用 TIFF 扩展名')
+        raise ValueError(tr('颜色工作副本须使用 TIFF 扩展名'))
     before = signature(source)
     with tifffile.TiffFile(source) as image:
         if len(image.pages) != 1:
-            raise ValueError('颜色工作副本只支持单页 TIFF')
+            raise ValueError(tr('颜色工作副本只支持单页 TIFF'))
         page = image.pages[0]
         height, width, channels = validate_page(page)
         if height * width * channels * 2 >= 4_000_000_000:
-            raise ValueError('色彩工作副本超出当前普通 TIFF 大小限制')
+            raise ValueError(tr('色彩工作副本超出当前普通 TIFF 大小限制'))
         source_bits = int(page.bitspersample)
         try:
             description = json.loads(page.description or '{}')
         except ValueError:
             description = {}
         if isinstance(description, dict) and description.get('producer') == 'meteorcraft_srgb_working_copy_v1':
-            raise ValueError('此文件已是颜色工作副本，请使用原片进行转换')
+            raise ValueError(tr('此文件已是颜色工作副本，请使用原片进行转换'))
         icc_tag = page.tags.get(34675)
         if icc_tag is None:
-            raise ValueError('原片缺少嵌入 ICC，不能确定输入色彩空间')
+            raise ValueError(tr('原片缺少嵌入 ICC，不能确定输入色彩空间'))
         source_icc = icc_tag.value
         source_profile = ImageCms.ImageCmsProfile(io.BytesIO(source_icc))
         profile_name = ImageCms.getProfileDescription(source_profile).strip()
         if profile_name != 'Adobe RGB (1998)' or source_profile.profile.xcolor_space.strip() != 'RGB':
-            raise ValueError('此转换入口需要 Adobe RGB (1998) 嵌入 ICC')
+            raise ValueError(tr('此转换入口需要 Adobe RGB (1998) 嵌入 ICC'))
         tags = [(code, page.tags[code].dtype, page.tags[code].count,
                  page.tags[code].value, False) for code in (271, 272, 274, 306)
                 if code in page.tags]
@@ -174,7 +175,7 @@ def create_srgb_working_copy(source, destination):
             outcolorspace='RGB', outdtype='float32',
             intent=imagecodecs.CMS.INTENT.RELATIVE_COLORIMETRIC, flags=imagecodecs.CMS.FLAGS.NOOPTIMIZE)
         if not np.isfinite(converted).all():
-            raise ValueError('ICC 转换产生无效像素值')
+            raise ValueError(tr('ICC 转换产生无效像素值'))
         below = converted < 0
         above = converted > 1
         clipped_pixels += int(np.count_nonzero((below | above).any(axis=2)))
@@ -196,7 +197,7 @@ def create_srgb_working_copy(source, destination):
         clipped_below_rgb=clipped_below_rgb.tolist(), clipped_above_rgb=clipped_above_rgb.tolist(),
     )
     if signature(source) != before:
-        raise ValueError('转换期间原片发生变化')
+        raise ValueError(tr('转换期间原片发生变化'))
     destination.parent.mkdir(parents=True, exist_ok=True)
     staged = None
     try:
@@ -208,9 +209,9 @@ def create_srgb_working_copy(source, destination):
             page = check.pages[0]
             if (validate_page(page, allow_associated=False) != data.shape or page.dtype != np.uint16
                     or page.tags[34675].value != target_icc or page.tags.get(34665) is None):
-                raise ValueError('颜色工作副本的尺寸、格式或元数据核对失败')
+                raise ValueError(tr('颜色工作副本的尺寸、格式或元数据核对失败'))
         if signature(source) != before:
-            raise ValueError('写入期间原片发生变化')
+            raise ValueError(tr('写入期间原片发生变化'))
         if os.name == 'nt':
             staged.rename(destination)  # Windows rename does not replace an existing file.
         else:
