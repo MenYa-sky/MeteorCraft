@@ -68,6 +68,9 @@ def main(argv: list[str] | None = None) -> int:
             cache_root = ROOT / ".cache"
         os.environ["METEOR_CONFIG_HOME"] = str(config_home)
         os.environ["METEOR_CACHE_ROOT"] = str(cache_root)
+        from meteor_align.i18n import saved_language
+        if language := saved_language(config_home):
+            os.environ["METEOR_LANG"] = language
         # Never inherit an old application's active project data directory.
         os.environ.pop("METEOR_PROJECT_DATA", None)
         from .application.session import ProjectError, ProjectSession

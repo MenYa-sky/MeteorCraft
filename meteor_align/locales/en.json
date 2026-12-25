@@ -1,1 +1,5 @@
-{}
+{
+  "语言": "Language",
+  "重启 MeteorCraft 后生效。": "Takes effect after restarting MeteorCraft.",
+  "无法保存语言设置。": "Could not save the language setting."
+}

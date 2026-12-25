@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import os
 from pathlib import Path
 import sys
 
@@ -685,6 +686,10 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
     from . import __version__
     app.setApplicationVersion(__version__)
     apply_theme(app, saved_theme())
+    from meteor_align.storage import settings_home
+    from .ui.language import choose_language
+    if "METEOR_LANG" not in os.environ and (code := choose_language(settings_home())):
+        os.environ["METEOR_LANG"] = code
     icon = Path(__file__).parent / "assets" / "meteorcraft-icon.svg"
     app.setWindowIcon(QtGui.QIcon(str(icon)))
     window = MainWindow()

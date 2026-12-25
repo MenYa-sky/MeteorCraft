@@ -155,7 +155,8 @@ def freeze(destination):
     assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
     for pkg in ("meteor_align", "src/meteorcraft_ui"):
         for source in (REPO / pkg).rglob("*"):
-            if source.is_file() and source.suffix in {".py", ".svg"}:
+            if source.is_file() and (source.suffix in {".py", ".svg"}
+                                     or source.suffix == ".json" and source.parent.name == "locales"):
                 copy(source, app / source.relative_to(REPO))
     for name in ("assist_local_intake", "check_meteor_coverage", "meteorcraft_meteor_job", "meteorcraft_export_job"):
         copy(REPO / "scripts" / (name + ".py"), app / "scripts" / (name + ".py"))

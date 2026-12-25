@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import (
     QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from meteor_align.i18n import LANGUAGES, language, tr
 from .. import __version__
 from .materials import detail_group
 from .motion import highlight
@@ -197,6 +198,7 @@ class StorageCard(QWidget):
 
 class SettingsPage(QWidget):
     theme_requested = pyqtSignal(str)
+    language_requested = pyqtSignal(str)
     save_requested = pyqtSignal(dict)
     usage_requested = pyqtSignal(str)
     cleanup_requested = pyqtSignal(str)
@@ -261,6 +263,10 @@ class SettingsPage(QWidget):
         current = QApplication.instance().property("meteorcraftTheme") or "dark"
         self.theme_choices[current].setChecked(True)
         form.addRow(_field_label("主题"), themes)
+        langs, self.language_choices = _segments(LANGUAGES, self.language_requested.emit)
+        langs.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        self.language_choices[language()].setChecked(True)
+        form.addRow(_field_label(tr("语言")), langs)
         form.addRow(_field_label("界面字体调整"), _placeholder("后续开发"))
         box.addLayout(form)
         space.addWidget(card)

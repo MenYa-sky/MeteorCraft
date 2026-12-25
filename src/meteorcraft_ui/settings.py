@@ -5,6 +5,8 @@ from pathlib import Path
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 
+from meteor_align.i18n import language, save_language, tr
+from meteor_align.storage import settings_home
 from .application.processing_tasks import ProcessingThread
 from .ui.settings import CleanupDialog
 from .ui.appearance import change_theme
@@ -74,6 +76,7 @@ class SettingsController(QtCore.QObject):
         self.window.settings_project_busy_changed.connect(self._project_busy_changed)
         self.page.save_requested.connect(self.save)
         self.page.theme_requested.connect(self._change_theme)
+        self.page.language_requested.connect(self._change_language)
         self.page.usage_requested.connect(self.usage)
         self.page.cleanup_requested.connect(self.cleanup)
         self.page.directory_requested.connect(self.open_directory)
@@ -91,6 +94,15 @@ class SettingsController(QtCore.QObject):
             current = QtWidgets.QApplication.instance().property("meteorcraftTheme")
             self.page.theme_choices[current].setChecked(True)
             self.page.set_message(str(error))
+
+    def _change_language(self, code):
+        try:
+            save_language(settings_home(), code)
+        except (OSError, ValueError):
+            self.page.language_choices[language()].setChecked(True)
+            self.page.set_message(tr("无法保存语言设置。"))
+            return
+        self.page.set_message(tr("重启 MeteorCraft 后生效。"))
 
     def _service(self):
         if self.backend is None:
