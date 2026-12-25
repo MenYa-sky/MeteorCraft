@@ -16,7 +16,7 @@ from .ui.widgets import frame, label
 
 def _notices_browser(text):
     browser = QtWidgets.QTextBrowser()
-    browser.setAccessibleName("第三方声明")
+    browser.setAccessibleName(tr("第三方声明"))
     browser.setReadOnly(True)
     browser.setFrameShape(QtWidgets.QFrame.NoFrame)
     browser.setStyleSheet("QTextBrowser { border: none; background: transparent; color: %s; }"
@@ -116,10 +116,10 @@ class SettingsController(QtCore.QObject):
             return
         if self.controller.busy:
             self._read_after_busy = True
-            self.page.set_message("当前有任务运行。任务结束后读取设置。")
+            self.page.set_message(tr("当前有任务运行。任务结束后读取设置。"))
             return
         self._read_after_busy = False
-        self._start("load", message="正在读取设置…")
+        self._start("load", message=tr("正在读取设置…"))
 
     def _project_busy_changed(self, busy):
         if not busy and self._read_after_busy:
@@ -166,12 +166,12 @@ class SettingsController(QtCore.QObject):
             elif method in ("load", "save"):
                 self._record = worker.result
                 self.page.set_settings(self._record, preserve_draft=method == "load")
-                message = "有其他处理任务运行，暂不能更改设置。" if self._record.get("busy") else ""
-                self.page.set_message(message or ("设置已保存。" if method == "save" else ""))
+                message = tr("有其他处理任务运行，暂不能更改设置。") if self._record.get("busy") else ""
+                self.page.set_message(message or (tr("设置已保存。") if method == "save" else ""))
             elif method == "usage":
                 self.page.set_usage(kind, worker.result)
                 self.page.set_backend_busy(worker.result.get("busy"))
-                self.page.set_message("占用统计已更新。")
+                self.page.set_message(tr("占用统计已更新。"))
             elif method == "plan_cleanup":
                 if self._confirm_cleanup(worker.result):
                     return
@@ -180,7 +180,7 @@ class SettingsController(QtCore.QObject):
                 usage = result.get("usage")
                 if usage:
                     self.page.set_usage(result["kind"], usage)
-                self.page.set_message(f"已清理 {result['removed_count']:,} 个文件 · {result['removed_bytes']:,} 字节。")
+                self.page.set_message(tr("已清理 {v0:,} 个文件 · {v1:,} 字节。", v0=result['removed_count'], v1=result['removed_bytes']))
             elif method == "read_notices":
                 self._display_notices(worker.result)
                 self.page.set_message("")
@@ -191,22 +191,22 @@ class SettingsController(QtCore.QObject):
 
     def save(self, patch):
         if patch:
-            self._start("save", patch, message="正在保存设置…")
+            self._start("save", patch, message=tr("正在保存设置…"))
 
     def usage(self, kind):
         if kind in ("cache", "logs"):
-            self._start("usage", kind, message="正在计算占用…")
+            self._start("usage", kind, message=tr("正在计算占用…"))
 
     def cleanup(self, kind):
         if kind in ("cache", "logs"):
-            self._start("plan_cleanup", kind, message="正在检查可清理文件…")
+            self._start("plan_cleanup", kind, message=tr("正在检查可清理文件…"))
 
     def _confirm_cleanup(self, plan):
         if plan.get("busy"):
             self.page.set_backend_busy(True)
-            self.page.set_message("有处理任务运行，当前无法清理。")
+            self.page.set_message(tr("有处理任务运行，当前无法清理。"))
         elif not plan.get("items"):
-            self.page.set_message("当前没有符合条件的清理文件。")
+            self.page.set_message(tr("当前没有符合条件的清理文件。"))
         else:
             self._confirmation_open = True
             try:
@@ -214,8 +214,8 @@ class SettingsController(QtCore.QObject):
             finally:
                 self._confirmation_open = False
             if approved:
-                return self._start("apply_cleanup", plan, message="正在清理已确认的文件…")
-            self.page.set_message("已取消清理。")
+                return self._start("apply_cleanup", plan, message=tr("正在清理已确认的文件…"))
+            self.page.set_message(tr("已取消清理。"))
         return False
 
     def _release(self):
@@ -231,13 +231,13 @@ class SettingsController(QtCore.QObject):
         if kind in ("cache", "logs"):
             directory = self._record.get(f"{kind}_dir")
             if directory and not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(directory)):
-                self.window.show_error("无法打开当前存储目录。")
+                self.window.show_error(tr("无法打开当前存储目录。"))
 
     def export_logs(self):
-        name = f"MeteorCraft-日志-{datetime.now():%Y%m%d-%H%M%S}.log"
+        name = tr("MeteorCraft-日志-{v0:%Y%m%d-%H%M%S}.log", v0=datetime.now())
         documents = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.DocumentsLocation)
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self.window, "导出日志", str(Path(documents) / name), "日志文件 (*.log)",
+            self.window, tr("导出日志"), str(Path(documents) / name), tr("日志文件 (*.log)"),
         )
         if not path:
             return
@@ -256,20 +256,20 @@ class SettingsController(QtCore.QObject):
             if not output.commit():
                 raise OSError(output.errorString())
         except (OSError, RuntimeError, ValueError) as error:
-            self.window.show_error(f"无法导出日志：{error}")
+            self.window.show_error(tr("无法导出日志：{error}", error=error))
         else:
-            self.page.set_message(f"日志已导出：{destination.name}")
+            self.page.set_message(tr("日志已导出：{v0}", v0=destination.name))
 
     def show_notices(self):
         path = self.controller.session._backend._root / "THIRD_PARTY_NOTICES.md"
-        self._start("read_notices", message="正在读取第三方声明…",
+        self._start("read_notices", message=tr("正在读取第三方声明…"),
                     action=lambda: path.read_text(encoding="utf-8"))
 
     def _display_notices(self, text):
         self._confirmation_open = True
         try:
             dialog = QtWidgets.QDialog(self.window, QtCore.Qt.Dialog | QtCore.Qt.FramelessWindowHint)
-            dialog.setWindowTitle("第三方声明")
+            dialog.setWindowTitle(tr("第三方声明"))
             dialog.setAttribute(QtCore.Qt.WA_TranslucentBackground)
             dialog.setWindowModality(QtCore.Qt.WindowModal)
             layout = QtWidgets.QVBoxLayout(dialog)
@@ -289,19 +289,19 @@ class SettingsController(QtCore.QObject):
             body.setContentsMargins(24, 18, 24, 18)
             body.setSpacing(12)
             heading = QtWidgets.QHBoxLayout()
-            title = label("第三方声明", "tileTitle")
+            title = label(tr("第三方声明"), "tileTitle")
             title.setStyleSheet("font-size: 15px; font-weight: 600;")
             heading.addWidget(title, 1)
             dismiss = QtWidgets.QPushButton("×")
             dismiss.setObjectName("importClose")
-            dismiss.setAccessibleName("关闭第三方声明")
+            dismiss.setAccessibleName(tr("关闭第三方声明"))
             dismiss.setFixedSize(28, 28)
             dismiss.setAutoDefault(False)
             dismiss.clicked.connect(dialog.reject)
             heading.addWidget(dismiss)
             body.addLayout(heading)
             body.addWidget(_notices_browser(text), 1)
-            close = QtWidgets.QPushButton("关闭")
+            close = QtWidgets.QPushButton(tr("关闭"))
             close.setFixedHeight(32)
             close.clicked.connect(dialog.accept)
             body.addWidget(close, 0, QtCore.Qt.AlignRight)

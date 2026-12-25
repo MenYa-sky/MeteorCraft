@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-import os
 from pathlib import Path
 import sys
 
@@ -17,7 +16,7 @@ from .ui.motion import highlight
 from .ui.theme import apply_theme
 from .ui.appearance import saved_theme
 from .ui.window import MainWindow
-from .qt_runtime import prepare_qt
+from .ui.language import create_application
 from .processing import ProcessingController
 from .meteors import MeteorController
 from .exports import ExportController
@@ -678,18 +677,11 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
     from meteor_align.formal_workspace import recover_workspaces
 
     Thread(target=recover_workspaces, name="panorama-workspace-recovery", daemon=True).start()
-    prepare_qt()
-    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
-    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
-    app = QtWidgets.QApplication([sys.argv[0]])
+    app = create_application()
     app.setApplicationName("MeteorCraft")
     from . import __version__
     app.setApplicationVersion(__version__)
     apply_theme(app, saved_theme())
-    from meteor_align.storage import settings_home
-    from .ui.language import choose_language
-    if "METEOR_LANG" not in os.environ and (code := choose_language(settings_home())):
-        os.environ["METEOR_LANG"] = code
     icon = Path(__file__).parent / "assets" / "meteorcraft-icon.svg"
     app.setWindowIcon(QtGui.QIcon(str(icon)))
     window = MainWindow()

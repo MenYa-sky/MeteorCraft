@@ -71,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         from meteor_align.i18n import saved_language
         if language := saved_language(config_home):
             os.environ["METEOR_LANG"] = language
+        elif "METEOR_LANG" not in os.environ and not args.check:
+            from .ui.language import first_run_language
+            first_run_language(config_home)
         # Never inherit an old application's active project data directory.
         os.environ.pop("METEOR_PROJECT_DATA", None)
         from .application.session import ProjectError, ProjectSession

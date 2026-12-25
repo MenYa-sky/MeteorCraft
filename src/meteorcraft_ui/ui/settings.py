@@ -15,9 +15,9 @@ from .widgets import bind_glyph, frame, label, scroll_area
 
 
 SECTIONS = {
-    "appearance": "外观", "performance": "性能", "storage": "缓存存储", "about": "关于与帮助",
+    "appearance": tr("外观"), "performance": tr("性能"), "storage": tr("缓存存储"), "about": tr("关于与帮助"),
 }
-MODES = {"auto": "自动（推荐）", "eco": "省资源", "custom": "自定义"}
+MODES = {"auto": tr("自动（推荐）"), "eco": tr("省资源"), "custom": tr("自定义")}
 SECTION_ICONS = {"appearance": "appearance", "performance": "performance", "storage": "storage", "about": "info"}
 
 
@@ -85,47 +85,47 @@ def _field_label(text):
 
 
 def _placeholder(text):
-    button = _button("即将推出" if text == "后续开发" else text)
+    button = _button(tr("即将推出") if text == "后续开发" else text)
     if text == "后续开发":
         button.setProperty("role", "comingSoon")
         button.setFixedHeight(TOKENS["badge_height"])
         button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
     button.setEnabled(False)
-    button.setToolTip("后续开发")
+    button.setToolTip(tr("后续开发"))
     return button
 
 
 def _byte_text(size):
     if size < 1024:
-        return f"{size:,} 字节"
+        return tr("{size:,} 字节", size=size)
     scale, unit = (1024 ** 3, "GiB") if size >= 1024 ** 3 else (
         (1024 ** 2, "MiB") if size >= 1024 ** 2 else (1024, "KiB")
     )
-    return f"{size / scale:,.2f} {unit}（{size:,} 字节）"
+    return tr("{v0:,.2f} {unit}（{size:,} 字节）", v0=size / scale, unit=unit, size=size)
 
 
 class CleanupDialog(QDialog):
     def __init__(self, plan, parent):
         super().__init__(parent)
-        self.setWindowTitle("确认清理")
+        self.setWindowTitle(tr("确认清理"))
         self.setModal(True)
         self.resize(760, 480)
         self.setMinimumSize(520, 330)
         box = QVBoxLayout(self)
         items = plan["items"]
-        box.addWidget(label(f"将清理 {len(items)} 个文件 · {_byte_text(plan['bytes'])}", "tileTitle"))
+        box.addWidget(label(tr("将清理 {v0} 个文件 · {v1}", v0=len(items), v1=_byte_text(plan['bytes'])), "tileTitle"))
         box.addWidget(label(plan["path"], "caption", wrap=True))
         files = QPlainTextEdit()
-        files.setAccessibleName("将要清理的文件")
+        files.setAccessibleName(tr("将要清理的文件"))
         files.setReadOnly(True)
         files.setLineWrapMode(QPlainTextEdit.NoWrap)
-        files.setPlainText("\n".join(f"{item['bytes']:,} 字节    {item['path']}" for item in items))
+        files.setPlainText("\n".join(tr("{v0:,} 字节    {v1}", v0=item['bytes'], v1=item['path']) for item in items))
         box.addWidget(files, 1)
         buttons = QHBoxLayout()
         buttons.addStretch()
-        cancel = _button("取消", self.reject)
+        cancel = _button(tr("取消"), self.reject)
         buttons.addWidget(cancel)
-        self.confirm = _button("确认清理", self.accept, "taskStop")
+        self.confirm = _button(tr("确认清理"), self.accept, "taskStop")
         self.confirm.setAutoDefault(False)
         self.confirm.setDefault(False)
         buttons.addWidget(self.confirm)
@@ -148,25 +148,25 @@ class StorageCard(QWidget):
         directory_row.setSpacing(7)
         self.directory = QLineEdit()
         self.directory.setReadOnly(True)
-        self.directory.setAccessibleName(f"{title}目录")
+        self.directory.setAccessibleName(tr("{title}目录", title=title))
         self.directory.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         directory_row.addWidget(self.directory, 1)
-        location = _placeholder("选择位置")
-        location.setToolTip("当前版本使用固定目录，位置迁移后续开发。")
+        location = _placeholder(tr("选择位置"))
+        location.setToolTip(tr("当前版本使用固定目录，位置迁移后续开发。"))
         directory_row.addWidget(location)
-        form.addRow(_field_label("目录"), directory_widget)
+        form.addRow(_field_label(tr("目录")), directory_widget)
 
-        self.limit = _spin(10, 4769, f"{title}容量上限", " MiB")
-        form.addRow(_field_label("容量上限"), self.limit)
+        self.limit = _spin(10, 4769, tr("{title}容量上限", title=title), " MiB")
+        form.addRow(_field_label(tr("容量上限")), self.limit)
         action_row = QHBoxLayout()
         action_row.setSpacing(7)
-        self.calculate = _button("计算占用", lambda: owner.usage_requested.emit(kind))
-        self.open = _button("打开目录", lambda: owner.directory_requested.emit(kind), "subtle")
-        self.clean = _button("清理…", lambda: owner.cleanup_requested.emit(kind), "taskStop")
+        self.calculate = _button(tr("计算占用"), lambda: owner.usage_requested.emit(kind))
+        self.open = _button(tr("打开目录"), lambda: owner.directory_requested.emit(kind), "subtle")
+        self.clean = _button(tr("清理…"), lambda: owner.cleanup_requested.emit(kind), "taskStop")
         for action in (self.calculate, self.open, self.clean):
             action_row.addWidget(action)
         action_row.addStretch()
-        form.addRow(_field_label("当前占用"), action_row)
+        form.addRow(_field_label(tr("当前占用")), action_row)
         self.usage = label(role="caption", wrap=True)
         self.usage.setTextInteractionFlags(Qt.TextSelectableByMouse)
         box.addWidget(self.usage)
@@ -178,11 +178,11 @@ class StorageCard(QWidget):
         self.directory.setToolTip(directory)
 
     def set_usage(self, result):
-        text = f"已占用 {_byte_text(result['bytes'])}"
+        text = tr("已占用 {v0}", v0=_byte_text(result['bytes']))
         if "project_cache_bytes" in result:
-            text += f" · 全项目占用 {_byte_text(result['project_cache_bytes'])}"
+            text += tr(" · 全项目占用 {v0}", v0=_byte_text(result['project_cache_bytes']))
         if "filesystem_free_bytes" in result:
-            text += f" · 可用 {_byte_text(result['filesystem_free_bytes'])}"
+            text += tr(" · 可用 {v0}", v0=_byte_text(result['filesystem_free_bytes']))
         changed = self.usage.text() != text
         self.usage.setText(text)
         self.usage.show()
@@ -240,7 +240,7 @@ class SettingsPage(QWidget):
         self.feedback = label(role="caption", wrap=True)
         self.feedback.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         footer.addWidget(self.feedback, 1)
-        self.save_button = _button("保存设置", self._save, "primary")
+        self.save_button = _button(tr("保存设置"), self._save, "primary")
         footer.addWidget(self.save_button)
         box.addLayout(footer)
         self.select_section("appearance")
@@ -250,24 +250,24 @@ class SettingsPage(QWidget):
         screen = QWidget()
         space = QVBoxLayout(screen)
         space.setContentsMargins(0, 0, 0, 0)
-        card, box = _card("工作台外观")
+        card, box = _card(tr("工作台外观"))
         form = _form()
         themes, self.theme_choices = _segments(
-            {"dark": "深色", "light": "浅色"}, self.theme_requested.emit
+            {"dark": tr("深色"), "light": tr("浅色")}, self.theme_requested.emit
         )
         themes.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         for button in self.theme_choices.values():
             button.setProperty("role", "themeChoice")
-            button.setAccessibleName(button.text() + "主题")
+            button.setAccessibleName(button.text() + tr("主题"))
             button.setMinimumWidth(72)
         current = QApplication.instance().property("meteorcraftTheme") or "dark"
         self.theme_choices[current].setChecked(True)
-        form.addRow(_field_label("主题"), themes)
+        form.addRow(_field_label(tr("主题")), themes)
         langs, self.language_choices = _segments(LANGUAGES, self.language_requested.emit)
         langs.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
         self.language_choices[language()].setChecked(True)
         form.addRow(_field_label(tr("语言")), langs)
-        form.addRow(_field_label("界面字体调整"), _placeholder("后续开发"))
+        form.addRow(_field_label(tr("界面字体调整")), _placeholder("后续开发"))
         box.addLayout(form)
         space.addWidget(card)
         space.addStretch()
@@ -277,27 +277,27 @@ class SettingsPage(QWidget):
         screen = QWidget()
         space = QVBoxLayout(screen)
         space.setContentsMargins(0, 0, 0, 0)
-        card, box = _card("处理性能")
+        card, box = _card(tr("处理性能"))
         form = _form()
         self.mode_bar, self.modes = _segments(MODES, self._set_mode)
-        form.addRow(_field_label("模式"), self.mode_bar)
-        self.worker_label = _field_label("最大并发数")
-        self.workers = _spin(1, 32, "最大并发数")
+        form.addRow(_field_label(tr("模式")), self.mode_bar)
+        self.worker_label = _field_label(tr("最大并发数"))
+        self.workers = _spin(1, 32, tr("最大并发数"))
         self.workers.valueChanged.connect(self._changed)
         form.addRow(self.worker_label, self.workers)
         self.effective = label("—", "numeric")
-        self.effective.setToolTip("当前已保存设置在现有资源下的并行上限")
-        form.addRow(_field_label("当前并行上限"), self.effective)
+        self.effective.setToolTip(tr("当前已保存设置在现有资源下的并行上限"))
+        form.addRow(_field_label(tr("当前并行上限")), self.effective)
         box.addLayout(form)
-        box.addWidget(label("影响底图准备、采样等支持并行的步骤，实际并发受可用资源限制。"
-                            "同时使用 Photoshop 时可选省资源。", "caption", wrap=True))
+        box.addWidget(label(tr("影响底图准备、采样等支持并行的步骤，实际并发受可用资源限制。"
+                            "同时使用 Photoshop 时可选省资源。"), "caption", wrap=True))
         space.addWidget(card)
-        card, box = _card("设备与资源")
+        card, box = _card(tr("设备与资源"))
         form = _form()
-        self.gpu_sky = QCheckBox("天空分割（DirectML）")
-        self.gpu_sky.setToolTip("使用本机 GPU 计算天空概率图；设备不可用时自动使用 CPU。")
+        self.gpu_sky = QCheckBox(tr("天空分割（DirectML）"))
+        self.gpu_sky.setToolTip(tr("使用本机 GPU 计算天空概率图；设备不可用时自动使用 CPU。"))
         self.gpu_sky.toggled.connect(self._changed)
-        form.addRow(_field_label("GPU 加速"), self.gpu_sky)
+        form.addRow(_field_label(tr("GPU 加速")), self.gpu_sky)
         box.addLayout(form)
         space.addWidget(card)
         space.addStretch()
@@ -309,14 +309,14 @@ class SettingsPage(QWidget):
         space.setContentsMargins(0, 0, 0, 0)
         space.setSpacing(10)
         self.storage = {
-            "cache": StorageCard("处理缓存", "cache", self),
-            "logs": StorageCard("软件日志", "logs", self),
+            "cache": StorageCard(tr("处理缓存"), "cache", self),
+            "logs": StorageCard(tr("软件日志"), "logs", self),
         }
         for card in self.storage.values():
             card.limit.valueChanged.connect(self._changed)
             space.addWidget(card)
-        space.addWidget(label("项目缓存总上限 5 GB（含处理缓存、软件日志及其他可再生缓存）。", "caption", wrap=True))
-        space.addWidget(label("只清理确认清单中的受管缓存或日志。原片、项目依赖、校准、任务检查点和成品保留。", "caption", wrap=True))
+        space.addWidget(label(tr("项目缓存总上限 5 GB（含处理缓存、软件日志及其他可再生缓存）。"), "caption", wrap=True))
+        space.addWidget(label(tr("只清理确认清单中的受管缓存或日志。原片、项目依赖、校准、任务检查点和成品保留。"), "caption", wrap=True))
         space.addStretch()
         return screen
 
@@ -325,25 +325,25 @@ class SettingsPage(QWidget):
         space = QVBoxLayout(screen)
         space.setContentsMargins(0, 0, 0, 0)
         space.setSpacing(10)
-        card, box = _card("关于 MeteorCraft")
-        box.addWidget(label("作者 门涯 · 愿每一道划过夜空的微光都被妥善留存。", wrap=True))
-        box.addWidget(label(f"版本 {__version__}"))
-        box.addWidget(label("星空全景拼接与流星合成", "caption"))
+        card, box = _card(tr("关于 MeteorCraft"))
+        box.addWidget(label(tr("作者 门涯 · 愿每一道划过夜空的微光都被妥善留存。"), wrap=True))
+        box.addWidget(label(tr("版本 {__version__}", __version__=__version__)))
+        box.addWidget(label(tr("星空全景拼接与流星合成"), "caption"))
         actions = QHBoxLayout()
-        self.notices_button = _button("第三方声明", self.notices_requested.emit)
+        self.notices_button = _button(tr("第三方声明"), self.notices_requested.emit)
         actions.addWidget(self.notices_button)
-        self.export_logs_button = _button("导出日志", self.export_logs_requested.emit)
-        self.export_logs_button.setToolTip("保存近期软件报错和运行记录到本地，不会上传。")
+        self.export_logs_button = _button(tr("导出日志"), self.export_logs_requested.emit)
+        self.export_logs_button.setToolTip(tr("保存近期软件报错和运行记录到本地，不会上传。"))
         actions.addWidget(self.export_logs_button)
         actions.addStretch()
         box.addLayout(actions)
         space.addWidget(card)
 
-        card, box = _card("使用帮助")
+        card, box = _card(tr("使用帮助"))
         for title, detail in (
-            ("准备素材与底图", "导入 8／16 位 RGB TIFF，确认底图或流星用途。底图照片可直接选择接片类型并检查构图。"),
-            ("流星处理与导出", "只需全景时可直接导出。合成流星时先采用底图，再检测、检查候选，最后检查范围与正式导出。"),
-            ("保存工程", "工程与预览、构图、遮罩等配套数据统一保存在单个 .mcproj 文件中，移动或备份只需保留该文件；原片保留在原位置。"),
+            (tr("准备素材与底图"), tr("导入 8／16 位 RGB TIFF，确认底图或流星用途。底图照片可直接选择接片类型并检查构图。")),
+            (tr("流星处理与导出"), tr("只需全景时可直接导出。合成流星时先采用底图，再检测、检查候选，最后检查范围与正式导出。")),
+            (tr("保存工程"), tr("工程与预览、构图、遮罩等配套数据统一保存在单个 .mcproj 文件中，移动或备份只需保留该文件；原片保留在原位置。")),
         ):
             group, content = detail_group(title, expanded=False)
             content.addWidget(label(detail, "caption", wrap=True))

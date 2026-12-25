@@ -1,7 +1,29 @@
 """First-run language chooser. Labels are deliberately untranslated."""
-from PyQt5.QtWidgets import QMessageBox
+import os
+import sys
+
+from PyQt5 import QtCore
+from PyQt5.QtWidgets import QApplication, QMessageBox
 
 from meteor_align.i18n import LANGUAGES, save_language
+from ..qt_runtime import prepare_qt
+
+
+def create_application():
+    """The one QApplication; HiDPI attributes must be set before it exists."""
+    prepare_qt()
+    if (app := QApplication.instance()) is None:
+        QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
+        QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
+        app = QApplication([sys.argv[0]])
+    return app
+
+
+def first_run_language(settings_dir):
+    """Ask before any UI module is imported: module-level tr() constants are fixed at import time."""
+    create_application()
+    if code := choose_language(settings_dir):
+        os.environ["METEOR_LANG"] = code
 
 
 def choose_language(settings_dir):
