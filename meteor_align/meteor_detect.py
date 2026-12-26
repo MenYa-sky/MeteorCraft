@@ -1,4 +1,5 @@
 """Automatic bright-trail proposals for human review."""
+from .i18n import tr
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
@@ -8,8 +9,8 @@ from .project import signature
 
 VERSION = 'bright-trail-proposals-v7'
 _CURVE_HALF_WIDTH_PX = 13.
-_REVIEW = '自动检测到连续亮轨迹；请确认是否流星，排除飞机／卫星或星迹'
-_TRUNCATED = '。自动延伸达到上限，请核对端部并按需手工补充。'
+_REVIEW = tr('自动检测到连续亮轨迹；请确认是否流星，排除飞机／卫星或星迹')
+_TRUNCATED = tr('。自动延伸达到上限，请核对端部并按需手工补充。')
 
 
 def covered_by_selection(proposal, selection):
@@ -677,9 +678,9 @@ def detect(path, progress=lambda s: None):
     for n, candidate in enumerate(found, 1):
         candidate['id'] = f'candidate-{n}'
     if signature(path) != before:
-        raise ValueError('检测期间原片改变，请重新检测')
+        raise ValueError(tr('检测期间原片改变，请重新检测'))
     return dict(version=VERSION, input_signature=before,
                 status='candidates' if found else 'no_candidates',
-                label=f'待确认 {len(found)} 个候选' if found else '未发现候选（可复查）',
+                label=tr("待确认 {v0} 个候选", v0=len(found)) if found else tr('未发现候选（可复查）'),
                 candidates=found, crowded=crowded,
                 semantic_classification='unconfirmed', size=[w, h])

@@ -1,4 +1,5 @@
 """One small cache slot per image/kind, validated by exact input/settings key."""
+from .i18n import tr
 from pathlib import Path
 import hashlib,logging,os,uuid
 import numpy as np
@@ -37,4 +38,4 @@ def put(kind,path,key,value):
         # Analysis is still usable when this disposable copy cannot be stored.
         return
     except OSError as error:
-        logging.getLogger(__name__).warning("跳过分析缓存写入（%s）：%s", path, error)
+        logging.getLogger(__name__).warning(tr("跳过分析缓存写入（%s）：%s"), path, error)

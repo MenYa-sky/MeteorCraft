@@ -1,4 +1,5 @@
 """A frozen Hα recipe, sampled on the adopted panorama's pixel grids."""
+from .i18n import tr
 from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 
@@ -14,7 +15,7 @@ def make_recipe(ref, layers, settings):
     for row in layers:
         stamp = [row["path"], *row["signature"]]
         if signature(stamp[0]) != stamp:
-            raise ValueError("Hα 原片发生变化，请重新配准。")
+            raise ValueError(tr("Hα 原片发生变化，请重新配准。"))
         frozen.append(dict(source=stamp, model=deepcopy(row["model"]),
                            separation=min(100, max(0, int(row.get("separation", 50)))),
                            background_samples=deepcopy(row.get("background_samples", []))))
@@ -22,7 +23,7 @@ def make_recipe(ref, layers, settings):
     preview_grid = target_sky.coordinates(ref.composition, ref.preview)
     mask = ref.record.get("_sky_mask") if settings.get("project_mask") else None
     if settings.get("project_mask") and not mask:
-        raise ValueError("当前构图没有可用的工程天空遮罩。")
+        raise ValueError(tr("当前构图没有可用的工程天空遮罩。"))
     custom = settings.get("mask_path")
     return dict(kind="panorama_recipe_v1", layers=frozen, settings=deepcopy(settings),
                 size=list(ref.native), grid=[native_pitch, native_offset.tolist()],
@@ -75,7 +76,7 @@ class Sampler:
         if recipe["mask_signature"] and self.matte is None:
             self.custom_mask, _ = stack.enter_context(ha_image._open(recipe["mask_signature"][0], "mask"))
             if self.custom_mask.shape[:2] != self.native[::-1]:
-                raise ValueError("自定义遮罩须与原尺寸画布一致。")
+                raise ValueError(tr("自定义遮罩须与原尺寸画布一致。"))
         self.auto_sky = (ha_sky.sky_map(preview, role="base", cancelled=cancelled)
                          if self.matte is None and self.custom_mask is None else None)
         if settings["suppress_background"] and len(self.layers)>1:
@@ -188,7 +189,7 @@ def write_rgb(base_path, destination, effect, size, transform, work, bits, cance
     from .display_color import tiff_color_options
     from .ha_adoption import enhanced, is_recipe
     if ha_image.base_size(base_path) != size:
-        raise ValueError("Hα 与交付画布不一致。")
+        raise ValueError(tr("Hα 与交付画布不一致。"))
     width, height = size
     context = sampling(effect, cancelled) if is_recipe(effect) else nullcontext()
     with context as sampler, ha_image._open(base_path, "base") as (base, page):

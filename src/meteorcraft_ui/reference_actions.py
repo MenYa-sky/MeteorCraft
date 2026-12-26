@@ -1,5 +1,6 @@
 """Select, locate and view an external common TIFF for meteor processing."""
 
+from meteor_align.i18n import tr
 from pathlib import Path
 
 from PyQt5 import QtCore, QtGui, QtWidgets
@@ -34,9 +35,9 @@ class ReferenceActions(QtCore.QObject):
         panorama.adopt_button.clicked.connect(lambda: self._advance(panorama.has_ha))
         panorama.skip_ha.clicked.connect(lambda: self._advance(False))
         panorama.external_import.clicked.connect(self.choose_reference)
-        self.align = self.menu.addAction("重新进行星点对齐", lambda: controller.relative_tools.solve(None))
-        self.model = self.menu.addAction("导入共同底图天球模型…", self.choose_model)
-        self.view = self.menu.addAction("查看共同底图…", self.view_reference)
+        self.align = self.menu.addAction(tr("重新进行星点对齐"), lambda: controller.relative_tools.solve(None))
+        self.model = self.menu.addAction(tr("导入共同底图天球模型…"), self.choose_model)
+        self.view = self.menu.addAction(tr("查看共同底图…"), self.view_reference)
         self.menu.aboutToShow.connect(self._update_menu)
         self._update_key = None
         self._dismissed_key = None
@@ -95,14 +96,14 @@ class ReferenceActions(QtCore.QObject):
         base = meta[actions.FIELD]
         size = base["size"]
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self.window, f"当前底图天空遮罩 · {size[0]} × {size[1]} · 白色天空，黑色前景",
-            str(Path(base["image"]).parent), "灰度遮罩 (*.png)")
+            self.window, tr("当前底图天空遮罩 · {v0} × {v1} · 白色天空，黑色前景", v0=size[0], v1=size[1]),
+            str(Path(base["image"]).parent), tr("灰度遮罩 (*.png)"))
         if not path:
             return
         current = self._capture()
         if (current is None or current[0] is not captured[0] or
                 current[2].get(actions.META, {}).get(actions.FIELD) != base):
-            self.window.show_error("当前底图已变化，请重新选择遮罩。")
+            self.window.show_error(tr("当前底图已变化，请重新选择遮罩。"))
             return
         captured = current
         if self.sky_masks.worker:
@@ -113,8 +114,8 @@ class ReferenceActions(QtCore.QObject):
                 active = calibration._check_current(self.session, captured)
                 self.sky_masks.publish(active, mask)
             self.controller._refresh()
-            return "已应用当前底图的天空遮罩。"
-        self._start(captured, "正在核对天空遮罩…",
+            return tr("已应用当前底图的天空遮罩。")
+        self._start(captured, tr("正在核对天空遮罩…"),
                     lambda cancelled: reviewed_mask(base, Path(path).read_bytes()), complete)
 
     def _keep_base(self):
@@ -138,8 +139,8 @@ class ReferenceActions(QtCore.QObject):
                 self._after_adopt(via_ha)
             if not automatic:
                 self._confirm_base_change()
-            return "已切换到新版底图。"
-        self._start(captured, "正在核对并迁移流星落点…",
+            return tr("已切换到新版底图。")
+        self._start(captured, tr("正在核对并迁移流星落点…"),
                     lambda cancelled: migrate(project, new, cancelled, verified_inputs=verified_inputs), complete)
 
     def _set_busy(self, busy):
@@ -196,7 +197,7 @@ class ReferenceActions(QtCore.QObject):
             self.worker.cancelled.set()
             if self.reference_dialog is not None:
                 self.reference_dialog.reject()
-            self.window.set_processing_state(True, message="正在停止…", stopping=True)
+            self.window.set_processing_state(True, message=tr("正在停止…"), stopping=True)
 
     @QtCore.pyqtSlot()
     def _finish(self):
@@ -208,7 +209,7 @@ class ReferenceActions(QtCore.QObject):
         try:
             calibration.check_current(self.session, worker.captured)
             if worker.cancelled.is_set():
-                message = "已停止，工程未改动。"
+                message = tr("已停止，工程未改动。")
             elif worker.error:
                 raise ValueError(worker.error)
             else:
@@ -226,7 +227,7 @@ class ReferenceActions(QtCore.QObject):
 
     def _apply(self, captured, record, model=None, *, after_apply=None):
         if self.worker.cancelled.is_set():
-            return "已停止，工程未改动。"
+            return tr("已停止，工程未改动。")
         changed = actions.apply(self.session, captured, record, model)
         if changed:
             if model is None:
@@ -237,16 +238,16 @@ class ReferenceActions(QtCore.QObject):
         if changed:
             self._confirm_base_change()
             if model and model.get("kind") == "relative_panorama_target_v1":
-                return "已采用相对坐标底图。天球流星对齐需要 ICRS 底图，请保存工程。"
+                return tr("已采用相对坐标底图。天球流星对齐需要 ICRS 底图，请保存工程。")
             if model:
-                return "共同底图和天球坐标已绑定，请保存工程。"
-            return "已采用工程底图。"
-        return "共同底图未变化。"
+                return tr("共同底图和天球坐标已绑定，请保存工程。")
+            return tr("已采用工程底图。")
+        return tr("共同底图未变化。")
 
     def view_reference(self):
         captured = self._capture()
         if captured and self._external_reference(captured[2]):
-            self._start(captured, "正在读取共同底图预览…",
+            self._start(captured, tr("正在读取共同底图预览…"),
                         lambda cancelled: self._read_reference(captured, cancelled), self._show_reference)
 
     def _read_reference(self, captured, cancelled):
@@ -257,7 +258,7 @@ class ReferenceActions(QtCore.QObject):
         path = captured[2]["reference"]
         record = actions.inspect_image(self.session, path)
         if record["image_signature"] != self._external_reference(captured[2]).get("image_signature"):
-            raise ValueError("外部共同底图已变化，请重新选择。")
+            raise ValueError(tr("外部共同底图已变化，请重新选择。"))
         if cancelled():
             return
         with tifffile.TiffFile(path) as tif:
@@ -267,7 +268,7 @@ class ReferenceActions(QtCore.QObject):
         if cancelled():
             return
         if self.session._backend.signature(path) != record["image_signature"]:
-            raise ValueError("读取期间底图已变化，请重新打开。")
+            raise ValueError(tr("读取期间底图已变化，请重新打开。"))
         return record, self._qimage(pixels)
 
     @staticmethod
@@ -318,7 +319,7 @@ class ReferenceActions(QtCore.QObject):
 
     def choose_generated(self, *, open_meteors=False, via_ha=False):
         if open_meteors and self.controller.busy:
-            self.window.show_error("工程正在处理，请稍后采用底图。")
+            self.window.show_error(tr("工程正在处理，请稍后采用底图。"))
             return
         if self._update_key:
             self._switch_base(open_meteors=open_meteors, via_ha=via_ha)
@@ -341,10 +342,10 @@ class ReferenceActions(QtCore.QObject):
             def operation(cancelled):
                 record = actions.inspect_image(self.session, saved["image"], allow_associated=False)
                 if record["image_signature"] != saved["image_signature"]:
-                    raise ValueError("工程底图文件已变化，请重新生成。")
+                    raise ValueError(tr("工程底图文件已变化，请重新生成。"))
                 return {**saved, **record, "flavor": "desktop_stitch"}
         else:
-            self.window.show_error("请先在全景底图页生成预览。")
+            self.window.show_error(tr("请先在全景底图页生成预览。"))
             return
 
         def completed(record):
@@ -355,16 +356,16 @@ class ReferenceActions(QtCore.QObject):
                 self._after_adopt(via_ha)
             return self._apply(captured, record, after_apply=advance if open_meteors else None)
 
-        self._start(captured, "正在采用工程底图…", operation, completed)
+        self._start(captured, tr("正在采用工程底图…"), operation, completed)
 
     def choose_reference(self):
         captured = self._capture()
         if captured is None:
             return
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self.window, "选择外部全景 TIFF", str(captured[1].parent), "TIFF (*.tif *.tiff)")
+            self.window, tr("选择外部全景 TIFF"), str(captured[1].parent), "TIFF (*.tif *.tiff)")
         if path:
-            self._start(captured, "正在核对外部共同底图…",
+            self._start(captured, tr("正在核对外部共同底图…"),
                         lambda cancelled: actions.inspect_image(self.session, path),
                         lambda record: self._apply(captured, record))
 
@@ -373,17 +374,17 @@ class ReferenceActions(QtCore.QObject):
         if captured is None or not self._external_reference(captured[2]):
             return
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self.window, "选择共同底图 Pixel↔ICRS 模型 v3", str(captured[1].parent), "JSON (*.json)")
+            self.window, tr("选择共同底图 Pixel↔ICRS 模型 v3"), str(captured[1].parent), "JSON (*.json)")
         if path:
-            self._start(captured, "正在核对共同底图天球模型…",
+            self._start(captured, tr("正在核对共同底图天球模型…"),
                         lambda cancelled: actions.inspect_model(self.session, captured, path),
                         lambda result: self._confirm(captured, *result))
 
     def _confirm(self, captured, record, model):
         answer = QtWidgets.QMessageBox.question(
-            self.window, "确认共同底图模型归属",
+            self.window, tr("确认共同底图模型归属"),
             record["image"] + "\n\n" + calibration.model_report(model)
-            + "\n\n请确认模型来自该 TIFF，分辨率、裁剪和朝向一致。数值一致性检查不能验证实际星点位置。",
+            + tr("\n\n请确认模型来自该 TIFF，分辨率、裁剪和朝向一致。数值一致性检查不能验证实际星点位置。"),
             QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel, QtWidgets.QMessageBox.Cancel,
         )
         return self._apply(captured, record, model) if answer == QtWidgets.QMessageBox.Yes else None

@@ -1,4 +1,5 @@
 """Best-effort software diagnostics in MeteorCraft's managed local log directory."""
+from meteor_align.i18n import tr
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -31,7 +32,7 @@ def capture_uncaught():
     previous = sys.excepthook
 
     def report(kind, error, trace):
-        record("未处理异常", error, trace)
+        record(tr("未处理异常"), error, trace)
         previous(kind, error, trace)
 
     sys.excepthook = report

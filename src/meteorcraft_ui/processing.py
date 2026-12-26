@@ -1,4 +1,5 @@
 """Material and meteor task execution for the desktop."""
+from meteor_align.i18n import tr
 import codecs
 import json
 
@@ -57,14 +58,14 @@ class ProcessingController(QtCore.QObject):
         self.controller.busy = True
         self.window.show_error("")
         self.window.set_processing_state(True, message={
-            "classify": "正在自动分类…", "settings": "正在读取照片定位参数…",
-            "solve": "正在自动定位…",
-            "meteor_detect": "正在自动标记亮轨迹候选并核验映射…",
-            "meteor_adopt": "正在核验并采用保留候选…",
-            "meteor_preview": "正在生成流星检查预览…",
-            "export_inspect": "正在核验正式输出规格与范围…",
-            "export_preview": "正在生成输出检查预览…",
-            "export_run": "正在生成并核验正式成品…",
+            "classify": tr("正在自动分类…"), "settings": tr("正在读取照片定位参数…"),
+            "solve": tr("正在自动定位…"),
+            "meteor_detect": tr("正在自动标记亮轨迹候选并核验映射…"),
+            "meteor_adopt": tr("正在核验并采用保留候选…"),
+            "meteor_preview": tr("正在生成流星检查预览…"),
+            "export_inspect": tr("正在核验正式输出规格与范围…"),
+            "export_preview": tr("正在生成输出检查预览…"),
+            "export_run": tr("正在生成并核验正式成品…"),
         }.get(kind, "正在处理…"))
         if kind.startswith("export_"):
             self.window.set_export_task_result({"kind": kind, "state": "running"})
@@ -87,11 +88,11 @@ class ProcessingController(QtCore.QObject):
                 self.export_percent = max(self.export_percent, min(99, done*100//total))
             done, total = self.export_percent, 100
         self.controller.tasks.progress(done, total,
-                                       "正在停止，等待当前步骤结束…" if self.stopping else message,
+                                       tr("正在停止，等待当前步骤结束…") if self.stopping else message,
                                        self.stopping)
         self.window.set_processing_state(
             True, done, total,
-            "正在停止，等待当前步骤结束…" if self.stopping else message,
+            tr("正在停止，等待当前步骤结束…") if self.stopping else message,
             stopping=self.stopping,
         )
 
@@ -108,13 +109,13 @@ class ProcessingController(QtCore.QObject):
             self._complete({"kind": self.request["kind"], "state": "failed", "message": error})
         elif result and result.get("state") == "launch":
             if self.stopping:
-                self._complete({"kind": self.request["kind"], "state": "cancelled", "message": "任务已取消。",
+                self._complete({"kind": self.request["kind"], "state": "cancelled", "message": tr("任务已取消。"),
                                 "staging_directory": result.get("staging_directory")})
             else:
                 self._launch(result)
         else:
             self._complete(result or {"kind": self.request["kind"], "state": "failed",
-                                      "message": "任务没有返回结果。"})
+                                      "message": tr("任务没有返回结果。")})
 
     def _launch(self, result):
         self.launch = result
@@ -122,7 +123,7 @@ class ProcessingController(QtCore.QObject):
             self.controller.tasks.launched(result)
         except Exception as error:
             self._complete({"kind": self.request["kind"], "state": "failed",
-                            "message": f"无法保存任务启动记录：{error}"})
+                            "message": tr("无法保存任务启动记录：{error}", error=error)})
             return
         spec = result["process"]
         process = QtCore.QProcess(self)
@@ -160,7 +161,7 @@ class ProcessingController(QtCore.QObject):
                 try:
                     event = json.loads(line[len(prefix):])
                     self._progress(int(event.get("done", 0)), int(event.get("total", 0)),
-                                   str(event.get("message") or event.get("stage") or event.get("state") or "正在处理…"))
+                                   str(event.get("message") or event.get("stage") or event.get("state") or tr("正在处理…")))
                     continue
                 except (ValueError, TypeError, AttributeError):
                     pass
@@ -223,8 +224,8 @@ class ProcessingController(QtCore.QObject):
         # delivers finished. Recheck at the GUI publication boundary.
         if self.stopping and result.get("state") not in ("cancelled", "stale"):
             result = dict(result, state="cancelled", partial=kind in ("classify", "solve"),
-                          message="任务已停止；已完成的分类或定位结果已核对保留。"
-                          if kind in ("classify", "solve") else "任务已取消。")
+                          message=tr("任务已停止；已完成的分类或定位结果已核对保留。")
+                          if kind in ("classify", "solve") else tr("任务已取消。"))
             if kind not in ("classify", "solve"):
                 result.pop("recipe", None)
         try:
@@ -243,10 +244,10 @@ class ProcessingController(QtCore.QObject):
             self.controller.busy = False
             self.request = None
             if kind == "export_run" and result.get("state") == "completed":
-                self.window.progress_overlay.finish_progress(True, "正式导出已完成")
+                self.window.progress_overlay.finish_progress(True, tr("正式导出已完成"))
             self.controller.tasks.finish(result)
-            self.window.set_processing_state(False, message=result.get("message", "处理结束。")
-                                             if current else "正在切换查看预览…")
+            self.window.set_processing_state(False, message=result.get("message", tr("处理结束。"))
+                                             if current else tr("正在切换查看预览…"))
         if kind.startswith("export_"):
             self.controller.exports.completed(request, result)
         elif kind.startswith("meteor_"):
@@ -256,14 +257,14 @@ class ProcessingController(QtCore.QObject):
             items = result.get("items", [])
             failed = [item for item in items if item.get("state") == "failed"]
             if failed:
-                name = "分类" if kind == "classify" else "定位"
+                name = tr("分类") if kind == "classify" else tr("定位")
                 self.window.set_processing_state(
-                    False, message=f"{result.get('message', '')} {len(failed)} 张{name}未完成，可查看原因。",
+                    False, message=tr("{v0} {v1} 张{name}未完成，可查看原因。", v0=result.get('message', ''), v1=len(failed), name=name),
                 )
                 self.controller._show_import_issues(
                     [{"path": item.get("path") or item.get("id", ""),
                       "reason": item.get("message", "处理失败")} for item in failed],
-                    title=f"{name}未完成的素材", caption_text="以下素材未完成本次处理，请按原因检查后重试。",
+                    title=tr("{name}未完成的素材", name=name), caption_text=tr("以下素材未完成本次处理，请按原因检查后重试。"),
                 )
         if kind == "settings" and not handled and result.get("state") == "completed":
             settings = self.flow.prompt_settings(result.get("settings", {}))

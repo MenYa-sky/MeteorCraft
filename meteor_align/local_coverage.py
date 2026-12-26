@@ -1,4 +1,5 @@
 """已渲染局部预览的覆盖与相对投影拉伸；只建议，不改画布。"""
+from .i18n import tr
 from pathlib import Path
 import json
 import numpy as np
@@ -37,7 +38,7 @@ def stretch_map(canvas):
 
 
 def analyze_masks(valid,stretch,threshold=2.5):
-    if not np.isfinite(threshold) or threshold<=1:raise ValueError('拉伸阈值须大于 1')
+    if not np.isfinite(threshold) or threshold<=1:raise ValueError(tr('拉伸阈值须大于 1'))
     count=int(valid.sum());high=valid&(stretch>threshold);good=valid&~high
     result=dict(covered_pixels=count,canvas_pixels=valid.size,coverage_fraction=float(count/valid.size),high_stretch_pixels=int(high.sum()),high_stretch_fraction=float(high.sum()/max(count,1)),stretch_threshold=threshold,suggestion=None)
     if not good.any():return result

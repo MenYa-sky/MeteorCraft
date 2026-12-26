@@ -1,5 +1,6 @@
 """Desktop workspace for aligning and combining Hα on a fixed panorama."""
 
+from meteor_align.i18n import tr
 from copy import deepcopy
 from math import isfinite
 from pathlib import Path
@@ -25,16 +26,16 @@ from .widgets import CanvasEmptyState, CanvasStage, PhotoStepper, frame, label, 
 from .workflow_motion import EmptyPreviewExit
 
 
-TIFF_FILTER = "TIFF 图像 (*.tif *.tiff)"
+TIFF_FILTER = tr("TIFF 图像 (*.tif *.tiff)")
 from ..application.ha import DEFAULT_SETTINGS
 
-PREVIEW_MODES = {"emission": "原图与星云", "composite": "合成预览"}
-VIEW_NAMES = {"raw": "Hα 原图", "base": "原底图", "emission": "星云信号", "composite": "合成效果"}
-PANORAMA_LINK = "前往全景底图"
-PANORAMA_HINT = "请先在全景底图页生成底图或导入外部全景 TIFF。"
-ADOPT_LINK = "采用 Hα 底图并前往流星处理"
-MANUAL_LINK = "手工配对星点并重试"
-LIVE_PREVIEW_TEXT = {"emission": "正在更新星云信号预览…", "composite": "正在更新合成预览…"}
+PREVIEW_MODES = {"emission": tr("原图与星云"), "composite": tr("合成预览")}
+VIEW_NAMES = {"raw": tr("Hα 原图"), "base": tr("原底图"), "emission": tr("星云信号"), "composite": tr("合成效果")}
+PANORAMA_LINK = tr("前往全景底图")
+PANORAMA_HINT = tr("请先在全景底图页生成底图或导入外部全景 TIFF。")
+ADOPT_LINK = tr("采用 Hα 底图并前往流星处理")
+MANUAL_LINK = tr("手工配对星点并重试")
+LIVE_PREVIEW_TEXT = {"emission": tr("正在更新星云信号预览…"), "composite": tr("正在更新合成预览…")}
 COMPOSITE_ONLY_SETTINGS = {"strength", "protection", "overlap"}
 
 
@@ -153,7 +154,7 @@ class _PreviewStatus(QWidget):
         self._present("loading", text)
 
     def show_done(self):
-        self._present("done", "预览已更新")
+        self._present("done", tr("预览已更新"))
 
     def show_info(self, text):
         if self._state == "loading":
@@ -296,7 +297,7 @@ class HaPage(QWidget):
     def cancel(self):
         if self._job is not None:
             self._job.cancel.set()
-            self.processing_changed.emit(True, *self._counts, "正在取消 Hα 任务…", True)
+            self.processing_changed.emit(True, *self._counts, tr("正在取消 Hα 任务…"), True)
 
     def set_adoption_context(self, target, adoption):
         if self._target == target and self._adoption == adoption:
@@ -342,7 +343,7 @@ class HaPage(QWidget):
         if not layers:
             return
         settings, draft, folder = deepcopy(self._state["settings"]), self._draft_key(), self._files_dir
-        self._base_job("正在生成工程 Hα 星云层…", lambda path, record, cancelled, report:
+        self._base_job(tr("正在生成工程 Hα 星云层…"), lambda path, record, cancelled, report:
                        ha_jobs.adopt_effect(path, layers, settings, record, binding, folder, draft, cancelled),
                        self.adoption_requested.emit)
 
@@ -389,11 +390,11 @@ class HaPage(QWidget):
         if self._preview_mode == "emission" and self.isVisible():
             self._preview("emission")
         elif not self._project:
-            self._message("请先打开或新建项目。")
+            self._message(tr("请先打开或新建项目。"))
         elif self._state["base"] and not self._base_current():
-            self._message("固定底图已变化或不可用，请重新选择。")
+            self._message(tr("固定底图已变化或不可用，请重新选择。"))
         elif self._state["base"]:
-            self._message("在合成预览中按住空格可对比原底图。")
+            self._message(tr("在合成预览中按住空格可对比原底图。"))
             if refresh_mode == "composite" and self.isVisible():
                 self._preview("composite")
             else:
@@ -427,10 +428,10 @@ class HaPage(QWidget):
             group.addButton(button)
             modes.addWidget(button)
             self.preview_modes[key] = button
-        self.preview_modes["emission"].setToolTip("配准前查看 Hα 原图，配准后查看当前片的星云信号。")
+        self.preview_modes["emission"].setToolTip(tr("配准前查看 Hα 原图，配准后查看当前片的星云信号。"))
         controls.addWidget(mode_bar)
         controls.addStretch(1)
-        self.add_button = self._button("导入 Hα 照片", self._add_layers)
+        self.add_button = self._button(tr("导入 Hα 照片"), self._add_layers)
         controls.addWidget(self.add_button)
         layout.addWidget(self.toolbar)
         canvas = CanvasStage()
@@ -451,8 +452,8 @@ class HaPage(QWidget):
         self.detail = ViewportDetail(self.image, self._detail_context, True,
                                      get_project_path=lambda: self._project)
         self.detail.status_hint.connect(self._message)
-        self.image.setAccessibleName("Hα 固定底图、星云和合成预览画布")
-        self.image.setToolTip("选择一张已配准的素材可查看覆盖轮廓，并为该片选择空天样本。")
+        self.image.setAccessibleName(tr("Hα 固定底图、星云和合成预览画布"))
+        self.image.setToolTip(tr("选择一张已配准的素材可查看覆盖轮廓，并为该片选择空天样本。"))
         self.image.setAcceptDrops(False)
         self.image.viewport().setAcceptDrops(False)
         self.image.point_selected.connect(self._canvas_point)
@@ -501,7 +502,7 @@ class HaPage(QWidget):
         outer = QVBoxLayout(panel)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
-        outer.addWidget(label("Hα 对齐与叠加", "tileTitle"))
+        outer.addWidget(label(tr("Hα 对齐与叠加"), "tileTitle"))
         self.guidance_hint = self.panorama_hint = self.adoption_hint = label(role="caption", wrap=True)
         outer.addWidget(self.guidance_hint)
         self.panorama_button = self._button(PANORAMA_LINK, self.panorama_requested.emit, primary=True)
@@ -519,83 +520,83 @@ class HaPage(QWidget):
         groups = QVBoxLayout(content)
         groups.setContentsMargins(0, 0, 0, 0)
         groups.setSpacing(8)
-        card, box = detail_group("配准与核验")
+        card, box = detail_group(tr("配准与核验"))
         groups.addWidget(card)
-        self.include_photo = QCheckBox("参与合成叠加")
+        self.include_photo = QCheckBox(tr("参与合成叠加"))
         self.include_photo.toggled.connect(self._toggle_include)
         box.addWidget(self.include_photo)
         actions = QHBoxLayout()
-        self.identity_button = self._button("标为已配准", self._set_identity)
-        self.remove_button = self._button("移出当前片", self._remove_layer)
+        self.identity_button = self._button(tr("标为已配准"), self._set_identity)
+        self.remove_button = self._button(tr("移出当前片"), self._remove_layer)
         actions.addWidget(self.identity_button)
         actions.addWidget(self.remove_button)
         box.addLayout(actions)
-        self.register_button = self._button("处理所有待配准素材", self._register_pending)
+        self.register_button = self._button(tr("处理所有待配准素材"), self._register_pending)
         self.manual_button = self._button(MANUAL_LINK, self._manual)
         box.addWidget(self.register_button)
         box.addWidget(self.manual_button)
-        self.blink_button = self._button("原像素闪烁", self._blink)
+        self.blink_button = self._button(tr("原像素闪烁"), self._blink)
         box.addWidget(self.blink_button)
-        self.detail_label = label("选择一张 Hα 素材查看配准和覆盖。", "caption", wrap=True)
+        self.detail_label = label(tr("选择一张 Hα 素材查看配准和覆盖。"), "caption", wrap=True)
         self.detail_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         box.addWidget(self.detail_label)
 
-        card, box = detail_group("Hα 星云融合")
+        card, box = detail_group(tr("Hα 星云融合"))
         groups.addWidget(card)
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.WrapAllRows)
-        self.strength = self._percent(form, "星云强度", lambda v: self._set_setting("strength", v))
-        self.protection = self._percent(form, "底图星点保护", lambda v: self._set_setting("protection", v))
+        self.strength = self._percent(form, tr("星云强度"), lambda v: self._set_setting("strength", v))
+        self.protection = self._percent(form, tr("底图星点保护"), lambda v: self._set_setting("protection", v))
         self.overlap = QComboBox()
-        self.overlap.addItem("取最强信号", "max")
-        self.overlap.addItem("取平均信号", "mean")
+        self.overlap.addItem(tr("取最强信号"), "max")
+        self.overlap.addItem(tr("取平均信号"), "mean")
         self.overlap.currentIndexChanged.connect(lambda: self._set_setting("overlap", self.overlap.currentData()))
-        form.addRow("重叠区域", self.overlap)
+        form.addRow(tr("重叠区域"), self.overlap)
         box.addLayout(form)
-        self.suppress_background = QCheckBox("提取星云信号")
-        self.suppress_background.setToolTip("去除各片天空底色并减弱星晕。关闭后直接叠加原始 Hα 强度。")
+        self.suppress_background = QCheckBox(tr("提取星云信号"))
+        self.suppress_background.setToolTip(tr("去除各片天空底色并减弱星晕。关闭后直接叠加原始 Hα 强度。"))
         self.suppress_background.toggled.connect(lambda checked: self._set_setting("suppress_background", checked))
         box.addWidget(self.suppress_background)
         self.separation_row = QWidget()
         separation_form = QFormLayout(self.separation_row)
         separation_form.setContentsMargins(0, 0, 0, 0)
         separation_form.setRowWrapPolicy(QFormLayout.WrapAllRows)
-        self.separation_label = ResetLabel("背景分离")
+        self.separation_label = ResetLabel(tr("背景分离"))
         self.separation = self._percent(separation_form, self.separation_label, self._set_separation)
         self.separation_label.reset_requested.connect(lambda: self.separation.setValue(50))
-        self.separation_row.setToolTip("0% 保留全部星云与背景 · 50% 自动分离 · 100% 全不叠加")
+        self.separation_row.setToolTip(tr("0% 保留全部星云与背景 · 50% 自动分离 · 100% 全不叠加"))
         box.addWidget(self.separation_row)
 
-        self.advanced_card, box = detail_group("高级范围与遮罩", expanded=False)
+        self.advanced_card, box = detail_group(tr("高级范围与遮罩"), expanded=False)
         groups.addWidget(self.advanced_card)
-        self.sample_button = self._button("选择空天样本", self._select_samples)
-        self.clear_samples_button = self._button("清除本片样本", self._clear_samples)
+        self.sample_button = self._button(tr("选择空天样本"), self._select_samples)
+        self.clear_samples_button = self._button(tr("清除本片样本"), self._clear_samples)
         box.addWidget(self.sample_button)
         box.addWidget(self.clear_samples_button)
         self.sample_label = label(role="caption", wrap=True)
         box.addWidget(self.sample_label)
-        self.region_button = self._button("框选合成范围", self._select_region)
-        self.clear_region_button = self._button("清除范围", self._clear_region)
+        self.region_button = self._button(tr("框选合成范围"), self._select_region)
+        self.clear_region_button = self._button(tr("清除范围"), self._clear_region)
         box.addWidget(self.region_button)
         box.addWidget(self.clear_region_button)
         self.region_label = label(role="caption", wrap=True)
         box.addWidget(self.region_label)
-        self.mask_button = self._button("选取遮罩 TIFF", self._choose_mask)
-        self.clear_mask_button = self._button("清除遮罩", lambda: self._set_setting("mask_path", None))
+        self.mask_button = self._button(tr("选取遮罩 TIFF"), self._choose_mask)
+        self.clear_mask_button = self._button(tr("清除遮罩"), lambda: self._set_setting("mask_path", None))
         box.addWidget(self.mask_button)
         box.addWidget(self.clear_mask_button)
         self.mask_label = label(role="caption", wrap=True)
         box.addWidget(self.mask_label)
-        self.project_mask = QCheckBox("使用工程天空遮罩")
+        self.project_mask = QCheckBox(tr("使用工程天空遮罩"))
         self.project_mask.toggled.connect(lambda checked: self._set_setting("project_mask", checked))
         box.addWidget(self.project_mask)
-        self.preview_button = self._button("更新合成预览", lambda: self._preview(self._preview_mode))
+        self.preview_button = self._button(tr("更新合成预览"), lambda: self._preview(self._preview_mode))
         box.addWidget(self.preview_button)
 
-        self.restore_button = self._button("恢复原始底图", lambda: self.adoption_requested.emit(None))
+        self.restore_button = self._button(tr("恢复原始底图"), lambda: self.adoption_requested.emit(None))
         groups.addWidget(self.restore_button)
-        self.skip_button = self._button("跳过并前往流星处理", self.skip_requested.emit)
-        self.go_export = self._button("前往检查与导出", self.export_requested.emit)
+        self.skip_button = self._button(tr("跳过并前往流星处理"), self.skip_requested.emit)
+        self.go_export = self._button(tr("前往检查与导出"), self.export_requested.emit)
         for button in (self.skip_button, self.go_export):
             button.setProperty("role", "subtle")
             set_action_height(button)
@@ -691,12 +692,12 @@ class HaPage(QWidget):
         if ha_jobs.file_signature(layer["path"]) != layer["signature"] or not layer["signature"]:
             return "文件已变化"
         if layer["status"] == "ready" and not base_current:
-            return "需重新配准"
+            return tr("需重新配准")
         if layer["status"] == "failed":
             return "处理失败"
         if layer["mode"] == "identity":
-            return "已配准" if layer["status"] == "ready" else "待验证尺寸"
-        return "已对齐" if layer["status"] == "ready" else "待配准"
+            return tr("已配准") if layer["status"] == "ready" else tr("待验证尺寸")
+        return tr("已对齐") if layer["status"] == "ready" else tr("待配准")
 
     def _run_guidance_action(self):
         if self._guidance_action is not None:
@@ -714,38 +715,38 @@ class HaPage(QWidget):
 
         primary = self.prepare_button
         register = manual_primary = False
-        register_text = "处理所有待配准素材"
+        register_text = tr("处理所有待配准素材")
         if not base:
             primary = self.panorama_button
             hint, title, action, active = PANORAMA_HINT, PANORAMA_LINK, None, not self.busy
         elif not layers:
-            hint = "导入需要叠加的 Hα 照片，或跳过此步。"
-            title, action, active = "导入 Hα 照片", self._add_layers, enabled
+            hint = tr("导入需要叠加的 Hα 照片，或跳过此步。")
+            title, action, active = tr("导入 Hα 照片"), self._add_layers, enabled
         elif pending_count and not applicable:
-            hint = f"待配准 {pending_count} 张 Hα 照片，点击开始自动星点配准。"
-            title, action, active = "开始配准 Hα 素材", self._register_pending, fixed
+            hint = tr("待配准 {pending_count} 张 Hα 照片，点击开始自动星点配准。", pending_count=pending_count)
+            title, action, active = tr("开始配准 Hα 素材"), self._register_pending, fixed
         elif not available:
-            hint = "自动配准未成功，请为当前照片手工配对星点后重试。"
+            hint = tr("自动配准未成功，请为当前照片手工配对星点后重试。")
             title, action, active = MANUAL_LINK, self._manual, can_manual
             register = any(layer["status"] == "failed" for layer in layers)
-            register_text, manual_primary = "重新自动配准", True
+            register_text, manual_primary = tr("重新自动配准"), True
         else:
             primary = self.adopt_button
             title, action, active = ADOPT_LINK, self._adopt, enabled and applicable
             register = applicable and pending_count > 0
             if not has_signal:
-                hint = "请勾选至少一张已配准 Hα 照片参与合成。"
+                hint = tr("请勾选至少一张已配准 Hα 照片参与合成。")
             elif changed_reference:
-                hint = "流星底图已切换，请重新采用 Hα。"
+                hint = tr("流星底图已切换，请重新采用 Hα。")
             elif not applicable:
-                hint = "请选择与流星处理相同的固定底图后采用。"
+                hint = tr("请选择与流星处理相同的固定底图后采用。")
             elif not adoption:
-                hint = "调节星云融合参数，满意后采用并继续。"
+                hint = tr("调节星云融合参数，满意后采用并继续。")
             elif adoption["draft"] != self._draft_key():
-                hint = "Hα 设置已更改，重新采用后更新后续底图。"
+                hint = tr("Hα 设置已更改，重新采用后更新后续底图。")
             else:
-                hint = "流星处理与导出已使用当前 Hα 效果。"
-                title, action = "前往流星处理", self.skip_requested.emit
+                hint = tr("流星处理与导出已使用当前 Hα 效果。")
+                title, action = tr("前往流星处理"), self.skip_requested.emit
 
         self.guidance_hint.setText(hint)
         self._guidance_action = action
@@ -788,7 +789,7 @@ class HaPage(QWidget):
         if not show_image:
             hint = PANORAMA_HINT
             if has_context:
-                hint = "正在读取预览…" if self.busy else "等待有效预览。"
+                hint = tr("正在读取预览…") if self.busy else tr("等待有效预览。")
             if self.canvas_hint.text() != hint:
                 self.canvas_hint.setText(hint)
         self.inspector_details.setVisible(bool(base or layers))
@@ -797,7 +798,7 @@ class HaPage(QWidget):
         self.base_label.setVisible(bool(base))
         base_text = ""
         if base:
-            base_text = "工程全景" if base["kind"] == "project" else Path(base["path"]).name
+            base_text = tr("工程全景") if base["kind"] == "project" else Path(base["path"]).name
             if self._image_size:
                 base_text += f"  ·  {self._image_size[0]} × {self._image_size[1]} px"
         self.base_label.setText(base_text)
@@ -807,7 +808,7 @@ class HaPage(QWidget):
             control.setEnabled(enabled and bool(current))
         with QSignalBlocker(self.include_photo):
             self.include_photo.setChecked(bool(current and current["include"]))
-        self.identity_button.setText("改为重新配准" if current and current["mode"] == "identity" else "标为已配准")
+        self.identity_button.setText(tr("改为重新配准") if current and current["mode"] == "identity" else tr("标为已配准"))
         available = self._ready_layers() if base_current else []
         ready = available if fixed else []
         self.separation_row.setVisible(single)
@@ -821,19 +822,19 @@ class HaPage(QWidget):
         self._refresh_guidance(enabled, fixed, available, has_signal, can_manual)
         self.go_export.setEnabled(enabled and bool(available))
         self.blink_button.setEnabled(bool(fixed and current in ready))
-        self.blink_button.setText("结束闪烁" if self._blink_frames is not None else "原像素闪烁")
+        self.blink_button.setText(tr("结束闪烁") if self._blink_frames is not None else tr("原像素闪烁"))
         self.zoom_bar.setEnabled(self._overview is not None or self._blink_frames is not None)
         if single:
             self._show_layer_detail(current, current in ready)
         else:
             included = sum(1 for row in available if row["include"])
             self.detail_label.setText(
-                f"当前参与合成：{included} / {len(layers)} 张 Hα 素材" if layers else "尚未导入 Hα 素材。"
+                tr("当前参与合成：{included} / {v1} 张 Hα 素材", included=included, v1=len(layers)) if layers else tr("尚未导入 Hα 素材。")
             )
         self.preview_modes["emission"].setEnabled(enabled and bool(layers))
         self.preview_modes["composite"].setEnabled(fixed or (enabled and single))
         self.preview_modes[self._preview_mode].setChecked(True)
-        self.preview_button.setText(f"更新{VIEW_NAMES[self._refresh_view(available)]}预览")
+        self.preview_button.setText(tr("更新{v0}预览", v0=VIEW_NAMES[self._refresh_view(available)]))
 
         blending = enabled and has_signal
         for control in (self.strength, self.strength.slider, self.protection, self.protection.slider,
@@ -849,24 +850,24 @@ class HaPage(QWidget):
                                   and self._sampling_path == current["path"])
         self._update_coverage_overlay([current] if show_outline and current in available else [])
         self.region_button.setEnabled(blending and self._overview is not None and self._overview[1] != "raw")
-        self.region_button.setText("取消框选" if self._selecting_region else "框选合成范围")
+        self.region_button.setText(tr("取消框选") if self._selecting_region else tr("框选合成范围"))
         self.clear_region_button.setEnabled(blending and settings["region"] is not None)
         region = settings["region"]
-        self.region_label.setText(f"合成范围  ({region[0]}, {region[1]}) – ({region[2]}, {region[3]})"
-                                  if region else "合成范围为整张底图")
+        self.region_label.setText(tr("合成范围  ({v0}, {v1}) – ({v2}, {v3})", v0=region[0], v1=region[1], v2=region[2], v3=region[3])
+                                  if region else tr("合成范围为整张底图"))
         self._update_region_overlay()
         mask_path = settings["mask_path"]
         self.clear_mask_button.setEnabled(blending and mask_path is not None)
-        self.mask_label.setText(Path(mask_path).name if mask_path else "自动估计底图天空")
+        self.mask_label.setText(Path(mask_path).name if mask_path else tr("自动估计底图天空"))
         self.mask_label.setToolTip(mask_path or "")
         project_mask_available = bool((self._stitch_record or {}).get("_sky_mask"))
         self.project_mask.setVisible(bool(base and base["kind"] == "project"))
         self.project_mask.setEnabled(blending and (project_mask_available or settings["project_mask"]))
-        self.project_mask.setToolTip("工程全景还没有匹配的天空遮罩。" if not project_mask_available else "用工程天空遮罩限制叠加。")
+        self.project_mask.setToolTip(tr("工程全景还没有匹配的天空遮罩。") if not project_mask_available else tr("用工程天空遮罩限制叠加。"))
         with QSignalBlocker(self.project_mask):
             self.project_mask.setChecked(settings["project_mask"])
         if settings["project_mask"]:
-            self.mask_label.setText("工程天空遮罩" if project_mask_available else "工程天空遮罩已不可用")
+            self.mask_label.setText(tr("工程天空遮罩") if project_mask_available else tr("工程天空遮罩已不可用"))
 
     def _refresh_view(self, available):
         if self._preview_mode == "emission":
@@ -880,42 +881,42 @@ class HaPage(QWidget):
             self._sampling_path = None
         samples = layer["background_samples"] if ready else []
         self.sample_button.setEnabled(blending and can_sample)
-        self.sample_button.setText("完成选点" if self._sampling_path else "选择空天样本")
+        self.sample_button.setText(tr("完成选点") if self._sampling_path else tr("选择空天样本"))
         self.clear_samples_button.setEnabled(blending and bool(samples))
         if not ready:
-            note = "请先配准当前 Hα 照片。"
+            note = tr("请先配准当前 Hα 照片。")
         elif not extraction:
-            note = "开启星云提取后使用空天样本。"
+            note = tr("开启星云提取后使用空天样本。")
         elif self._sampling_path:
-            note = f"已选 {len(samples)} 处。点击轮廓内几处没有星云和亮星的天空。"
+            note = tr("已选 {v0} 处。点击轮廓内几处没有星云和亮星的天空。", v0=len(samples))
         elif samples:
-            note = f"本片已选 {len(samples)} 处空天样本。"
+            note = tr("本片已选 {v0} 处空天样本。", v0=len(samples))
         else:
-            note = "自动估计本片天空底色，也可手动选样本。"
+            note = tr("自动估计本片天空底色，也可手动选样本。")
         self.sample_label.setText(note)
         self.image.set_background_samples(samples if self._blink_frames is None else [], self._image_size)
 
     def _show_layer_detail(self, layer, ready):
         if not layer:
-            self.detail_label.setText("选择一张 Hα 素材查看配准和覆盖。")
+            self.detail_label.setText(tr("选择一张 Hα 素材查看配准和覆盖。"))
             return
-        details = [f"{Path(layer['path']).name} · {self._status_of(layer, self._base_current())}"]
+        details = [f"{Path(layer['path']).name} · {tr(self._status_of(layer, self._base_current()))}"]
         if ready:
             coverage = layer["coverage"]
-            details.append(f"估算覆盖 {coverage['ratio']:.1%}")
+            details.append(tr("估算覆盖 {v0:.1%}", v0=coverage['ratio']))
             if bbox := coverage.get("bbox"):
-                details.append(f"范围 ({bbox[0]}, {bbox[1]}) – ({bbox[2]}, {bbox[3]}) px")
+                details.append(tr("范围 ({v0}, {v1}) – ({v2}, {v3}) px", v0=bbox[0], v1=bbox[1], v2=bbox[2], v3=bbox[3]))
             metrics = layer.get("metrics") or {}
             if (layer.get("model") or {}).get("kind") == "local_warp":
-                method = "局部形变校正" if metrics.get("correction_method") == "local" else "初步投影"
-                details.append(f"{method} · {metrics.get('holdout_stars', 0)} 颗独立核对星")
+                method = tr("局部形变校正") if metrics.get("correction_method") == "local" else tr("初步投影")
+                details.append(tr("{method} · {v1} 颗独立核对星", method=method, v1=metrics.get('holdout_stars', 0)))
             residual = metrics.get("holdout_p95_px")
             if isinstance(residual, (int, float)):
-                details.append(f"独立星点残差 P95 {residual:.2f} px")
+                details.append(tr("独立星点残差 P95 {residual:.2f} px", residual=residual))
             if layer.get("output"):
-                details.append(f"已输出 {Path(layer['output']).name}")
+                details.append(tr("已输出 {v0}", v0=Path(layer['output']).name))
         if layer.get("pairs"):
-            details.append(f"已录入 {len(layer['pairs'])} 对手工星点")
+            details.append(tr("已录入 {v0} 对手工星点", v0=len(layer['pairs'])))
         details.extend(layer[key] for key in ("error", "export_error") if layer.get(key))
         self.detail_label.setText("\n".join(details))
 
@@ -955,7 +956,7 @@ class HaPage(QWidget):
         return str(self._project.parent) if self._project else ""
 
     def _add_layers(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, "批量加入 Hα TIFF", self._start_path(), TIFF_FILTER)
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("批量加入 Hα TIFF"), self._start_path(), TIFF_FILTER)
         self._import_layers(paths)
 
     def _import_layers(self, paths):
@@ -984,7 +985,7 @@ class HaPage(QWidget):
         if updated:
             self._invalidate_preview_cache()
             self._persist()
-            self._message(f"已加入或更新 {updated} 张 Hα 素材。")
+            self._message(tr("已加入或更新 {updated} 张 Hα 素材。", updated=updated))
             self._photo_changed()
 
     def _remove_layer(self):
@@ -992,7 +993,7 @@ class HaPage(QWidget):
         self._photo_index = min(self._photo_index, max(0, len(self._state["layers"]) - 1))
         self._invalidate_preview_cache()
         self._persist()
-        self._message(f"已移出 {Path(layer['path']).name}。")
+        self._message(tr("已移出 {v0}。", v0=Path(layer['path']).name))
         self._photo_changed()
 
     def _set_identity(self):
@@ -1006,9 +1007,9 @@ class HaPage(QWidget):
         self._persist()
         self._photo_changed()
         if mode == "identity":
-            self._message("已标为同画布素材。处理时会核对像素尺寸。")
+            self._message(tr("已标为同画布素材。处理时会核对像素尺寸。"))
         else:
-            self._message("已改为重新配准。")
+            self._message(tr("已改为重新配准。"))
 
     def _toggle_include(self, checked):
         self._set_include(self._current_layer(), checked)
@@ -1023,7 +1024,7 @@ class HaPage(QWidget):
         self._invalidate_preview_cache()
         self._refresh_controls()
         self._persist()
-        self._message("参与合成的素材已更新，请刷新预览。")
+        self._message(tr("参与合成的素材已更新，请刷新预览。"))
 
     def _set_separation(self, value):
         layer = self._current_layer()
@@ -1107,7 +1108,7 @@ class HaPage(QWidget):
         view, layers, preview = result
         if view not in preview[0]:
             self.preview_status.dismiss()
-            self._message("预览素材已变化，请更新预览。")
+            self._message(tr("预览素材已变化，请更新预览。"))
             self._refresh_controls()
             return
         self._cache_rendered_preview(preview, view, layers)
@@ -1134,12 +1135,12 @@ class HaPage(QWidget):
             self._schedule_live_preview()
         elif self._base_current() and any(layer["include"] for layer in self._ready_layers()):
             if other_tab:
-                self.preview_status.show_info("参数已保存，切换至「合成预览」查看效果")
+                self.preview_status.show_info(tr("参数已保存，切换至「合成预览」查看效果"))
             else:
-                self._message("合成设置已更新，请刷新预览。")
+                self._message(tr("合成设置已更新，请刷新预览。"))
 
     def _choose_mask(self):
-        path, _ = QFileDialog.getOpenFileName(self, "选择与固定底图同尺寸的遮罩 TIFF",
+        path, _ = QFileDialog.getOpenFileName(self, tr("选择与固定底图同尺寸的遮罩 TIFF"),
                                               self._start_path(), TIFF_FILTER)
         if path:
             self._set_setting("mask_path", str(Path(path).resolve()))
@@ -1182,7 +1183,7 @@ class HaPage(QWidget):
         pixels, self._image_size, path = result
         self._overview = (QPixmap.fromImage(qimage(pixels)), "coarse")
         self._show_overview(keep_position=True)
-        self._message(f"{Path(path).name} · 初步叠加，正在按原片精校。")
+        self._message(tr("{v0} · 初步叠加，正在按原片精校。", v0=Path(path).name))
 
     def _progress(self, text, done=0, total=0):
         if self._job is not None and not self._job.cancel.is_set():
@@ -1202,7 +1203,7 @@ class HaPage(QWidget):
             self._overview = (self._preview_cache["base"][1], "base") if "base" in self._preview_cache else None
             self._show_overview(keep_position=True)
         if worker.cancel.is_set():
-            self._message("任务已取消。已完成的输出或配准结果已保留。" if partial else "任务已取消。")
+            self._message(tr("任务已取消。已完成的输出或配准结果已保留。") if partial else tr("任务已取消。"))
         elif worker.error:
             self._message(worker.error)
             self.task_failed.emit(worker.error)
@@ -1238,7 +1239,7 @@ class HaPage(QWidget):
             self._image_size, updates = result
             changed = self._merge_layers(updates)
             ready = sum(update["status"] == "ready" for update in updates)
-            self._message(f"{ready} 张对齐，{len(updates) - ready} 张处理失败。选择单片查看详情。")
+            self._message(tr("{ready} 张对齐，{v1} 张处理失败。选择单片查看详情。", ready=ready, v1=len(updates) - ready))
             if changed and ready and not cancelled:
                 highlight(self.activity_hint)
             if self._overview and self._overview[1] == "coarse":
@@ -1250,7 +1251,7 @@ class HaPage(QWidget):
                 self._preview("composite")
 
         settings = deepcopy(self._state["settings"])
-        self._base_job("正在准备固定底图和星场…", lambda path, record, cancelled, report:
+        self._base_job(tr("正在准备固定底图和星场…"), lambda path, record, cancelled, report:
                        ha_jobs.register_layers(path, record, layers, cancelled, report, expected_base=expected_base,
                                                settings=settings, provisional=self._job.provisional.emit if record else None),
                        settled, partial=True)
@@ -1286,10 +1287,10 @@ class HaPage(QWidget):
                 self._persist()
                 self._register([layer])
             else:
-                self._message("已关闭手工对应点。")
+                self._message(tr("已关闭手工对应点。"))
             dialog.deleteLater()
 
-        self._base_job("正在准备手工对应点画面…", lambda path, record, cancelled, report:
+        self._base_job(tr("正在准备手工对应点画面…"), lambda path, record, cancelled, report:
                        (ha_jobs.manual_images(path, snapshot, cancelled),
                         ha_jobs.native_size(record, cancelled) if record else None), pick)
 
@@ -1332,15 +1333,15 @@ class HaPage(QWidget):
                 *preview, source = result
                 self._store_preview(preview, "composite")
                 self._set_detail_source(source)
-                self._message("已恢复工程保存的 Hα 合成。")
+                self._message(tr("已恢复工程保存的 Hα 合成。"))
                 return
             if result:
                 self._store_preview(result, "base")
-                self._message("固定底图预览已载入。")
+                self._message(tr("固定底图预览已载入。"))
                 if any(layer["include"] for layer in self._ready_layers()):
                     self._preview("composite")
             else:
-                self._message("在画布顶部选择要查看的预览。")
+                self._message(tr("在画布顶部选择要查看的预览。"))
 
         record = self._stitch_record if base["kind"] == "project" else None
         def overview(cancelled, report):
@@ -1349,7 +1350,7 @@ class HaPage(QWidget):
             path = record["image"] if record else base["path"]
             stamp = record["image_signature"][1:] if record else base["signature"]
             if ha_jobs.file_signature(path) != stamp:
-                raise ValueError("底图已变化，请重新选择。")
+                raise ValueError(tr("底图已变化，请重新选择。"))
             size = record.get("native_size") if record else base_size(path)
             if not size and record:
                 from meteor_align.ha_panorama import Panorama
@@ -1357,7 +1358,7 @@ class HaPage(QWidget):
             binding = record or dict(flavor="external", image=path, size=size)
             image = base_preview(binding, None, cancelled)
             if ha_jobs.file_signature(path) != stamp:
-                raise ValueError("底图在读取期间发生变化。")
+                raise ValueError(tr("底图在读取期间发生变化。"))
             inputs = ((path, stamp),)
             if record and restore:
                 from meteor_align.ha_adoption import active_effect
@@ -1377,7 +1378,7 @@ class HaPage(QWidget):
                                     inputs, stamps, DetailSource(ref, adopted))
             return {"base": image}, size, inputs, inputs
 
-        self._start_job("正在读取工程底图预览…", overview, ready)
+        self._start_job(tr("正在读取工程底图预览…"), overview, ready)
 
     def _select_preview(self, view):
         self.image.setFocus(Qt.OtherFocusReason)
@@ -1408,9 +1409,9 @@ class HaPage(QWidget):
             def show_raw(array):
                 self._overview = (QPixmap.fromImage(qimage(array)), "raw")
                 self._show_overview()
-                self._message("正在查看当前 Hα 原图。")
+                self._message(tr("正在查看当前 Hα 原图。"))
 
-            self._start_job("正在读取 Hα 原图…", lambda cancelled, report: ha_jobs.raw_preview(layer, cancelled),
+            self._start_job(tr("正在读取 Hα 原图…"), lambda cancelled, report: ha_jobs.raw_preview(layer, cancelled),
                             show_raw)
             return
         if view == "emission" and self._emission_path != current["path"]:
@@ -1421,7 +1422,7 @@ class HaPage(QWidget):
         if cached and ha_jobs.signatures_current(cached[0]):
             self._use_preview(view)
             self._refresh_controls()
-            self._message(f"正在查看{VIEW_NAMES[view]}。")
+            self._message(tr("正在查看{v0}。", v0=VIEW_NAMES[view]))
             return
         if cached:
             if view == "base":
@@ -1432,7 +1433,7 @@ class HaPage(QWidget):
             self._overview = None
             self._show_overview()
             self._refresh_controls()
-            self._message("固定底图已变化或不可用，请重新选择。" if self._state["base"] else PANORAMA_HINT)
+            self._message(tr("固定底图已变化或不可用，请重新选择。") if self._state["base"] else PANORAMA_HINT)
             return
         if self._overview and self._overview[1] == "raw":
             self._overview = None
@@ -1448,9 +1449,9 @@ class HaPage(QWidget):
         def ready(result):
             rendered = self._cache_rendered_preview(result, view, layers)
             self._preview_mode = "composite" if rendered == "base" else rendered
-            self._message(f"{VIEW_NAMES[rendered]}预览已更新。")
+            self._message(tr("{v0}预览已更新。", v0=VIEW_NAMES[rendered]))
 
-        self._base_job("正在生成预览…", lambda path, record, cancelled, report:
+        self._base_job(tr("正在生成预览…"), lambda path, record, cancelled, report:
                        ha_jobs.render_preview(path, layers, settings, cancelled, record=record, want_detail=True), ready)
 
     def _cache_rendered_preview(self, result, view, layers):
@@ -1539,7 +1540,7 @@ class HaPage(QWidget):
         layer = deepcopy(self._current_layer())
         if layer:
             center = self._point or layer["coverage"].get("center")
-            self._base_job("正在读取原像素核验区域…", lambda path, record, cancelled, report:
+            self._base_job(tr("正在读取原像素核验区域…"), lambda path, record, cancelled, report:
                            ha_jobs.blink_images(path, layer, center, cancelled, record=record), self._start_blink)
 
     def _start_blink(self, result):
@@ -1557,15 +1558,15 @@ class HaPage(QWidget):
         self._tick_blink()
         self.image.original_pixels()
         self._blink_timer.start()
-        self._message("正在交替查看固定底图和选中 Hα 的同一片原像素。")
+        self._message(tr("正在交替查看固定底图和选中 Hα 的同一片原像素。"))
 
     def _tick_blink(self):
         self.image._source_size = ()
         self._blink_index = 1 - self._blink_index
         self.image.set_image(self._blink_frames[self._blink_index])
-        title = "Hα 原像素" if self._blink_index else "固定底图原像素"
+        title = tr("Hα 原像素") if self._blink_index else tr("固定底图原像素")
         x, y = self._blink_bbox[:2]
-        self._message(f"{title}  ·  左上角 ({x}, {y}) px")
+        self._message(tr("{title}  ·  左上角 ({x}, {y}) px", title=title, x=x, y=y))
 
     def _stop_blink(self):
         self._blink_timer.stop()
@@ -1590,7 +1591,7 @@ class HaPage(QWidget):
         self._selecting_region = not self._selecting_region
         self._region_start = None
         self._refresh_controls()
-        self._message("在画面上点击矩形的第一个角。" if self._selecting_region else "已取消框选。")
+        self._message(tr("在画面上点击矩形的第一个角。") if self._selecting_region else tr("已取消框选。"))
 
     def _canvas_point(self, x, y):
         if (self._image_size is None or not self._overview or self._overview[1] == "raw"
@@ -1601,10 +1602,10 @@ class HaPage(QWidget):
             self._add_sample([round(value) for value in point])
         elif not self._selecting_region:
             self._point = point
-            self._message(f"原像素核验中心设为 ({round(point[0])}, {round(point[1])})。")
+            self._message(tr("原像素核验中心设为 ({v0}, {v1})。", v0=round(point[0]), v1=round(point[1])))
         elif self._region_start is None:
             self._region_start = point
-            self._message("点击矩形的对角。")
+            self._message(tr("点击矩形的对角。"))
         else:
             start, self._region_start = self._region_start, None
             self._selecting_region = False
@@ -1616,12 +1617,12 @@ class HaPage(QWidget):
     def _select_samples(self):
         if self._sampling_path:
             self._sampling_path = None
-            self._message("已结束选点。刷新星云或合成预览可查看变化。")
+            self._message(tr("已结束选点。刷新星云或合成预览可查看变化。"))
         elif layer := self._current_layer():
             self._sampling_path = layer["path"]
             self._selecting_region = False
             self._region_start = None
-            self._message("在所选片的覆盖轮廓内，点击几处没有星云和亮星的天空。")
+            self._message(tr("在所选片的覆盖轮廓内，点击几处没有星云和亮星的天空。"))
         self._refresh_controls()
 
     def _add_sample(self, point):
@@ -1631,7 +1632,7 @@ class HaPage(QWidget):
             self._refresh_controls()
             return
         if not self.image.coverage_contains(point, self._image_size):
-            self._message("请选择当前片覆盖范围内的天空。")
+            self._message(tr("请选择当前片覆盖范围内的天空。"))
             return
         samples = layer["background_samples"]
         if point not in samples:
@@ -1639,7 +1640,7 @@ class HaPage(QWidget):
             self._invalidate_preview_cache()
             self._refresh_controls()
             self._persist()
-            self._message(f"已记录本片第 {len(samples)} 处空天样本 ({point[0]}, {point[1]})。")
+            self._message(tr("已记录本片第 {v0} 处空天样本 ({v1}, {v2})。", v0=len(samples), v1=point[0], v2=point[1]))
 
     def _clear_samples(self):
         layer = self._current_layer()
@@ -1648,7 +1649,7 @@ class HaPage(QWidget):
             self._invalidate_preview_cache()
             self._refresh_controls()
             self._persist()
-            self._message("已清除本片空天样本。刷新预览后使用自动估计。")
+            self._message(tr("已清除本片空天样本。刷新预览后使用自动估计。"))
 
     def _clear_region(self):
         self._selecting_region = False

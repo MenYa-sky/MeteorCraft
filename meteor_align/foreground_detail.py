@@ -1,4 +1,5 @@
 """从近地景暗结构补充粗天空概率图；不将亮流星作为地景。"""
+from .i18n import tr
 import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
@@ -10,7 +11,7 @@ def validate_record(record):
     if record.get('foreground_detail_method')==METHOD:return
     entries=record.get('cache_manifest',{}).get('entries',[])
     if entries and all(e.get('foreground_detail',{}).get('method')==METHOD for e in entries):return
-    raise ValueError('来源蒙版规则已更新：请进入“地景来源与保护区域”，准备／恢复来源缓存并保存独立版本，再生成预览或正式三项；已有校准无需重算')
+    raise ValueError(tr('来源蒙版规则已更新：请进入“地景来源与保护区域”，准备／恢复来源缓存并保存独立版本，再生成预览或正式三项；已有校准无需重算'))
 
 
 def refine_probability(image, probability, role):
@@ -20,7 +21,7 @@ def refine_probability(image, probability, role):
     gray=cv2.resize(image[:,:,1],size,interpolation=cv2.INTER_AREA).astype(np.float32)/65535
     prob=cv2.resize(probability,size,interpolation=cv2.INTER_LINEAR)
     land=prob<.05
-    if not land.any():return probability,dict(report,warning='没有可靠地景种子，未自动扩张细地物蒙版')
+    if not land.any():return probability,dict(report,warning=tr('没有可靠地景种子，未自动扩张细地物蒙版'))
     distance=distance_transform_edt(~land)
     background=cv2.morphologyEx(gray,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(11,11)))
     dark=((background-gray)>np.maximum(.008,background*.08))&(distance<min(size)*.12)

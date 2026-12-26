@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import normalize, validate_page
-"""已校准星空的局部立体投影画布与基础羽化合成。"""
+tr("""已校准星空的局部立体投影画布与基础羽化合成。""")
 from pathlib import Path
 import numpy as np
 import cv2
@@ -49,7 +50,7 @@ class SphericalCanvas:
     """等距经纬投影：左边界赤经 0°，向右增加，上北下南。"""
     def __init__(self,width=2400,*,coordinate_frame='ICRS'):
         if not isinstance(width,int) or width%2 or not 256<=width<=6000:
-            raise ValueError('球面画布宽度须为 256–6000 的偶数')
+            raise ValueError(tr('球面画布宽度须为 256–6000 的偶数'))
         self.size=[width,width//2]
         self.coordinate_frame=coordinate_frame
 
@@ -74,7 +75,7 @@ def source_pixels(model,sky):
     if getattr(model, 'coordinate_frame', 'ICRS') != 'ICRS':
         return model.sky_to_pixel_points(sky)
     if model.camera_calibration_profile.base_projection_type!='rectilinear':
-        raise ValueError('当前全景采样仅支持已验证的普通镜头模型')
+        raise ValueError(tr('当前全景采样仅支持已验证的普通镜头模型'))
     center=model.pixel_to_sky((model.image_width_px-1)/2,(model.image_height_px-1)/2)
     front=vectors(sky)@vectors(np.asarray([center]))[0]>1e-6
     coords=np.full((len(sky),2),np.nan)
@@ -85,13 +86,13 @@ def source_pixels(model,sky):
 
 
 def make_canvas(items,width=2400):
-    if not items:raise ValueError('没有勾选素材')
+    if not items:raise ValueError(tr('没有勾选素材'))
     require_sky(items)
-    if not 256<=width<=6000:raise ValueError('工程画布宽度须为 256–6000')
+    if not 256<=width<=6000:raise ValueError(tr('工程画布宽度须为 256–6000'))
     covers=[cover for item in items if (cover:=frame_coverage(item))['boundary_icrs_deg']]
-    if not covers:raise ValueError('没有可渲染的可信天空覆盖')
+    if not covers:raise ValueError(tr('没有可渲染的可信天空覆盖'))
     direction=vectors(np.asarray([r['center_icrs_deg'] for r in covers])).mean(axis=0)
-    if np.linalg.norm(direction)<.1:raise ValueError('覆盖过广，局部投影不适用')
+    if np.linalg.norm(direction)<.1:raise ValueError(tr('覆盖过广，局部投影不适用'))
     direction/=np.linalg.norm(direction)
     center=[float(np.rad2deg(np.arctan2(direction[1],direction[0]))%360),float(np.rad2deg(np.arcsin(direction[2])))]
     sky=np.concatenate([r['boundary_icrs_deg'] for r in covers])
@@ -108,9 +109,9 @@ def make_canvas(items,width=2400):
             if np.min(boundary_vectors@candidate)>np.min(boundary_vectors@direction):direction=candidate
         center=[float(np.rad2deg(np.arctan2(direction[1],direction[0]))%360),float(np.rad2deg(np.arcsin(direction[2])))]
     # 立体投影在前半球内连续，允许到 90°；原 0.1 阈值会误拒绝接近地平线的有效天空。
-    if np.min(boundary_vectors@direction)<0:raise ValueError('覆盖超出当前半球画布；需调整投影中心')
+    if np.min(boundary_vectors@direction)<0:raise ValueError(tr('覆盖超出当前半球画布；需调整投影中心'))
     canvas=StereoCanvas(center,[0,0],1,[1,1]);xy=canvas.sky_to_pixel_points(sky)
     low=xy.min(axis=0);high=xy.max(axis=0);pad=(high-low)*.02;low-=pad;high+=pad
     scale=(high[0]-low[0])/(width-1);height=int(np.ceil((high[1]-low[1])/scale))+1
-    if width*height>24000000:raise ValueError('工程画布过大')
+    if width*height>24000000:raise ValueError(tr('工程画布过大'))
     return StereoCanvas(center,low,scale,[width,height])

@@ -1,4 +1,5 @@
 """Bounded, reversible changes to the two JSON representations of an open project."""
+from meteor_align.i18n import tr
 from collections import deque
 from contextlib import contextmanager
 from copy import deepcopy
@@ -71,7 +72,7 @@ class EditHistory:
         reference, changes, _ = source[-1]
         documents = deepcopy([active.original, active.loaded])
         if reference != reference_key(active.loaded):
-            raise ValueError("工程底图已更换，无法恢复旧底图上的编辑。")
+            raise ValueError(tr("工程底图已更换，无法恢复旧底图上的编辑。"))
         try:
             for path, old, new in (changes if redo else reversed(changes)):
                 expected, replacement = (old, new) if redo else (new, old)
@@ -81,13 +82,13 @@ class EditHistory:
                 key = path[-1]
                 current = parent.get(key, _MISSING) if isinstance(parent, dict) else parent[key]
                 if current != expected:
-                    raise ValueError("编辑所依赖的数据已变化，请重新检查。")
+                    raise ValueError(tr("编辑所依赖的数据已变化，请重新检查。"))
                 if replacement is _MISSING:
                     del parent[key]
                 else:
                     parent[key] = deepcopy(replacement)
         except (TypeError, IndexError, KeyError) as error:
-            raise ValueError("工程数据已变化，无法恢复这项编辑。") from error
+            raise ValueError(tr("工程数据已变化，无法恢复这项编辑。")) from error
         active.original, active.loaded = documents
         destination.append(source.pop())
         return True

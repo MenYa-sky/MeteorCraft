@@ -1,4 +1,5 @@
 """Large panorama renderer using one Enblend seam solution and bounded native-resolution bands."""
+from .i18n import tr
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import hashlib
@@ -30,7 +31,7 @@ def _remap(parent, name, composition, size, paths, profile, cancelled, compresse
                '-z', 'DEFLATE' if compressed else 'NONE', '-o', 'layer-', layout.pto)
     layers = sorted(folder.glob('layer-*.tif'))
     if [p.name for p in layers] != [f'layer-{i:04}.tif' for i in range(len(paths))]:
-        raise ValueError('大图重投影图层缺失。')
+        raise ValueError(tr('大图重投影图层缺失。'))
     _repair_stereo_axis(native, layout, layers)
     return native, layout, layers, _remap_geometry(layers, profile)
 
@@ -49,7 +50,7 @@ def _seams(parent, composition, size, paths, profile, cancelled, budget, *, cach
         _check_cancelled(cancelled)
         return saved, low_layout
     if cached_only:
-        raise ValueError('当前构图尚无可复用的全景接缝。')
+        raise ValueError(tr('当前构图尚无可复用的全景接缝。'))
     native, layout, layers, geometry = _remap(parent, 'seams', composition, low_size, paths, profile,
                                              cancelled, True, budget)
     with _remap_coverage(native, layers, layout, profile) as (origin, *_):
@@ -84,11 +85,11 @@ def _seams(parent, composition, size, paths, profile, cancelled, budget, *, cach
         saved = re.search(rf'saving mask "({prefix}-\d+\.tif)"', line)
         if saved:
             if current is None or current in masks:
-                raise ValueError('无法关联 Enblend 接缝与原片。')
+                raise ValueError(tr('无法关联 Enblend 接缝与原片。'))
             masks[current] = native.folder / saved[1]
     if (loaded_layers != list(range(len(layers)))
             or set(masks.values()) != set(native.folder.glob(f'{prefix}-*.tif'))):
-        raise ValueError('全图接缝记录与重投影图层或遮罩文件不一致。')
+        raise ValueError(tr('全图接缝记录与重投影图层或遮罩文件不一致。'))
     owners = np.full(low_size[::-1], -1, np.int32)
     for i, (layer, (x, y, w, h)) in enumerate(zip(layers, geometry)):
         _check_cancelled(cancelled)
@@ -108,7 +109,7 @@ def _seams(parent, composition, size, paths, profile, cancelled, budget, *, cach
                 choice = mask[top-my:bottom-my, left-mx:right-mx] > 0
                 region[target][choice & valid[target]] = i
         elif overlap.any() and i not in skipped:
-            raise ValueError(f'未取得第 {i+1} 张原片的全图重叠接缝。')
+            raise ValueError(tr("未取得第 {v0} 张原片的全图重叠接缝。", v0=i + 1))
     _check_cancelled(cancelled)
     analysis_cache.put('panorama-seams', paths[0], key, owners)
     return owners, layout
@@ -190,9 +191,9 @@ def render_partitioned(folder, paths, composition, size, profile, progress, canc
     """Return a verified disk-backed RGBA16 TIFF in the caller's private workspace."""
     folder = Path(folder)
     from .export_progress import stage
-    stage(progress, 3, '3200 像素全图自动选缝')
+    stage(progress, 3, tr('3200 像素全图自动选缝'))
     owners, low = _seams(folder, composition, size, paths, profile, cancelled, budget)
-    stage(progress, 20, '全尺寸重投影')
+    stage(progress, 20, tr('全尺寸重投影'))
     native, layout, layers, geometry = _remap(folder, 'originals', composition, size, paths, profile,
                                              cancelled, False, budget)
     width, height = size
@@ -228,7 +229,7 @@ def render_partitioned(folder, paths, composition, size, profile, progress, canc
                 if observe is not None:
                     observe(x,y,right,bottom,left,top,block)
                 stage(progress, 38 + 44*(y*width + (bottom-y)*right)/(width*height),
-                      f'分区多频段融合 · {right}/{width} 列，{bottom}/{height} 行')
+                      tr("分区多频段融合 · {right}/{width} 列，{bottom}/{height} 行", right=right, width=width, bottom=bottom, height=height))
             native.check_space()
         rgba.flush()
         _verify_blend(output, size, profile, union, pos, cancelled)

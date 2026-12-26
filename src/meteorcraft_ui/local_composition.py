@@ -1,4 +1,5 @@
 """Slider-driven live composition of the current local stitch."""
+from meteor_align.i18n import tr
 from copy import copy
 from hashlib import sha256
 from io import BytesIO
@@ -20,7 +21,7 @@ def display(path, folder):
     encode_panorama(path,png,dict(format="png",bits=8,color="srgb"))
     image = QtGui.QImage(str(png))
     if image.isNull():
-        raise ValueError("构图预览读取失败。")
+        raise ValueError(tr("构图预览读取失败。"))
     return image
 
 
@@ -112,16 +113,16 @@ class LocalComposition(QtCore.QObject):
             def verified(signed, suffix):
                 path = Path(signed[0]).resolve(strict=True)
                 if (path.parent != root or path.suffix != suffix or session._backend.signature(path) != signed):
-                    raise ValueError("构图原始预览已经变化。")
+                    raise ValueError(tr("构图原始预览已经变化。"))
                 data = path.read_bytes()
                 if sha256(data).hexdigest() != path.stem:
-                    raise ValueError("构图原始预览校验失败。")
+                    raise ValueError(tr("构图原始预览校验失败。"))
                 return data
             pixels = verified(original["image_signature"],".tif")
             raw = verified(original["stitch_geometry"]["pto"],".pto")
             backing, spec = framing.unpack(s.composition)
             if not spec or raw != backing or original["stitch_geometry"]["sources"] != self.record["stitch_geometry"]["sources"]:
-                raise ValueError("原始构图与当前底图不匹配。")
+                raise ValueError(tr("原始构图与当前底图不匹配。"))
             with TemporaryDirectory(dir=root) as folder:
                 image = display(Path(original["image"]),Path(folder))
             from .stitching import _origin_seams
@@ -130,7 +131,7 @@ class LocalComposition(QtCore.QObject):
             original = self.record
             raw,pixels,image,seams = s.composition,s.preview_tiff,s.preview_image,s.preview_seams
             if framing.unpack(raw)[1]:
-                raise ValueError("请先恢复局部接片的原始预览。")
+                raise ValueError(tr("请先恢复局部接片的原始预览。"))
         with tifffile.TiffFile(BytesIO(pixels)) as tif:
             page = tif.pages[0]
             self.pixels = normalize(page.asarray(), associated=associated_alpha(page))
@@ -192,7 +193,7 @@ class LocalComposition(QtCore.QObject):
                         mx,my = framing.maps(spec,(w,h),(0,top,w,bottom),self.pixels.shape[1::-1],native_canvas=False)
                         pixels[top:bottom] = framing.remap(self.pixels,mx,my,np.uint16,wrap=self.wrap)
                     if not np.any(pixels[...,3]):
-                        raise ValueError("当前构图没有照片覆盖，请调整裁剪。")
+                        raise ValueError(tr("当前构图没有照片覆盖，请调整裁剪。"))
                     tifffile.imwrite(path,pixels,photometric="rgb",extrasamples="unassalpha",iccprofile=self.icc,
                                      compression="lzw",resolution=(300,300),metadata=None)
                     image,tiff = display(path,folder),path.read_bytes()
@@ -213,7 +214,7 @@ class LocalComposition(QtCore.QObject):
             s.composition,s.preview_tiff,s.preview_image,s.preview_seams = composition,tiff,image,seams
             s.native_size = tuple(record["native_size"])
             self.saved = values
-            s.outcome = "检查底图预览",f"当前构图 · {image.width()} × {image.height()} 像素"
+            s.outcome = tr("检查底图预览"),tr("当前构图 · {v0} × {v1} 像素", v0=image.width(), v1=image.height())
         except (KeyError,OSError,ValueError,RuntimeError) as error:
             self.set_values(self.saved)
             s.owner.window.show_error(str(error))

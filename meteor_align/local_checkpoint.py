@@ -1,4 +1,5 @@
 """局部预览检查点；绑定输入、参数和代码，完成文件才发布指针。"""
+from .i18n import tr
 from pathlib import Path
 import hashlib,json,os,stat,time
 import numpy as np
@@ -17,11 +18,11 @@ def file_hash(path):
 def plain_checkpoint_path(path):
     path=Path(path)
     if path.resolve()!=path:
-        raise ValueError('检查点路径不能通过符号链接或目录联接')
+        raise ValueError(tr('检查点路径不能通过符号链接或目录联接'))
     try: info=path.lstat()
     except FileNotFoundError: return path
     if stat.S_ISLNK(info.st_mode) or getattr(info,'st_file_attributes',0)&0x400:
-        raise ValueError('检查点路径不能通过符号链接或目录联接')
+        raise ValueError(tr('检查点路径不能通过符号链接或目录联接'))
     return path
 
 
@@ -31,7 +32,7 @@ class LocalCheckpoint:
         self.folder=plain_checkpoint_path(task_data_path(Path(folder).absolute()))
         self.array_folder=plain_checkpoint_path(task_data_path(self.folder/'frames'))
         if strict_resume and (not self.folder.is_dir() or not self.array_folder.is_dir()):
-            raise ValueError('缺少原任务检查点目录，需重新计算')
+            raise ValueError(tr('缺少原任务检查点目录，需重新计算'))
         self.folder.mkdir(parents=True,exist_ok=True)
         import msvcrt
         lock_path=plain_checkpoint_path(self.folder/'active.lock')
@@ -39,7 +40,7 @@ class LocalCheckpoint:
         try:
             if lock_path.stat().st_size==0 and not strict_resume:self.lock.write(b'0');self.lock.flush()
             self.lock.seek(0);msvcrt.locking(self.lock.fileno(),msvcrt.LK_NBLCK,1)
-        except OSError:self.lock.close();raise ValueError('该任务仍在运行，不能同时恢复')
+        except OSError:self.lock.close();raise ValueError(tr('该任务仍在运行，不能同时恢复'))
         try:
             code={str(p.relative_to(ROOT)):file_hash(p) for p in sorted((ROOT/'meteor_align').rglob('*.py'))}
             for script in ('meteorcraft_export_job',):
@@ -52,7 +53,7 @@ class LocalCheckpoint:
             if request.exists() or strict_resume:
                 old=json.loads(request.read_text(encoding='utf-8'))
                 if old['key']!=self.key or json.dumps(old['binding'],sort_keys=True)!=normalized:
-                    raise ValueError('任务的输入、构图参数或程序已变化，不能复用旧检查点；请新建任务')
+                    raise ValueError(tr('任务的输入、构图参数或程序已变化，不能复用旧检查点；请新建任务'))
             else:save_project(request,dict(key=self.key,binding=binding))
             self.array_folder.mkdir(parents=True,exist_ok=True)
             self.last_write=time.monotonic();self.last_index=0
@@ -87,10 +88,10 @@ class LocalCheckpoint:
     def validate(self, *, source_ids=None, expected=None):
         p=plain_checkpoint_path(self.folder/'checkpoint.json')
         if not p.exists():
-            if self.strict_resume:raise ValueError('恢复指针缺失，需重新计算')
+            if self.strict_resume:raise ValueError(tr('恢复指针缺失，需重新计算'))
             return None
         r=json.loads(p.read_text(encoding='utf-8'))
-        if r['key']!=self.key:raise ValueError('检查点损坏或不匹配，请新建任务')
+        if r['key']!=self.key:raise ValueError(tr('检查点损坏或不匹配，请新建任务'))
         if self.strict_resume:
             slot,index=r.get('slot'),r.get('index')
             if (type(slot) is not int or not 0<=slot<3 or type(index) is not int or not 1<=index<=len(source_ids)
@@ -99,15 +100,15 @@ class LocalCheckpoint:
                     or not isinstance(r.get('checks'),list) or len(r['checks'])!=index
                     or [row.get('id') for row in r['checks']]!=source_ids[:index]
                     or (expected and (index!=expected['index'] or r.get('sha256')!=expected['sha256']))):
-                raise ValueError('恢复指针、轮换槽位或采样索引不一致，需重新计算')
+                raise ValueError(tr('恢复指针、轮换槽位或采样索引不一致，需重新计算'))
             slot_record=plain_checkpoint_path(self.folder/f'slot-{slot}.json')
             if json.loads(slot_record.read_text(encoding='utf-8'))!=r:
-                raise ValueError('恢复指针与轮换槽位记录不一致，需重新计算')
+                raise ValueError(tr('恢复指针与轮换槽位记录不一致，需重新计算'))
         folder=self.array_folder if r.get('array_folder') else self.folder
         path=plain_checkpoint_path(folder/r['file'])
-        if path.parent!=folder:raise ValueError('检查点文件位置无效，请新建任务')
-        if not path.is_file():raise ValueError('恢复数据缺失，请新建任务重新生成；工程校准与配方仍保留')
-        if file_hash(path)!=r['sha256']:raise ValueError('检查点损坏或不匹配，请新建任务')
+        if path.parent!=folder:raise ValueError(tr('检查点文件位置无效，请新建任务'))
+        if not path.is_file():raise ValueError(tr('恢复数据缺失，请新建任务重新生成；工程校准与配方仍保留'))
+        if file_hash(path)!=r['sha256']:raise ValueError(tr('检查点损坏或不匹配，请新建任务'))
         return r,path
 
     def expect_resume(self,source_ids,expected):

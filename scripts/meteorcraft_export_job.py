@@ -1,5 +1,6 @@
 """Render into private same-volume staging. It is published by the project session."""
 
+from meteor_align.i18n import tr
 import hashlib
 import json
 import re
@@ -31,15 +32,15 @@ def _check_resources(size, staging, owner, total):
     memory = pixels * 80 + 1024 ** 3
     available = available_memory()
     if available is not None and available < memory:
-        raise ValueError(f"正式大图保守预估需 {memory / 1024 ** 3:.1f} GB 可用内存。")
+        raise ValueError(tr("正式大图保守预估需 {v0:.1f} GB 可用内存。", v0=memory / 1024 ** 3))
     required = pixels * 24 + 16 * 1024 ** 2
     checkpoint_bytes = pixels * 8 * min(4, (total + 4) // 5 + 1) + 16 * 1024 ** 2
     if staging.stat().st_dev == owner.stat().st_dev:
         required += checkpoint_bytes
     elif shutil.disk_usage(owner).free < checkpoint_bytes:
-        raise ValueError("工程盘空间不足，无法继续保存正式输出检查点。")
+        raise ValueError(tr("工程盘空间不足，无法继续保存正式输出检查点。"))
     if shutil.disk_usage(staging).free < required:
-        raise ValueError("目标盘空间不足，无法写入正式输出。")
+        raise ValueError(tr("目标盘空间不足，无法写入正式输出。"))
 
 
 def _identity(path):
@@ -53,7 +54,7 @@ def _inputs(job):
     coverage = inspect_canvas(project, target)
     clipped = [[row["id"], row["selection"]] for row in coverage["rows"] if row["status"] == "clipped"]
     if coverage["blocked"] or clipped != job["clipped_selections"]:
-        raise ValueError("流星范围与已确认的部分裁切选区不一致。")
+        raise ValueError(tr("流星范围与已确认的部分裁切选区不一致。"))
     return [item["id"] for item in project["sources"]]
 
 
@@ -64,10 +65,10 @@ def run(job, owner):
     if (staging.parent != Path(job["parent"]) or not staging.name.startswith(".meteorcraft-incomplete-")
             or not staging.is_dir() or _identity(staging) != job["staging_identity"]
             or _identity(staging.parent) != job["parent_identity"]):
-        raise ValueError("正式导出暂存目录已变化。")
+        raise ValueError(tr("正式导出暂存目录已变化。"))
     dependencies = job["dependencies"]
     if not dependencies or any(signature(item[0]) != item for item in dependencies):
-        raise ValueError("正式导出的输入已变化，请重新检查。")
+        raise ValueError(tr("正式导出的输入已变化，请重新检查。"))
     size = job["size"]
     source_ids = _inputs(job)
     slot = job.get("recovery")
@@ -87,14 +88,14 @@ def run(job, owner):
                                                 and (source["canvas_status"] != "clipped" or source["id"] not in approved))
                 for source in result["sources"]
             ):
-                raise ValueError("有流星选区未生成有效范围内像素，无法发布正式输出。")
+                raise ValueError(tr("有流星选区未生成有效范围内像素，无法发布正式输出。"))
             files = [ready / Path(path).name for path in result["files"]]
             for path, destination in zip(result["files"], files):
                 Path(path).rename(destination)
         if slot and marker.restored_index != slot["index"]:
-            raise ValueError("未从验证的检查点继续，无法发布正式输出。")
+            raise ValueError(tr("未从验证的检查点继续，无法发布正式输出。"))
         if any(signature(item[0]) != item for item in dependencies):
-            raise ValueError("正式导出过程中输入已变化，未发布成品。")
+            raise ValueError(tr("正式导出过程中输入已变化，未发布成品。"))
         return dict(files=[signature(path) for path in files], restored_index=marker.restored_index)
     finally:
         marker.close()
@@ -109,13 +110,13 @@ if __name__ == "__main__":
             entry.parent.parent != owner or not re.fullmatch(r"resume-[0-9a-f]{32}", entry.parent.name)
         )
     ):
-        raise ValueError("正式导出请求超出当前任务目录。")
+        raise ValueError(tr("正式导出请求超出当前任务目录。"))
     payload = entry.read_bytes()
     if hashlib.sha256(payload).hexdigest() != sys.argv[3]:
-        raise ValueError("正式导出请求在任务启动前已变化。")
+        raise ValueError(tr("正式导出请求在任务启动前已变化。"))
     job = json.loads(payload)
     if task_root() / "outputs" != owner.parent:
-        raise ValueError("正式导出目录与工程不一致。")
+        raise ValueError(tr("正式导出目录与工程不一致。"))
     result_path = plain_checkpoint_path(entry.parent / "job.json")
     try:
         save_project(result_path, dict(status="staged", **run(job, owner)))

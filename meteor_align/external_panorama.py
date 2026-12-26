@@ -3,6 +3,7 @@
 Target pixels and catalog directions use the row-vector conventions of
 stitch_meteor. A saved pose maps chart rays directly into the ICRS frame.
 """
+from .i18n import tr
 from itertools import combinations
 
 import numpy as np
@@ -16,7 +17,7 @@ from .stitch_stars import camera_rays, check, engine, external_peaks, rotation, 
 
 
 _KINDS = (0, 1, 2, 4, 5, 6)
-_NO_MATCH = "外部全景与流星照片缺少可靠的共同星点，无法验证投影。请检查天空重叠范围、云层和星点清晰度。"
+_NO_MATCH = tr("外部全景与流星照片缺少可靠的共同星点，无法验证投影。请检查天空重叠范围、云层和星点清晰度。")
 
 
 def _unit(size):
@@ -354,7 +355,7 @@ def _select_chart(size, seeds, catalog, mag, hip, targets, kinds, cancelled):
             next_score, _, next_quality = verified[1]
             if (score - next_score < max(1., .04 * score)
                     and abs(quality["holdout_median_px"] - next_quality["holdout_median_px"]) < .20 * unit):
-                raise ValueError("重叠星区不足以区分外部全景的候选投影，请选择覆盖更广星区的流星照片。")
+                raise ValueError(tr("重叠星区不足以区分外部全景的候选投影，请选择覆盖更广星区的流星照片。"))
         chart["verification"] = quality
         return chart
     return None
@@ -427,14 +428,14 @@ def verify_frame(photo, points, seeds, chart, targets, catalog, mag, hip, source
     h = reserved[i]
     measured = test_stars[j]
     if len(train) < 10 or len(h) < 5:
-        raise ValueError(f"外部全景重叠星场的共同星点不足（拟合星 {len(train)} 颗，独立核对星 {len(h)} 颗）。")
+        raise ValueError(tr("外部全景重叠星场的共同星点不足（拟合星 {v0} 颗，独立核对星 {v1} 颗）。", v0=len(train), v1=len(h)))
     _correct_photo(model, points[source[train]], stars[train_target], hip[ids[train]])
     predicted = forward(points[source[h]], model)
     errors = np.linalg.norm(measured - predicted, axis=1)
     excess = _excess(chart, world, test_stars, test_tree, 2.6 * unit, d)
     if (excess < 3.1 or not np.isfinite(errors).all() or np.median(errors) > 1.6 * unit
             or np.percentile(errors, 95) > 3 * unit):
-        raise ValueError(f"外部全景的 {len(h)} 颗独立星核对未通过，无法可靠对齐。")
+        raise ValueError(tr("外部全景的 {v0} 颗独立星核对未通过，无法可靠对齐。", v0=len(h)))
     model["original_pairs"] = [
         dict(hip=int(hip[ids[t]]), source=points[source[t]].tolist(), canvas=xy.tolist())
         for t, xy in zip(train, stars[train_target])]
@@ -451,25 +452,25 @@ def solve(path, record, cancelled, progress):
     check(cancelled)
     before = signature(record["image"])
     if before != record["image_signature"]:
-        raise ValueError("外部全景 TIFF 已变化，请重新选择底图。")
-    progress("正在识别流星照片中的星表恒星")
+        raise ValueError(tr("外部全景 TIFF 已变化，请重新选择底图。"))
+    progress(tr("正在识别流星照片中的星表恒星"))
     photo, points, seeds = solve_photo(path, cancelled)
     check(cancelled)
     targets, size = external_peaks(record["image"], cancelled, limit=2500)
     if size.tolist() != record["size"] or len(targets) < 17:
-        raise ValueError("外部全景的有效天空星点不足或尺寸已变化，无法可靠定位。")
+        raise ValueError(tr("外部全景的有效天空星点不足或尺寸已变化，无法可靠定位。"))
     table = engine().star_table
     catalog = table[:, 2:5].astype(float)
     hip = engine().star_catalog_IDs.reshape(-1)
     source, ids = _source_stars(photo, points, catalog)
     chart = verified_chart(record)
     if chart is None:
-        progress("正在由共同星点识别外部全景投影")
+        progress(tr("正在由共同星点识别外部全景投影"))
         chart = discover(size, targets, catalog, table[:, 5], hip, ids, cancelled)
         chart["image_signature"] = before
-    progress("正在外部全景上独立核对留出星")
+    progress(tr("正在外部全景上独立核对留出星"))
     model, metrics = verify_frame(photo, points, seeds, chart, targets, catalog, table[:, 5], hip, source, ids)
     check(cancelled)
     if signature(record["image"]) != before:
-        raise ValueError("定位期间外部全景 TIFF 已变化，请重新选择底图。")
+        raise ValueError(tr("定位期间外部全景 TIFF 已变化，请重新选择底图。"))
     return model, metrics, chart

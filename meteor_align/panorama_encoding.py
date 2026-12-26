@@ -1,5 +1,6 @@
 """Encode the validated, color-managed 16-bit panorama in a private output directory."""
 
+from .i18n import tr
 import io
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -52,8 +53,8 @@ def _profile(page):
                 ImageCms.buildTransform(profile, ImageCms.createProfile("sRGB"), "RGB", "RGB")
                 return tag.value, name
         except (OSError, TypeError, ValueError, ImageCms.PyCMSError) as error:
-            raise ValueError("全景源图的 ICC 无法读取或转换。") from error
-    raise ValueError("全景源图需要有效的 Adobe RGB 或 sRGB ICC。")
+            raise ValueError(tr("全景源图的 ICC 无法读取或转换。")) from error
+    raise ValueError(tr("全景源图需要有效的 Adobe RGB 或 sRGB ICC。"))
 
 
 def _source_blocks(source, page, *, rows=None):
@@ -97,7 +98,7 @@ def _write_pixels(source, page, output, source_icc, target_icc, background, canc
     try:
         for top, left, pixels in blocks:
             if cancelled and cancelled():
-                raise InterruptedError("全景编码已取消")
+                raise InterruptedError(tr("全景编码已取消"))
             height, width = pixels.shape[:2]
             target = output[top:top + height, left:left + width]
             _encode_block(pixels, target, source_icc, target_icc, background, converter)
@@ -125,7 +126,7 @@ def _lzw_segments(source, page, rows, tile, dtype, source_icc, target_icc, cance
     try:
         for _, _, pixels in blocks:
             if cancelled and cancelled():
-                raise InterruptedError("全景编码已取消")
+                raise InterruptedError(tr("全景编码已取消"))
             height, width = pixels.shape[:2]
             shape = (*tile, 4) if tile else pixels.shape
             if shape == pixels.shape:
@@ -211,11 +212,11 @@ def encode_panorama(source, destination, options, *, cancelled=None, timings=Non
     source, destination = Path(source), Path(destination)
     with tiff_codec_errors(), tifffile.TiffFile(source) as tiff:
         if len(tiff.pages) != 1:
-            raise ValueError("全景编码需要单页 TIFF。")
+            raise ValueError(tr("全景编码需要单页 TIFF。"))
         page = tiff.pages[0]
         height, width, channels = validate_page(page)
         if channels != 4:
-            raise ValueError("全景编码需要 RGBA TIFF。")
+            raise ValueError(tr("全景编码需要 RGBA TIFF。"))
         source_icc, profile_name = timed_color(timings, _profile, page)
         target_icc, matte = timed_color(timings, _target_encoding, values, source_icc, profile_name)
 
@@ -263,9 +264,9 @@ def encode_panorama(source, destination, options, *, cancelled=None, timings=Non
             destination.unlink(missing_ok=True)
             raise
     if source_icc == target_icc:
-        return "输出色彩空间与原片一致"
+        return tr("输出色彩空间与原片一致")
     cpu_blocks = total_blocks - sum(device_blocks.values())
     if cpu_blocks:
         device_blocks["CPU"] = cpu_blocks
-    details = "、".join(f"{name} {blocks} 块" for name, blocks in device_blocks.items())
-    return "色彩转换：" + (details or "CPU")
+    details = tr("、").join(tr("{name} {blocks} 块", name=name, blocks=blocks) for name, blocks in device_blocks.items())
+    return tr("色彩转换：") + (details or "CPU")

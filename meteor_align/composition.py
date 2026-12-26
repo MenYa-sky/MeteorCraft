@@ -1,4 +1,5 @@
 """Composition changes only the output camera, never source calibration."""
+from .i18n import tr
 import numpy as np
 import cv2
 from .panorama_target import canvas_from_payload
@@ -10,9 +11,9 @@ DEFAULTS=dict(rotation_deg=0.,zoom=1.,horizontal=0.,vertical=0.)
 
 def composition_canvas(project,width):
     values={**DEFAULTS,**project.get('panorama',{}).get('composition',{})}
-    if not all(np.isfinite(float(v)) for v in values.values()):raise ValueError('构图参数必须是有限数值')
+    if not all(np.isfinite(float(v)) for v in values.values()):raise ValueError(tr('构图参数必须是有限数值'))
     if not .5<=values['zoom']<=2 or abs(values['horizontal'])>30 or abs(values['vertical'])>30 or abs(values['rotation_deg'])>180:
-        raise ValueError('构图参数超出支持范围')
+        raise ValueError(tr('构图参数超出支持范围'))
     base=canvas_from_payload(project['scene']['canvas'])
     center=base.center
     if values['horizontal'] or values['vertical']:

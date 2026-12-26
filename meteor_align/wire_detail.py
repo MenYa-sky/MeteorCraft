@@ -1,4 +1,5 @@
 """Restore measured foreground line contrast while suppressing the sky projection."""
+from .i18n import tr
 import copy
 
 import cv2
@@ -14,34 +15,34 @@ def normalize_records(records):
     if records is None:
         return []
     if not isinstance(records, list) or len(records) > 2:
-        raise ValueError('细线修正最多两处。')
+        raise ValueError(tr('细线修正最多两处。'))
     result = []
     for record in records:
         keys = {'version', 'canvas', 'region', 'source_id', 'star_source_ids', 'columns', 'ground_rows', 'sky_rows'}
         if (not isinstance(record, dict) or set(record) != keys
                 or type(record['version']) is not int or record['version'] not in (1, 2)):
-            raise ValueError('细线修正格式无效。')
+            raise ValueError(tr('细线修正格式无效。'))
         if not isinstance(record['canvas'], dict):
-            raise ValueError('细线修正确认画布无效。')
+            raise ValueError(tr('细线修正确认画布无效。'))
         try:
             reference = canvas_from_payload(record['canvas'])
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as error:
-            raise ValueError('细线修正确认画布无效。') from error
+            raise ValueError(tr('细线修正确认画布无效。')) from error
         width, height = reference.size
         region = record['region']
         if (not isinstance(region, list) or len(region) != 4
                 or any(type(value) is not int for value in region)):
-            raise ValueError('细线修正区域无效。')
+            raise ValueError(tr('细线修正区域无效。'))
         x0, y0, x1, y1 = region
         if (not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height)
                 or not 32 <= x1 - x0 <= 1800 or not 32 <= y1 - y0 <= 512):
-            raise ValueError('细线修正区域超出有限范围。')
+            raise ValueError(tr('细线修正区域超出有限范围。'))
         source_id = record['source_id']
         star_sources = record['star_source_ids']
         if (not isinstance(star_sources, list) or len(star_sources) != 2
                 or any(not isinstance(name, str) or not name.strip() or len(name) > 128 for name in star_sources)
                 or len(set(star_sources)) != 2):
-            raise ValueError('细线修正需要两张独立原片保护已观测星点。')
+            raise ValueError(tr('细线修正需要两张独立原片保护已观测星点。'))
         columns = record['columns']
         ground, sky = record['ground_rows'], record['sky_rows']
         if (not isinstance(source_id, str) or not source_id.strip() or len(source_id) > 128
@@ -49,21 +50,21 @@ def normalize_records(records):
                 or any(type(x) is not int or not x0 <= x < x1 for x in columns)
                 or any(b - a < 8 for a, b in zip(columns, columns[1:]))
                 or columns[-1] - columns[0] < 40):
-            raise ValueError('细线修正来源或横坐标无效。')
+            raise ValueError(tr('细线修正来源或横坐标无效。'))
         if not isinstance(ground, list) or not isinstance(sky, list) or not 2 <= len(ground) == len(sky) <= 6:
-            raise ValueError('细线修正需要对应的两组原片证据。')
+            raise ValueError(tr('细线修正需要对应的两组原片证据。'))
         for group in (ground, sky):
             if any(not isinstance(rows, list) or len(rows) != len(columns)
                    or any(type(y) is not int or not y0 + 10 <= y < y1 - 10 for y in rows)
                    for rows in group):
-                raise ValueError('细线修正纵坐标无效。')
+                raise ValueError(tr('细线修正纵坐标无效。'))
             values = np.asarray(group)
             if np.any(np.diff(values, axis=0) < 5) or np.any(np.abs(np.diff(values, axis=1)) > .35 * np.diff(columns)):
-                raise ValueError('细线修正轨迹不满足细窄连贯结构。')
+                raise ValueError(tr('细线修正轨迹不满足细窄连贯结构。'))
         for previous in result:
             left, top, right, bottom = previous['region']
             if previous['canvas'] == record['canvas'] and max(x0, left) < min(x1, right) and max(y0, top) < min(y1, bottom):
-                raise ValueError('同一画布的细线修正区域须互相独立。')
+                raise ValueError(tr('同一画布的细线修正区域须互相独立。'))
         result.append(copy.deepcopy(record))
     return result
 

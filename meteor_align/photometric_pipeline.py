@@ -1,4 +1,5 @@
 """Fixed sky-sample photometry, independent of display projection and cropping."""
+from .i18n import tr
 from pathlib import Path
 import numpy as np
 import cv2
@@ -255,7 +256,7 @@ def prepare(project,folder,progress=print,offsets=None,*,strength=1.,ground_offs
             sky = spherical_angles(vectors(sky) @ axes)
         colors=[];valid=[];positions=[];encodings=[];sizes=[]
         for k,item in enumerate(items):
-            progress(f'颜色与暗角重叠测量 {k+1}/{len(items)}：{item["id"]}')
+            progress(tr("颜色与暗角重叠测量 {v0}/{v1}：{v2}", v0=k + 1, v1=len(items), v2=item['id']))
             try:size,encoding=image_info(item['path'], panorama=True)
             except ValueError as error:return dict(error=np.asarray(str(error)))
             encodings.append(encoding);sizes.append(size);w,h=size;data=read_image(item['path']);factor=min(1.,1000/w)
@@ -345,7 +346,7 @@ def prepare(project,folder,progress=print,offsets=None,*,strength=1.,ground_offs
                 for index, parameters in zip(ids, entries):
                     item = items[index]
                     sid = item['id']
-                    progress(f'颜色候选原片保护检查：{sid}')
+                    progress(tr("颜色候选原片保护检查：{sid}", sid=sid))
                     source = read_image(item['path'])
                     sky_offset = offsets.get(sid, [0, 0, 0])
                     ground_offset = ground_offsets.get(sid, sky_offset)
@@ -376,7 +377,7 @@ def correct_samples(rgb,coords,size,parameters,strength=1.,sky_weight=None):
     from .meteor_background import srgb_to_linear,linear_to_srgb
     from .photometric_field import evaluate
     if not parameters or strength==0:return rgb
-    if not 0<=strength<=1:raise ValueError('颜色协调强度须在 0 到 1 之间')
+    if not 0<=strength<=1:raise ValueError(tr('颜色协调强度须在 0 到 1 之间'))
     w,h=size;result=rgb.copy();radius=np.hypot(w,h)/2
     flat=result.reshape(-1,3);points=coords.reshape(-1,2)
     sky=None if sky_weight is None else sky_weight.reshape(-1)

@@ -1,4 +1,5 @@
 """直线投影镜头的星表求解，逐帧验证通过后才发布模型。"""
+from .i18n import tr
 from datetime import date
 from pathlib import Path
 
@@ -32,18 +33,18 @@ def validate_settings(settings):
     for key,low,high in [('ra_deg',0,360),('dec_deg',-80,80),('focal_mm',14,200),('sensor_width_mm',10,60),('search_radius_deg',0,20)]:
         value=float(result[key])
         if not np.isfinite(value) or not low<=value<=high:
-            raise ValueError(f'{key} 超出当前求解支持范围')
+            raise ValueError(tr("{key} 超出当前求解支持范围", key=key))
         result[key]=value
     observed=date.fromisoformat(result['date'])
     if not 1900<=observed.year<=2100:
-        raise ValueError('拍摄日期需在 1900–2100 年之间')
+        raise ValueError(tr('拍摄日期需在 1900–2100 年之间'))
     result['epoch']=observed.year+(observed-date(observed.year,1,1)).days/(date(observed.year+1,1,1)-date(observed.year,1,1)).days
     result['reuse_existing']=bool(result.get('reuse_existing',True))
     if 'max_centroid_stars' in result:
         cap=result['max_centroid_stars']
-        if not isinstance(cap,int) or not 100<=cap<=4000:raise ValueError('星点数量上限须为 100–4000 的整数')
+        if not isinstance(cap,int) or not 100<=cap<=4000:raise ValueError(tr('星点数量上限须为 100–4000 的整数'))
     if not 8<=nominal_horizontal_fov(result)<=105:
-        raise ValueError('当前工程求解仅支持约 8–105 度水平视场的直线投影镜头')
+        raise ValueError(tr('当前工程求解仅支持约 8–105 度水平视场的直线投影镜头'))
     return result
 
 
@@ -76,14 +77,14 @@ def _holdout_failure(metrics, errors):
     message = None
     if not np.isfinite(errors).all() or metrics['p95_px'] > 3 or metrics['max_px'] > 8:
         flags.append('holdout_accuracy')
-        message = f"保留星未通过：P95 {metrics['p95_px']:.2f}，最大 {metrics['max_px']:.2f} 原图像素；要求 ≤3 / ≤8"
+        message = tr("保留星未通过：P95 {v0:.2f}，最大 {v1:.2f} 原图像素；要求 ≤3 / ≤8", v0=metrics['p95_px'], v1=metrics['max_px'])
     if 'edge_expected_quadrants' in metrics:
         required = metrics['edge_expected_quadrants']
         quadrants = metrics['edge_holdout_quadrants']
         if not required or sum(quadrants) < 12 or any(quadrants[q] == 0 for q in required):
             flags.append('edge_holdout_coverage')
             if message is None:
-                message = '广角边缘独立保留星覆盖不足；中央精度不能代表可见边缘，不发布模型'
+                message = tr('广角边缘独立保留星覆盖不足；中央精度不能代表可见边缘，不发布模型')
     if flags:
         return CatalogSolveFailure(message, *flags)
     return None
@@ -125,13 +126,13 @@ def _wide_image_center(center, matrix, size, training_rays):
     """Keep the seed's pixel mapping and orient it using matched training stars."""
     world_to_pixel = matrix @ _gnomonic_basis(center)
     if not np.isfinite(world_to_pixel).all():
-        raise ValueError('广角初始投影方向无效')
+        raise ValueError(tr('广角初始投影方向无效'))
     # The approximate training matches are in the target image, so their
     # rays resolve the homogeneous sign without assuming image handedness.
     depth = training_rays @ world_to_pixel[2]
     orientation = np.count_nonzero(depth > 0) - np.count_nonzero(depth < 0)
     if orientation == 0:
-        raise ValueError('广角训练星无法确定目标视场正向')
+        raise ValueError(tr('广角训练星无法确定目标视场正向'))
     width, height = size
     ray = np.sign(orientation) * np.linalg.solve(world_to_pixel, [width / 2, height / 2, 1.])
     ra = float(np.rad2deg(np.arctan2(ray[1], ray[0])) % 360)
@@ -139,7 +140,7 @@ def _wide_image_center(center, matrix, size, training_rays):
     new_center = [ra, dec]
     rebased = np.linalg.solve(_gnomonic_basis(new_center).T, world_to_pixel.T).T
     if not np.isfinite(ray).all() or not np.isfinite(rebased).all():
-        raise ValueError('广角初始投影无法换到目标视场')
+        raise ValueError(tr('广角初始投影无法换到目标视场'))
     return new_center, rebased
 
 
@@ -182,7 +183,7 @@ def _catalog_correspondences(matrix, catalog_xy, points, size, radius, eligible=
         inside &= eligible
     ids = np.flatnonzero(inside)
     if len(ids)<35:
-        raise ValueError('预测视场中星表星点不足')
+        raise ValueError(tr('预测视场中星表星点不足'))
     predicted = predicted[inside]
     distance, nearest = cKDTree(points).query(predicted)
     _, reverse = cKDTree(predicted).query(points)
@@ -203,7 +204,7 @@ def _wide_pilot(matrix, catalog_xy, points, size, ids, nearest):
     for _ in range(3):
         coefficients, _, rank, _ = np.linalg.lstsq(design * weights[:, None], residual * weights[:, None], rcond=None)
         if rank < design.shape[1]:
-            raise ValueError('广角训练星分布不足，无法建立初步畸变预测')
+            raise ValueError(tr('广角训练星分布不足，无法建立初步畸变预测'))
         error = np.linalg.norm(residual - design @ coefficients, axis=1)
         weights = np.sqrt(np.minimum(1, 2 / np.maximum(error, 1e-6)))
     valid = np.isfinite(initial).all(axis=1)
@@ -265,7 +266,7 @@ def _wide_training_pairs(pilot, points, visible, predicted_visible, supported, r
 def _physical_wide_prediction(profile, hand, rays, ids, pixels):
     observed = profile.pixel_to_camera_ray_points(pixels)
     if not np.isfinite(observed).all():
-        raise ValueError('同镜头先验无法映射训练星原图坐标')
+        raise ValueError(tr('同镜头先验无法映射训练星原图坐标'))
     world = rays[ids]
     weight = np.ones(len(ids))
     angle_scale = 2 / profile.scale_x_px
@@ -360,7 +361,7 @@ class CatalogSolver:
         self.check_cancel()
 
     def check_cancel(self):
-        if self.cancelled():raise InterruptedError('求解已停止；已经通过检查的模型保留')
+        if self.cancelled():raise InterruptedError(tr('求解已停止；已经通过检查的模型保留'))
 
     def locate(self,image):
         if self.settings.get('blind_enabled'):
@@ -382,7 +383,7 @@ class CatalogSolver:
                     if isinstance(error, CatalogSolveFailure):
                         flags.extend(error.flags)
         finally:self.settings=original
-        raise CatalogSolveFailure('自动定位与所选天区均未通过验证，请检查照片质量或补充其他天区提示',
+        raise CatalogSolveFailure(tr('自动定位与所选天区均未通过验证，请检查照片质量或补充其他天区提示'),
                                   'seed_search', *flags)
 
     def locate_hinted(self,image):
@@ -397,7 +398,7 @@ class CatalogSolver:
             stars=stars[region_contains(np.column_stack((stars['x'],stars['y'])),(small.shape[1],small.shape[0]),self.sky_mask)]
         stars=np.sort(stars,order='flux')[::-1]
         points=np.column_stack((stars['x'],stars['y']))[:120]
-        if len(points)<25:raise CatalogSolveFailure('可用亮星不足，无法搜索星表对应', 'insufficient_centroids')
+        if len(points)<25:raise CatalogSolveFailure(tr('可用亮星不足，无法搜索星表对应'), 'insufficient_centroids')
         s=self.settings;radius=s['search_radius_deg']
         offsets=[0] if radius==0 else [0,-radius,radius]
         centers=[((s['ra_deg']+dx)%360,np.clip(s['dec_deg']+dy,-80,80)) for dx in offsets for dy in offsets]
@@ -409,7 +410,7 @@ class CatalogSolver:
             astroalign.PIXEL_TOL=8
             for step,center in enumerate(centers):
                 self.check_cancel()
-                self.progress(f'搜索天区 {step+1}/{len(centers)}：赤经 {center[0]:.1f}°，赤纬 {center[1]:.1f}°')
+                self.progress(tr("搜索天区 {v0}/{v1}：赤经 {v2:.1f}°，赤纬 {v3:.1f}°", v0=step + 1, v1=len(centers), v2=center[0], v3=center[1]))
                 c,_,_=basis(*center)
                 ids=np.flatnonzero(self.catalog_vectors@c>np.cos(np.deg2rad(seed_radius)))[:100]
                 if len(ids)<25:continue
@@ -431,12 +432,12 @@ class CatalogSolver:
                         return (list(map(float,center)),matrix)
         finally:
             astroalign.PIXEL_TOL=previous_tolerance
-        raise CatalogSolveFailure('给定天区内未找到可靠对应，请检查天区、视场或改用人工匹配；未生成模型', 'seed_search')
+        raise CatalogSolveFailure(tr('给定天区内未找到可靠对应，请检查天区、视场或改用人工匹配；未生成模型'), 'seed_search')
 
     def state_from_model(self,record,path,sky_mask=None):
         model=bound_model(record,path)
         if model.camera_calibration_profile.base_projection_type!='rectilinear':
-            raise ValueError('当前生成入口只支持普通照片底图；已有其他投影模型仍可用天球导出')
+            raise ValueError(tr('当前生成入口只支持普通照片底图；已有其他投影模型仍可用天球导出'))
         center=list(model.pixel_to_sky(model.image_width_px/2,model.image_height_px/2))
         xy=plane(self.catalog[:,1:3],center)
         # 只在前半球附近求值，避免远处残差模型外推。
@@ -447,7 +448,7 @@ class CatalogSolver:
             from .sky_region import region_contains
             valid &= region_contains(pixels,(model.image_width_px,model.image_height_px),sky_mask)
         matrix,inliers=cv2.findHomography(xy[ids[valid]],pixels[valid],cv2.RANSAC,8)
-        if matrix is None or inliers.sum()<35:raise CatalogSolveFailure('现有底图模型不足以提供可靠搜索初值', 'seed_geometry')
+        if matrix is None or inliers.sum()<35:raise CatalogSolveFailure(tr('现有底图模型不足以提供可靠搜索初值'), 'seed_geometry')
         return center,matrix
 
     @property
@@ -471,10 +472,10 @@ class CatalogSolver:
             if wide:
                 used[nearest] = True
             if len(ids)<35:
-                raise CatalogSolveFailure('可靠星表对应不足', 'training_association')
+                raise CatalogSolveFailure(tr('可靠星表对应不足'), 'training_association')
             refined, inliers = cv2.findHomography(catalog_xy[ids], points[nearest], cv2.RANSAC, 8)
             if refined is None or inliers is None or inliers.sum()<35:
-                raise CatalogSolveFailure('可靠星表对应不足', 'training_association')
+                raise CatalogSolveFailure(tr('可靠星表对应不足'), 'training_association')
             matrix = refined
             selected = inliers.ravel().astype(bool)
             ids, nearest = ids[selected], nearest[selected]
@@ -517,14 +518,14 @@ class CatalogSolver:
         if profile_prediction_source is not None:
             if (input_signature != profile_prediction_source.target_signature or reference_path is None
                     or signature(reference_path) != profile_prediction_source.reference_signature):
-                raise ValueError('同镜头先验验证所需的源图像已变化')
+                raise ValueError(tr('同镜头先验验证所需的源图像已变化'))
         if _wide_retry is not None and input_signature != _wide_retry['input_signature']:
-            raise ValueError('求解期间输入改变，不发布模型')
+            raise ValueError(tr('求解期间输入改变，不发布模型'))
         image=read_image(path)
         if image.shape[2] == 4:
             image = np.where(image[..., 3:] > 0, image[..., :3], 0)
         height,width=image.shape[:2]
-        if width<300 or height<300:raise ValueError('图像尺寸过小，无法进行当前星表求解')
+        if width<300 or height<300:raise ValueError(tr('图像尺寸过小，无法进行当前星表求解'))
         state=initial_state
         if seed_state is not None and reference_path:
             try:
@@ -532,27 +533,27 @@ class CatalogSolver:
                 else:relative=relative_matrix
                 state=(seed_state[0],np.linalg.inv(relative)@seed_state[1])
             except (ValueError,astroalign.MaxIterError,np.linalg.LinAlgError):
-                if seed_only:raise CatalogSolveFailure('此参考视场未找到可靠重叠，保留其他参考帧机会', 'reference_overlap')
-                self.progress('与底图相对匹配未成功，改为在指定天区搜索本帧')
-        if seed_only and state is None:raise CatalogSolveFailure('多参考帧尝试缺少有效初值', 'seed_geometry')
+                if seed_only:raise CatalogSolveFailure(tr('此参考视场未找到可靠重叠，保留其他参考帧机会'), 'reference_overlap')
+                self.progress(tr('与底图相对匹配未成功，改为在指定天区搜索本帧'))
+        if seed_only and state is None:raise CatalogSolveFailure(tr('多参考帧尝试缺少有效初值'), 'seed_geometry')
         if _wide_retry is not None:
             state = _wide_retry['seed']
         if state is None:state=self.locate(image)
         center,matrix=state
-        self.progress('提取原尺寸星点，扩展星表对应…')
+        self.progress(tr('提取原尺寸星点，扩展星表对应…'))
         wide = nominal_horizontal_fov(self.settings)>WIDE_FOV_DEG
         profile_options = {}
         if profile_prediction_source is not None:
             if not wide or _wide_retry is not None:
-                raise ValueError('仅广角单次备用验证可以使用同镜头先验')
+                raise ValueError(tr('仅广角单次备用验证可以使用同镜头先验'))
             profile_record, profile_path = profile_prediction_source.record, profile_prediction_source.path
             profile_model = bound_model(profile_record, profile_path)
             profile = profile_model.camera_calibration_profile
             if (profile_model.image_width_px, profile_model.image_height_px)!=(width,height) or profile.base_projection_type!='rectilinear':
-                raise ValueError('同镜头先验与当前原图投影尺寸不一致')
+                raise ValueError(tr('同镜头先验与当前原图投影尺寸不一致'))
             hand = np.sign(np.linalg.det(profile_record['payload']['frame_pose']['icrs_to_camera']))
             if hand not in (-1, 1):
-                raise ValueError('同镜头先验缺少可靠方位')
+                raise ValueError(tr('同镜头先验缺少可靠方位'))
             profile_options['wide_profile'] = (profile, hand)
         cap = 4000 if wide else int(self.settings.get('max_centroid_stars',1200))
         cache_key=(tuple(input_signature),self.settings.get('centroid_method'),cap,None if self.sky_mask is None else self.sky_mask.tobytes())
@@ -599,7 +600,7 @@ class CatalogSolver:
             self.wide_aperture_blockers = np.vstack((shape_rejected, points[saturated], cap_rejected[cap_saturated]))
             points = points[~saturated]
         del image
-        if len(points)<40:raise CatalogSolveFailure('未饱和星点不足，无法精修模型', 'insufficient_centroids')
+        if len(points)<40:raise CatalogSolveFailure(tr('未饱和星点不足，无法精修模型'), 'insufficient_centroids')
         initial_radius = 120 if initial_state is not None else 35
         orientation_detections = () if _wide_retry is None else _wide_retry['orientation_detections']
         catalog_xy=plane(self.catalog[:,1:3],center)
@@ -633,7 +634,7 @@ class CatalogSolver:
                     image_signature=profile_record['image_signature'], model=profile_record.get('origin'))
             association_path = stem.with_name(stem.name+'_association.json')
             if association_path.exists():
-                raise FileExistsError('诊断文件已存在，请使用新批次目录')
+                raise FileExistsError(tr('诊断文件已存在，请使用新批次目录'))
             save_project(association_path, self.wide_association)
         count_flags = []
         if (~heldout).sum() < 30:
@@ -641,14 +642,14 @@ class CatalogSolver:
         if heldout.sum() < 12:
             count_flags.append('insufficient_holdout')
         if count_flags:
-            raise CatalogSolveFailure('不足 30 颗拟合星或 12 颗保留星，不发布模型', *count_flags)
+            raise CatalogSolveFailure(tr('不足 30 颗拟合星或 12 颗保留星，不发布模型'), *count_flags)
         coverage=cv2.contourArea(cv2.convexHull((pixels/[width,height]).astype(np.float32)))
         sky_fraction=1. if self.sky_mask is None else float(self.sky_mask.mean())
         if self.sky_mask is None:
-            if coverage<.15:raise CatalogSolveFailure('星表对应覆盖太集中，不发布整幅图模型', 'field_coverage')
+            if coverage<.15:raise CatalogSolveFailure(tr('星表对应覆盖太集中，不发布整幅图模型'), 'field_coverage')
         elif coverage<.03 or coverage/max(sky_fraction,1e-9)<.3:
-            raise CatalogSolveFailure('天空区域内星点分布不足，不发布区域模型', 'field_coverage')
-        self.check_cancel();self.progress(f'拟合 {int((~heldout).sum())} 颗星，保留 {int(heldout.sum())} 颗检验…')
+            raise CatalogSolveFailure(tr('天空区域内星点分布不足，不发布区域模型'), 'field_coverage')
+        self.check_cancel();self.progress(tr("拟合 {v0} 颗星，保留 {v1} 颗检验…", v0=int((~heldout).sum()), v1=int(heldout.sum())))
         f=width*self.settings['focal_mm']/self.settings['sensor_width_mm']
         intrinsics=np.array([[f,0,width/2],[0,-f,height/2],[0,0,1.]])
         c,e,n=basis(*center);sky_to_plane=np.vstack((1500*e,-1500*n,c))
@@ -664,7 +665,7 @@ class CatalogSolver:
             from meteoralign.source_model import fit_source_astrometric_model_with_fixed_profile
             profile_source,profile_path=self.fixed_profile_record
             profile_model=bound_model(profile_source,profile_path)
-            if (profile_model.image_width_px,profile_model.image_height_px)!=(width,height):raise ValueError('共享镜头模型尺寸不一致')
+            if (profile_model.image_width_px,profile_model.image_height_px)!=(width,height):raise ValueError(tr('共享镜头模型尺寸不一致'))
             model=fit_source_astrometric_model_with_fixed_profile(self.catalog[ids[~heldout],1:3],pixels[~heldout],(width,height),profile_model.camera_calibration_profile,initial_rotation_matrix=u@vt,profile_source_path=profile_source['origin'],**fit_options)
         else:
             model=fit_source_astrometric_model(self.catalog[ids[~heldout],1:3],pixels[~heldout],(width,height),matching_model='rectilinear',initial_rotation_matrix=u@vt,**fit_options)
@@ -691,7 +692,7 @@ class CatalogSolver:
                 metrics['edge_max_px'] = float(edge_errors.max())
         if self.sky_mask is not None:metrics.update(sky_fraction=sky_fraction,coverage_relative_to_sky=coverage/sky_fraction,scope='sky region only; no terrain calibration')
         diagnostic=Path(output_stem).with_name(Path(output_stem).name+'_diagnostic.json')
-        if diagnostic.exists():raise FileExistsError('诊断文件已存在，请使用新批次目录')
+        if diagnostic.exists():raise FileExistsError(tr('诊断文件已存在，请使用新批次目录'))
         failure = _holdout_failure(metrics, errors)
         save_project(diagnostic, finite_json(dict(settings=self.settings, metrics=metrics,
             heldout_pixels=pixels[heldout].tolist(), errors_px=errors.tolist(),
@@ -703,19 +704,19 @@ class CatalogSolver:
             raise failure
         pairs=[dict(hip=int(self.catalog[i,0]),icrs_deg=self.catalog[i,1:3].tolist(),pixel=pixel.tolist(),heldout=bool(hold)) for i,pixel,hold in zip(ids,pixels,heldout)]
         self.check_cancel()
-        if signature(path)!=input_signature:raise ValueError('求解期间输入改变，不发布模型')
+        if signature(path)!=input_signature:raise ValueError(tr('求解期间输入改变，不发布模型'))
         output_stem=Path(output_stem)
         candidate=output_stem.with_name(output_stem.name+'_candidate.json')
         final=output_stem.with_suffix('.json')
-        if candidate.exists() or final.exists():raise FileExistsError('模型输出已存在，请使用新的批次目录')
+        if candidate.exists() or final.exists():raise FileExistsError(tr('模型输出已存在，请使用新的批次目录'))
         save_project(candidate,finite_json(frame.to_json_payload(source_image=dict(path=str(Path(path).resolve())),fit_pairs=pairs)))
         record=inspect_model(candidate,path)
         self.check_cancel()
-        if signature(path)!=input_signature:raise ValueError('检查期间输入改变，不发布模型')
+        if signature(path)!=input_signature:raise ValueError(tr('检查期间输入改变，不发布模型'))
         if profile_prediction_source is not None:
             if (signature(reference_path) != profile_prediction_source.reference_signature
                     or not model_current(profile_record, profile_path)):
-                raise ValueError('同镜头先验验证所需的参考图像已变化，不发布模型')
+                raise ValueError(tr('同镜头先验验证所需的参考图像已变化，不发布模型'))
         candidate.rename(final)
         record['origin']=str(final.resolve());record['validation']=metrics;record['solver_settings']=self.settings
         save_project(output_stem.with_name(output_stem.name+'_validation.json'),dict(metrics=metrics,pairs=pairs))
@@ -731,7 +732,7 @@ class CatalogSolver:
             anchors, used = _catalog_correspondences(initial_matrix, catalog_xy, points, size, radius,
                                                     unreserved, wide=True)
             if len(anchors) < 35:
-                raise ValueError('训练匹配不足')
+                raise ValueError(tr('训练匹配不足'))
             center, matrix = _wide_image_center(old_center, initial_matrix, size, self.catalog_vectors[anchors])
             clipping = _wide_seed_clipping(old_center, initial_matrix, center, size, self.sky_mask, required)
         except (ValueError, np.linalg.LinAlgError):
@@ -741,20 +742,20 @@ class CatalogSolver:
         if not any(row['samples'] and row['outside']==row['samples'] for row in clipping.values()):
             raise failure
         if signature(path) != input_signature:
-            raise ValueError('求解期间输入改变，不发布模型')
+            raise ValueError(tr('求解期间输入改变，不发布模型'))
         self.check_cancel()
         stem = Path(output_stem)
         audit = dict(old_center=list(old_center), target_center=center, clipped_required_quadrants=clipping,
                      orientation_training=int(len(used)), original_failure=str(failure),
                      original_failure_flags=failure.flags)
         save_project(stem.with_name(stem.name + '_target-centered-seed.json'), audit)
-        self.progress('原切平面未覆盖完整可信边缘，使用同一初值换到目标视场重新验证')
+        self.progress(tr('原切平面未覆盖完整可信边缘，使用同一初值换到目标视场重新验证'))
         try:
             record, result_state = self.solve(path, stem.with_name(stem.name + '_target-centered'),
                 initial_state=initial_state, _wide_retry=dict(seed=(center, matrix), orientation_detections=used,
                                                               input_signature=input_signature))
         except ValueError as error:
-            raise CatalogSolveFailure(f'{failure}；换到目标视场后：{error}',
+            raise CatalogSolveFailure(tr("{failure}；换到目标视场后：{error}", failure=failure, error=error),
                                       *failure.flags, *getattr(error, 'flags', ())) from error
         record['wide_recenter'] = audit
         return record, result_state
@@ -779,7 +780,7 @@ def run_catalog_job(project,settings,output,on_result,progress=lambda text:None,
             if settings['reuse_existing'] and model_current(old,reference):
                 state=solver.state_from_model(old,reference);record=old;status='reused'
             else:
-                progress('求解共同底图…')
+                progress(tr('求解共同底图…'))
                 record,state=solver.solve(reference,output/'reference_model');status='solved'
             manifest['results'].append(dict(id='reference',status=status,validation=record.get('validation')))
             on_result(-1,record,manifest['results'][-1]);write()
@@ -787,9 +788,9 @@ def run_catalog_job(project,settings,output,on_result,progress=lambda text:None,
             solver.check_cancel()
             if not item.get('enabled',True):continue
             if role_of(item)!='sky':
-                row=dict(id=item['id'],status='skipped',reason='素材类型为'+ROLES[role_of(item)]+'；混合画面需天空区域功能，当前不送入求解')
+                row=dict(id=item['id'],status='skipped',reason=tr('素材类型为')+ROLES[role_of(item)]+tr('；混合画面需天空区域功能，当前不送入求解'))
                 manifest['results'].append(row);on_result(index,None,row);write();continue
-            progress(f"素材 {index+1}/{len(project['sources'])}：{item['id']}")
+            progress(tr("素材 {v0}/{v1}：{v2}", v0=index + 1, v1=len(project['sources']), v2=item['id']))
             try:
                 old=item.get('astrometry')
                 if settings['reuse_existing'] and model_current(old,item['path']):

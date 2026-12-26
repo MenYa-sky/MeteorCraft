@@ -1,4 +1,5 @@
 """Prepare the opt-in zoom overview at seam resolution, after the normal preview."""
+from meteor_align.i18n import tr
 from contextlib import ExitStack
 from dataclasses import dataclass
 from hashlib import sha256
@@ -35,12 +36,12 @@ def prepare_overview(folder, composition, size, paths, cancelled, budget):
     _, profile = stitch._input_details(paths)
     owners, seam = partition._seams(folder, composition, size, paths, profile, cancelled, budget)
     if seam.wrap:
-        raise ValueError("实验浏览底图仅支持非周期画布。")
+        raise ValueError(tr("实验浏览底图仅支持非周期画布。"))
     height, width = owners.shape
     native, layout, files, geometry = partition._remap(
         folder, 'overview', composition, (width, height), paths, profile, cancelled, False, budget)
     if layout.crop != seam.crop:
-        raise ValueError("浏览底图和接缝的画布不一致。")
+        raise ValueError(tr("浏览底图和接缝的画布不一致。"))
     output = np.empty((height, width, 4), np.uint8)
     with ExitStack() as stack:
         layers = [(x, y, stack.enter_context(partition._mapped(path, folder)))
@@ -61,5 +62,5 @@ def prepare_overview(folder, composition, size, paths, cancelled, budget):
     identity = PreviewIdentity(sha256(composition).hexdigest(), signatures, tuple(size),
                                sha256(owners.tobytes()).hexdigest())
     if not identity.matches(composition, size, paths):
-        raise ValueError("生成浏览底图期间原片发生变化。")
+        raise ValueError(tr("生成浏览底图期间原片发生变化。"))
     return identity, output

@@ -28,7 +28,7 @@ namespaces = true
 
 [tool.setuptools.package-data]
 meteorcraft_ui = ["assets/*.svg"]
-meteor_align = ["*.json", "assets/*", "vendor/**/*.py"]
+meteor_align = ["*.json", "locales/*.json", "assets/*", "vendor/**/*.py"]
 
 [tool.setuptools.exclude-package-data]
 meteor_align = ["reviewed_scene_dependencies.json"]

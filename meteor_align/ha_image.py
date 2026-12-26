@@ -1,4 +1,5 @@
 """Sample narrowband TIFFs on an immutable RGB canvas, in bounded row blocks."""
+from .i18n import tr
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -24,12 +25,12 @@ _preview_cache = PreviewCache()
 
 def _check(cancelled):
     if cancelled and cancelled():
-        raise InterruptedError('已取消 Hα 处理')
+        raise InterruptedError(tr('已取消 Hα 处理'))
 
 
 def _verify_inputs(observed):
     if any(signature(row[0]) != row for row in observed):
-        raise ValueError("处理期间输入图像已改变，请重新核对固定底图与 Hα 素材。")
+        raise ValueError(tr("处理期间输入图像已改变，请重新核对固定底图与 Hα 素材。"))
 
 
 def _validate(page, role):
@@ -37,17 +38,17 @@ def _validate(page, role):
         validate_page(page, allow_associated=True)
         return
     if page.dtype not in (np.dtype('uint8'), np.dtype('uint16')):
-        raise ValueError('Hα 和遮罩需要 8 位或 16 位整数 TIFF')
+        raise ValueError(tr('Hα 和遮罩需要 8 位或 16 位整数 TIFF'))
     if int(page.photometric) == 2 and role != 'mask':
         validate_page(page)
         return
     orientation = page.tags.get(274)
     if orientation and int(orientation.value) != 1:
-        raise ValueError('请先将 TIFF 保存为正常像素朝向')
+        raise ValueError(tr('请先将 TIFF 保存为正常像素朝向'))
     if (int(page.photometric) not in (0, 1) or
             not (len(page.shape) == 2 or (page.axes == 'YXS' and page.shape[2] == 2
                  and page.extrasamples in ((1,), (2,))))):
-        raise ValueError('需要灰度 TIFF，可带直通或预乘 Alpha；彩色 Hα 也支持 RGB TIFF')
+        raise ValueError(tr('需要灰度 TIFF，可带直通或预乘 Alpha；彩色 Hα 也支持 RGB TIFF'))
 
 
 def _size(path, role):
@@ -121,10 +122,10 @@ def _open_layers(stack, layers, canvas):
     for path, model in layers:
         pixels, _ = stack.enter_context(_open(path, 'ha'))
         if model is None and pixels.shape[:2] != canvas:
-            raise ValueError('已对齐 Hα 的宽高必须与底图一致')
+            raise ValueError(tr('已对齐 Hα 的宽高必须与底图一致'))
         opened.append((pixels, model))
     if not opened:
-        raise ValueError('请选择 Hα 素材')
+        raise ValueError(tr('请选择 Hα 素材'))
     return opened
 
 
@@ -172,7 +173,7 @@ def _display(pixels, page):
 
 def _grid(width, height, limit):
     if limit is not None and limit < 1:
-        raise ValueError('预览尺寸须为正数')
+        raise ValueError(tr('预览尺寸须为正数'))
     scale = min(1., limit / max(width, height)) if limit else 1.
     xs = np.rint(np.linspace(0, width - 1, max(1, round(width * scale)))).astype(np.intp)
     ys = np.rint(np.linspace(0, height - 1, max(1, round(height * scale)))).astype(np.intp)
@@ -215,9 +216,9 @@ def _output(path, shape, dtype, photometric, extra, color, *, delivery_bits=None
     """Publish only complete TIFFs; preserve sources and earlier exports."""
     path = Path(path)
     if path.suffix.lower() not in ('.tif', '.tiff'):
-        raise ValueError('请选择 TIFF 输出路径')
+        raise ValueError(tr('请选择 TIFF 输出路径'))
     if path.exists():
-        raise FileExistsError(f'文件已存在，请另存：{path}')
+        raise FileExistsError(tr("文件已存在，请另存：{path}", path=path))
     with tempfile.TemporaryDirectory(prefix='.ha-', dir=path.parent) as work:
         tmp = Path(work) / 'image.tif'
         output = tifffile.memmap(tmp, shape=shape, dtype=dtype, photometric=photometric,
@@ -266,7 +267,7 @@ def export_merged(base_path, layers, output_path, *, overlap="max", cancelled=No
                   canvas_size=None, delivery_bits=None):
     """Merge monochrome samples on the requested canvas, retaining fractional edge coverage."""
     if overlap not in ("max", "mean"):
-        raise ValueError("无法识别 Hα 重叠区合并方式。")
+        raise ValueError(tr("无法识别 Hα 重叠区合并方式。"))
     observed = [signature(base_path), *(signature(path) for path, _ in layers)]
     w, h = canvas_size or base_size(base_path)
     with ExitStack() as stack:
@@ -324,7 +325,7 @@ def coverage_info(base_path, ha_path, model, *, inverse_map=None, cancelled=None
 def preview_blink(base_path, ha_path, model, *, center=None, size=768, inverse_map=None, cancelled=None, panorama=None):
     w, h = panorama.native if panorama else base_size(base_path)
     if size < 1:
-        raise ValueError('预览尺寸须为正数')
+        raise ValueError(tr('预览尺寸须为正数'))
     cx, cy = center if center is not None else ((w - 1) / 2, (h - 1) / 2)
     width, height = min(w, size), min(h, size)
     x0 = int(np.clip(round(cx - (width - 1) / 2), 0, w - width))
@@ -446,13 +447,13 @@ def _background_points(layer, points, canvas, inverse_map):
     xy = np.asarray(points, dtype=float)
     if (xy.ndim != 2 or xy.shape[1] != 2 or not np.isfinite(xy).all()
             or (xy < 0).any() or (xy > np.asarray(canvas)-1).any()):
-        raise ValueError("空天样本须位于底图内")
+        raise ValueError(tr("空天样本须位于底图内"))
     x, y = np.rint(xy).astype(np.intp).T
     _, alpha, sx, sy = _sample(layer.pixels, layer.model, x, y, inverse_map)
     if not (alpha > 0).all():
-        raise ValueError("空天样本位于当前素材覆盖范围外，请重新选点")
+        raise ValueError(tr("空天样本位于当前素材覆盖范围外，请重新选点"))
     if (sample_map(layer.sky, sx, sy, layer.pixels.shape[1::-1]) < .5).any():
-        raise ValueError("当前素材有样本落在地景或天空边缘，请清除本片样本并在天空内重新选点")
+        raise ValueError(tr("当前素材有样本落在地景或天空边缘，请清除本片样本并在天空内重新选点"))
     return np.column_stack((sx, sy))
 
 
@@ -546,14 +547,14 @@ def _sky_signature():
 def _composite(base_path, layers, output_path, limit, strength, star_protection, mask_path,
                region, overlap, inverse_map, cancelled, suppress_background, background_samples, view, separations):
     if not (0 <= strength <= 1 and 0 <= star_protection <= 1) or overlap not in ('max', 'mean'):
-        raise ValueError('强度或星点保护范围为 0–1，重叠方式为 max 或 mean')
+        raise ValueError(tr('强度或星点保护范围为 0–1，重叠方式为 max 或 mean'))
     if view not in ('base', 'emission', 'composite', 'all', 'gain'):
-        raise ValueError('未知 Hα 预览模式')
+        raise ValueError(tr('未知 Hα 预览模式'))
     if view == 'base':
         layers, mask_path, region, separations = [], None, None, None
     layers = list(layers)
     if separations is not None and len(separations) != len(layers):
-        raise ValueError("背景分离值与素材数量不一致")
+        raise ValueError(tr("背景分离值与素材数量不一致"))
     paths = [base_path, *(path for path, _ in layers)]
     if mask_path:
         paths.append(mask_path)
@@ -591,11 +592,11 @@ def _composite(base_path, layers, output_path, limit, strength, star_protection,
         if mask_path:
             mask, _ = stack.enter_context(_open(mask_path, 'mask'))
             if mask.shape[:2] != (h, w):
-                raise ValueError('遮罩宽高必须与底图一致')
+                raise ValueError(tr('遮罩宽高必须与底图一致'))
         if region is not None:
             x0, y0, x1, y1 = region
             if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-                raise ValueError('作用区域须位于底图范围内')
+                raise ValueError(tr('作用区域须位于底图范围内'))
         xs, ys = _grid(w, h, limit)
         sampled = None
         if shared and len(xs)*len(ys) <= 2048**2:
@@ -631,7 +632,7 @@ def _composite(base_path, layers, output_path, limit, strength, star_protection,
             if background_samples is None:
                 background_samples = [[] for _ in sources]
             if len(background_samples) != len(sources):
-                raise ValueError("空天样本与素材数量不一致")
+                raise ValueError(tr("空天样本与素材数量不一致"))
             for layer, points, stamp in zip(sources, background_samples, observed[1:]):
                 _check(cancelled)
                 layer.sky = analysis(('sky', 'ha', sky_dependency), stamp,
@@ -726,7 +727,7 @@ def preview_composite(base_path, layers, *, max_size=1000, strength=1., star_pro
                       mask_path=None, region=None, overlap='max', inverse_map=None, cancelled=None,
                       suppress_background=True, background_samples=None, view='composite', separations=None):
     if view not in ('base', 'emission', 'composite'):
-        raise ValueError('未知 Hα 预览模式')
+        raise ValueError(tr('未知 Hα 预览模式'))
     return _composite(base_path, layers, None, max_size, strength, star_protection, mask_path,
                       region, overlap, inverse_map, cancelled, suppress_background, background_samples, view, separations)
 

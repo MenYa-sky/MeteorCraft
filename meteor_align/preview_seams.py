@@ -1,4 +1,5 @@
 """Native detail ownership captured from a verified desktop preview."""
+from .i18n import tr
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -27,31 +28,31 @@ def _owners(native, layers, geometry, frame):
         match = re.search(r'saving mask "(loupe-\d+\.tif)"', line)
         if match:
             if not loaded or loaded[-1] in masks:
-                raise ValueError('接缝遮罩与图层对应关系不明确')
+                raise ValueError(tr('接缝遮罩与图层对应关系不明确'))
             masks[loaded[-1]] = native.folder / match[1]
     if loaded != list(range(len(layers))) or set(masks.values()) != set(native.folder.glob('loupe-*.tif')):
-        raise ValueError('接缝日志与输入图层或遮罩不一致')
+        raise ValueError(tr('接缝日志与输入图层或遮罩不一致'))
     for i, (layer, (x, y, w, h)) in enumerate(zip(layers, geometry)):
         stitch._check_cancelled(native.cancelled)
         valid = tifffile.imread(layer)[..., 3] > 0
         x, y = x-x0, y-y0
         if not (0 <= x < x+w <= width and 0 <= y < y+h <= height):
-            raise ValueError('图层越过融合画幅')
+            raise ValueError(tr('图层越过融合画幅'))
         region = owners[y:y+h, x:x+w]
         if region.shape != valid.shape:
-            raise ValueError('图层越过融合画幅')
+            raise ValueError(tr('图层越过融合画幅'))
         overlap = valid & (region >= 0)
         region[valid & (region < 0)] = i
         if i not in masks:
             if overlap.any() and i not in skipped:
-                raise ValueError(f'缺少第 {i+1} 层的接缝')
+                raise ValueError(tr("缺少第 {v0} 层的接缝", v0=i + 1))
             continue
         with tifffile.TiffFile(masks[i]) as tif:
             page = tif.pages[0]
             mask = page.asarray()
             mx, my = stitch._position(page, 'X'), stitch._position(page, 'Y')
         if mask.ndim != 2:
-            raise ValueError('接缝遮罩维度异常')
+            raise ValueError(tr('接缝遮罩维度异常'))
         l, t = max(x, mx), max(y, my)
         r, b = min(x+w, mx+mask.shape[1]), min(y+h, my+mask.shape[0])
         if l < r and t < b:
@@ -78,7 +79,7 @@ class PreviewSeams:
             if not any('mask' in line and any(word in line for word in ('error', 'failed', 'cannot', 'unable', 'could not'))
                        for line in log.lower().splitlines()):
                 raise
-            self.report['error'] = '本次接缝未能保存'
+            self.report['error'] = tr('本次接缝未能保存')
             native.run('blend', 'enblend', *args)
 
     def collect(self, native, layout, profile, frame, composition):
@@ -87,7 +88,7 @@ class PreviewSeams:
         try:
             layers = sorted(native.folder.glob('layer-*.tif'))
             if len(layers) != len(self.paths):
-                raise ValueError('重投影图层不完整')
+                raise ValueError(tr('重投影图层不完整'))
             self.owners, _ = _owners(native, layers, stitch._remap_geometry(layers, profile), frame)
             self.bind(composition)
         except InterruptedError:
@@ -115,7 +116,7 @@ class PreviewSeams:
     def serialize(self, composition, tiff):
         from .analysis_cache import digest
         if self.digest != sha256(composition).hexdigest():
-            raise ValueError('接缝与构图不一致')
+            raise ValueError(tr('接缝与构图不一致'))
         stream = BytesIO()
         np.savez_compressed(stream, key=digest(self.cache_key(composition, tiff)), value=self.owners)
         return stream.getvalue()
@@ -137,7 +138,7 @@ class PreviewSeams:
                 with ZipFile(BytesIO(archive)) as files:
                     if (files.getinfo('value.npy').file_size > (r-l)*(b-t)*4 + 256
                             or files.getinfo('key.npy').file_size > 1024):
-                        raise ValueError('接缝文件与工程画幅不一致')
+                        raise ValueError(tr('接缝文件与工程画幅不一致'))
                 with np.load(BytesIO(archive), allow_pickle=False) as data:
                     if str(data['key']) == analysis_cache.digest(key):
                         candidate = data['value']
@@ -164,11 +165,11 @@ class PreviewSeams:
     def renderer(self, composition, size, paths):
         from .viewport_renderer import for_presentation
         if self.owners is None or sha256(composition).hexdigest() != self.digest:
-            raise ValueError('本次预览尚无匹配的构图接缝')
+            raise ValueError(tr('本次预览尚无匹配的构图接缝'))
         def backing(raw,dims,paths):
             renderer = _Renderer(raw,dims,paths)
             if renderer.signatures != self.sources:
-                raise ValueError('底图原片已经变化。')
+                raise ValueError(tr('底图原片已经变化。'))
             renderer.preview = self.owners, self.crop, self.chart
             renderer.ownership = self.report['owner_sha256']
             return renderer
@@ -180,11 +181,11 @@ class PreviewSeams:
         pixels = tifffile.imread(BytesIO(tiff))
         height, width = self.owners.shape
         if pixels.shape != (height, width, 4):
-            raise ValueError("旋转前后接缝画布不一致。")
+            raise ValueError(tr("旋转前后接缝画布不一致。"))
         affine = cv2.getRotationMatrix2D(((width-1)/2, (height-1)/2), -angle, scale)
         result = PreviewSeams(self.paths)
         if result.sources != self.sources:
-            raise ValueError("构图旋转期间原片已变化。")
+            raise ValueError(tr("构图旋转期间原片已变化。"))
         result.owners = cv2.warpAffine(self.owners.astype(np.float32), affine, (width, height),
                                        flags=cv2.INTER_NEAREST, borderValue=-1).astype(np.int32)
         result.owners[pixels[..., 3] == 0] = -1

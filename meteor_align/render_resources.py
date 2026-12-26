@@ -1,4 +1,5 @@
 """Windows memory measurements without adding a runtime dependency."""
+from .i18n import tr
 import ctypes,os
 
 
@@ -7,7 +8,7 @@ def available_memory():
     class Memory(ctypes.Structure):
         _fields_=[('length',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(name,ctypes.c_ulonglong) for name in ('total','available','total_page','available_page','total_virtual','available_virtual','extended')]
     info=Memory();info.length=ctypes.sizeof(info)
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):raise OSError('无法读取可用内存')
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(info)):raise OSError(tr('无法读取可用内存'))
     return int(info.available)
 
 
@@ -18,5 +19,5 @@ def process_memory():
     kernel=ctypes.windll.kernel32;kernel.GetCurrentProcess.restype=ctypes.c_void_p
     psapi=ctypes.windll.psapi;psapi.GetProcessMemoryInfo.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_ulong]
     info=Counters();info.size=ctypes.sizeof(info)
-    if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(),ctypes.byref(info),info.size):raise OSError('无法读取进程内存')
+    if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(),ctypes.byref(info),info.size):raise OSError(tr('无法读取进程内存'))
     return dict(peak_working_set_bytes=int(info.peak_working_set),peak_commit_bytes=int(info.peak_pagefile))

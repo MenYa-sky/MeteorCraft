@@ -4,6 +4,7 @@ Stellar support is measured in sky coordinates. All colour and edge estimates
 stay on the adopted image grid. Neither source-frame weather nor H-alpha
 emission is fed back into this estimate.
 """
+from .i18n import tr
 import math
 
 import cv2 as cv
@@ -51,7 +52,7 @@ def _density_factor(shape, chart):
         return (1+u*u+v*v)**2
     if kind in (5, 6):
         return np.cosh(np.clip(v if kind == 5 else u, -10., 10.))**2
-    raise ValueError("云层遮挡不支持此投影。")
+    raise ValueError(tr("云层遮挡不支持此投影。"))
 
 
 def _features(pixels, radial, cancelled, *, periodic=False):
@@ -316,7 +317,7 @@ def transmission(pixels, hard, chart, cancelled):
         values = values[:, pad:-pad]
     mask = cv.resize(values, hard.shape[::-1], interpolation=cv.INTER_LINEAR).astype(np.float32)*hard
     if not np.isfinite(mask).all():
-        raise ValueError("无法估算此底图的云层遮挡，请重试或导入天空遮罩。")
+        raise ValueError(tr("无法估算此底图的云层遮挡，请重试或导入天空遮罩。"))
     if wrap:
         def padded(a):
             return cv.copyMakeBorder(a, 0, 0, 12, 12, cv.BORDER_WRAP)

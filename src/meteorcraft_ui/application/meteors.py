@@ -1,5 +1,6 @@
 """Persist the meteor review separately from base geometry and manual regions."""
 
+from meteor_align.i18n import tr
 import copy
 
 from ..backend.preparation import mapping
@@ -30,7 +31,7 @@ def selection_parameters(source, patch=None):
             limit is None or type(value) not in (float, int) or not 0 <= value <= limit
             or (name == "expansion_px" and type(value) is not int)
         ):
-            raise ValueError("外扩须为 0–200 的整数，羽化须在 0–500 范围内。")
+            raise ValueError(tr("外扩须为 0–200 的整数，羽化须在 0–500 范围内。"))
         values[name] = value
     return values
 
@@ -70,42 +71,42 @@ def review_status(project, backend):
     if selected.get("flavor") == "external" and not project.get("reference_astrometry"):
         from .reference_actions import selected_base
         valid_base = selected_base(project, backend) is not None
-        reason = ("请重新选择有效的外部全景 TIFF。" if not valid_base else
-                  "请导入参与流星检测的素材。" if not enabled else "")
+        reason = (tr("请重新选择有效的外部全景 TIFF。") if not valid_base else
+                  tr("请导入参与流星检测的素材。") if not enabled else "")
         return dict(valid_base=valid_base, can_detect=valid_base and bool(enabled), can_adopt=False,
                     reason=reason, blocked_reason=reason)
     reason = ""
     if not valid_base:
         reference = mapping(project.get("reference_astrometry"))
-        reason = ("相对底图的流星后置对齐尚未接入。" if reference.get("kind") == "relative_panorama_target_v1"
-                  else "请先采用当前全景或为外部共同底图导入模型。")
+        reason = (tr("相对底图的流星后置对齐尚未接入。") if reference.get("kind") == "relative_panorama_target_v1"
+                  else tr("请先采用当前全景或为外部共同底图导入模型。"))
     elif not enabled:
-        reason = "没有参与流星检测的素材。"
+        reason = tr("没有参与流星检测的素材。")
     elif review.get("status") != "ready":
         if review.get("status") == "stale":
             reason = review.get("reason", "当前流星结果已失效，请重新检测。")
         elif review.get("status") == "applied":
-            reason = "已采用当前流星选区。"
+            reason = tr("已采用当前流星选区。")
         else:
-            reason = "请先完成流星候选检测。"
+            reason = tr("请先完成流星候选检测。")
     else:
         frames = mapping(review.get("frames"))
         for source_id in enabled:
             frame = mapping(frames.get(source_id))
             if frame.get("status") not in ("candidates", "none"):
-                reason = "有参与素材未完成检测，请重试或在素材页关闭其流星参与。"
+                reason = tr("有参与素材未完成检测，请重试或在素材页关闭其流星参与。")
                 break
             if any(
                 c.get("status") not in ("accepted", "rejected")
                 for c in frame.get("candidates", [])
             ):
-                reason = "请先逐项保留或排除候选。"
+                reason = tr("请先逐项保留或排除候选。")
                 break
             if any(
                 c.get("status") == "accepted" and (not c.get("mapped_polygon") or frame.get("alignment_error"))
                 for c in frame.get("candidates", [])
             ):
-                reason = "保留的候选缺少可靠定位，请重新定位或排除该候选。"
+                reason = tr("保留的候选缺少可靠定位，请重新定位或排除该候选。")
                 break
     return dict(valid_base=valid_base, can_detect=valid_base and bool(enabled),
                 can_adopt=not reason, reason=reason, blocked_reason=reason)
@@ -117,7 +118,7 @@ def check_saved_meteors(project, path, backend):
         return project
     if not _valid_review(review):
         return with_review(project, {"version": _VERSION, "status": "stale", "frames": {},
-                                     "reason": "候选记录无效，请重新检测。"})
+                                     "reason": tr("候选记录无效，请重新检测。")})
     if review["status"] == "stale":
         return project
     enabled = {source["id"] for source in project["sources"] if backend.enabled(source, "meteor")}
@@ -126,7 +127,7 @@ def check_saved_meteors(project, path, backend):
         and review.get("binding") == review_binding(project, backend)
     ):
         return project
-    stale = {**review, "status": "stale", "reason": "底图、定位或流星素材已变化，请重新检测。"}
+    stale = {**review, "status": "stale", "reason": tr("底图、定位或流星素材已变化，请重新检测。")}
     return with_review(project, clear_applied(stale))
 
 
@@ -191,8 +192,8 @@ def preview_options(settings):
     source_id = settings.get("source_id")
     candidate_id = settings.get("candidate_id") or ""
     if view not in ("source", "aligned", "composite") or not isinstance(source_id, str) or not source_id:
-        raise ValueError("请选择素材和有效的流星查看视图。")
+        raise ValueError(tr("请选择素材和有效的流星查看视图。"))
     if not isinstance(candidate_id, str):
-        raise ValueError("流星候选编号无效。")
+        raise ValueError(tr("流星候选编号无效。"))
     manual_index(candidate_id)
     return dict(source_id=source_id, candidate_id=candidate_id, view=view)

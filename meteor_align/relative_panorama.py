@@ -1,4 +1,5 @@
 """Source-bound relative spherical geometry for rectilinear panoramas."""
+from .i18n import tr
 from hashlib import sha256
 import time
 import itertools
@@ -32,7 +33,7 @@ def has_sky_color(record):
 def effective_color_strength(record, requested, *, relative=None):
     strength = float(requested)
     if not 0 <= strength <= 1:
-        raise ValueError('颜色协调强度须在 0 到 1 之间')
+        raise ValueError(tr('颜色协调强度须在 0 到 1 之间'))
     if relative is None:
         relative = bool(record.get('coordinate_frame'))
     return 0. if relative and not has_sky_color(record) else strength
@@ -96,7 +97,7 @@ def sky_model(item, ground, canvas=None):
         from .astrometry import bound_model
         model = bound_model(item['astrometry'], item['path'])
     if canvas is not None and coordinate_frame(model) != coordinate_frame(canvas):
-        raise ValueError('天空来源与画布的坐标系不一致')
+        raise ValueError(tr('天空来源与画布的坐标系不一致'))
     return model
 
 
@@ -121,7 +122,7 @@ def inspect(project, segmentation_available, *, auto_srgb=False):
         problems = []
         rows.append(dict(id=item['id'], role=role, problems=problems))
         if role not in ('sky', 'mixed', 'ground'):
-            problems.append('先确认素材分类')
+            problems.append(tr('先确认素材分类'))
         try:
             with tifffile.TiffFile(item['path']) as image:
                 page = image.pages[0]
@@ -135,7 +136,7 @@ def inspect(project, segmentation_available, *, auto_srgb=False):
                 if auto_srgb and adobe_rgb_profile(item['path']):
                     encodings.add('srgb')
                 else:
-                    problems.append(f'{error}。请在显影软件中导出带有效 sRGB 或 Adobe RGB (1998) ICC 的 TIFF，再重新关联。')
+                    problems.append(tr("{error}。请在显影软件中导出带有效 sRGB 或 Adobe RGB (1998) ICC 的 TIFF，再重新关联。", error=error))
             meta = frame_metadata(item['path'])
             with Image.open(item['path']) as image:
                 exif = image.getexif()
@@ -146,29 +147,29 @@ def inspect(project, segmentation_available, *, auto_srgb=False):
             sensor = _positive(meta.get('sensor_width_mm')) or _positive(settings.get('sensor_width_mm'))
             equipment.add((str(meta.get('camera') or '').strip(), focal))
             if focal is None or sensor is None:
-                problems.append('相对拼接需要直线镜头焦距和有效画幅宽度')
+                problems.append(tr('相对拼接需要直线镜头焦距和有效画幅宽度'))
             else:
                 focal_ratios.append(focal / sensor)
             if (role == 'mixed' or (restricted_sky(item) and not item.get('calibration_sky_region'))
                     ) and not segmentation_available:
-                problems.append('缺少本地天空分割模型')
+                problems.append(tr('缺少本地天空分割模型'))
         except (OSError, ValueError, KeyError, TypeError) as error:
-            problems.append('照片检查未通过：' + str(error))
+            problems.append(tr('照片检查未通过：') + str(error))
     if len(encodings) > 1:
-        issues.append('正式 A 需要统一颜色编码，可使用保留原片路径的可追溯 sRGB 工作副本')
+        issues.append(tr('正式 A 需要统一颜色编码，可使用保留原片路径的可追溯 sRGB 工作副本'))
     if len(items) < 2:
-        issues.append('相对拼接至少需要两张有可靠重叠的照片')
+        issues.append(tr('相对拼接至少需要两张有可靠重叠的照片'))
     roles = {row['role'] for row in rows}
     if 'ground' in roles and 'mixed' not in roles:
-        issues.append('纯地景需要含天空和地景的照片将两套姿态联接')
+        issues.append(tr('纯地景需要含天空和地景的照片将两套姿态联接'))
     if len(lenses) > 1:
-        issues.append('相对拼接素材包含已识别的不同镜头，请分别准备')
+        issues.append(tr('相对拼接素材包含已识别的不同镜头，请分别准备'))
     if len(shape_set) > 1 or len(equipment) > 1:
-        issues.append('当前相对拼接需要同相机、同固定焦距镜头和同方向尺寸的原片')
+        issues.append(tr('当前相对拼接需要同相机、同固定焦距镜头和同方向尺寸的原片'))
     if shape_set and len(focal_ratios) == len(items):
         h, w = next(iter(shape_set))[:2]
         if np.ptp(focal_ratios) > np.median(focal_ratios) * .02:
-            issues.append('相对拼接来源的焦距与有效画幅比例不一致')
+            issues.append(tr('相对拼接来源的焦距与有效画幅比例不一致'))
         else:
             # Metadata reports the long sensor dimension. A rotated TIFF's
             # long side is vertical, but physical pixel pitch is unchanged.
@@ -217,7 +218,7 @@ def _ray_rotation_seed(ra, rb):
         if support.sum() > chosen.sum():
             chosen = support
     if chosen.sum() < 20:
-        raise ValueError('重叠粗匹配内点不足')
+        raise ValueError(tr('重叠粗匹配内点不足'))
     return fit_rotation(ra[chosen], rb[chosen])
 
 
@@ -261,7 +262,7 @@ def _guided_terrain(features_a, features_b, train_a, train_b, rotation, geometry
     pb, db, _ = features_b
     a, b = pa[train_a], pb[train_b]
     if min(len(a), len(b)) < 24:
-        raise ValueError('隔离留出后地景训练特征不足')
+        raise ValueError(tr('隔离留出后地景训练特征不足'))
     rays_a = source_rays(a, geometry, None)
     rays_b = source_rays(b, geometry, None)
     spacing = np.deg2rad(.65)
@@ -295,7 +296,7 @@ def _edge(features_a, features_b, intrinsics, stars=None, lens=None):
     a, b = features_a[0][pairs[:, 0]], features_b[0][pairs[:, 1]]
     held = _validation_blocks(a, size_a)
     if held.sum() < 8 or (~held).sum() < 24:
-        raise ValueError('固定空间留出或训练对应不足')
+        raise ValueError(tr('固定空间留出或训练对应不足'))
 
     # Both validation endpoints come from mutual appearance matching alone.
     # Reserve them before homography fitting, including nearby duplicate features.
@@ -309,7 +310,7 @@ def _edge(features_a, features_b, intrinsics, stars=None, lens=None):
 
     train = ~held & separated(a, b)
     if train.sum() < 24:
-        raise ValueError('隔离留出对应后训练样本不足')
+        raise ValueError(tr('隔离留出对应后训练样本不足'))
     a_train, b_train = a[train], b[train]
     # Global fitting starts from these appearance correspondences. Guided
     # rematches and the inlier decisions below depend on the pair-local fit.
@@ -322,7 +323,7 @@ def _edge(features_a, features_b, intrinsics, stars=None, lens=None):
                            & (check_tree_a.query(stars[0])[0] > margin)]
         second = stars[1][check_tree_b.query(stars[1])[0] > margin]
         if min(len(first), len(second)) < 24:
-            raise ValueError('隔离留出对应后训练星点不足')
+            raise ValueError(tr('隔离留出对应后训练星点不足'))
         a_train, b_train = _guided_stars(first, second, rotation, intrinsics, lens)
     geometry = dict(intrinsics=intrinsics, relative_lens=lens)
     if stars is None:
@@ -338,17 +339,17 @@ def _edge(features_a, features_b, intrinsics, stars=None, lens=None):
     for _ in range(3):
         use = angular_errors(ra, rb, rotation) < .15
         if use.sum() < 20:
-            raise ValueError('直线镜头旋转内点不足，检查焦距、畸变或视差')
+            raise ValueError(tr('直线镜头旋转内点不足，检查焦距、畸变或视差'))
         rotation = fit_rotation(ra[use], rb[use])
 
     check_a, check_b = (source_rays(p, geometry, None) for p in (a_check, b_check))
     support, metrics = _check_matches(check_a, check_b, rotation)
     training_coverage = min(_area(a_train[use], size_a), _area(b_train[use], size_b))
     if not metrics['passed']:
-        raise ValueError(f"独立留出对应未通过：{int(support.sum())}/{len(support)} 个对应在误差限内")
+        raise ValueError(tr("独立留出对应未通过：{v0}/{v1} 个对应在误差限内", v0=int(support.sum()), v1=len(support)))
     check_coverage = min(_area(a_check[support], size_a), _area(b_check[support], size_b))
     if min(training_coverage, check_coverage) < .015:
-        raise ValueError('独立留出或训练对应的跨画幅分布不足')
+        raise ValueError(tr('独立留出或训练对应的跨画幅分布不足'))
     return dict(rotation=rotation, check_a=check_a, check_b=check_b,
                 check_pixels_a=a_check, check_pixels_b=b_check,
                 train_pixels_a=global_train_a, train_pixels_b=global_train_b,
@@ -484,7 +485,7 @@ def _fit_graph(training, initial, anchor, cancelled):
 
     def residual(theta):
         if cancelled():
-            raise InterruptedError('相对姿态优化已取消')
+            raise InterruptedError(tr('相对姿态优化已取消'))
         poses = rotation_matrices(theta)
         delta = (np.einsum('ni,nij->nj', left, poses[a], optimize=False)
                  - np.einsum('ni,nij->nj', right, poses[b], optimize=False))
@@ -500,25 +501,25 @@ def _fit_graph(training, initial, anchor, cancelled):
 
 def _optimize_graph(edges, initial, anchor, tree, held, margin, cancelled):
     original = _graph_checks(edges, initial, tree)
-    report = dict(status='retained_initial', reason='无闭环或锚组件训练不足')
+    report = dict(status='retained_initial', reason=tr('无闭环或锚组件训练不足'))
     if len(original) <= len(initial) - 1:
         return initial, original, report
     training, evidence = _train_graph(edges, initial, held, margin)
     report['training_edges'] = evidence
     seed, _ = _propagate(training, anchor)
     if seed.keys() != initial.keys():
-        report['reason'] = '全图留出隔离后训练图无法独立连接相同锚组件'
+        report['reason'] = tr('全图留出隔离后训练图无法独立连接相同锚组件')
         return initial, original, report
     try:
         candidate, converged = _fit_graph(training, seed, anchor, cancelled)
     except (ValueError, np.linalg.LinAlgError) as error:
-        report['reason'] = f'训练图优化失败：{error}'
+        report['reason'] = tr("训练图优化失败：{error}", error=error)
         return initial, original, report
     shift = max(float(np.degrees(Rotation.from_matrix(candidate[sid] @ pose.T).magnitude()))
                 for sid, pose in initial.items())
     report['max_adjustment_deg'] = shift
     if not converged or not np.isfinite(shift) or shift > 2.:
-        report['reason'] = '训练优化未收敛或候选姿态位移超限'
+        report['reason'] = tr('训练优化未收敛或候选姿态位移超限')
         return initial, original, report
 
     trial = _graph_checks(edges, candidate, tree, reference_poses=initial)
@@ -560,18 +561,18 @@ def _optimize_graph(edges, initial, anchor, tree, held, margin, cancelled):
             regressions.append(dict(source=before['source'], target=before['target'], metrics=worsened))
     report['regressed_edges'] = regressions
     if regressions:
-        report['reason'] = '冻结留出的支持率、尾部误差或闭环分项退化超过容差'
+        report['reason'] = tr('冻结留出的支持率、尾部误差或闭环分项退化超过容差')
         return initial, original, report
     if rule is None:
-        report['reason'] = '候选未满足逐边容差或坏边数量、最大值与中位数共同改善条件'
+        report['reason'] = tr('候选未满足逐边容差或坏边数量、最大值与中位数共同改善条件')
         return initial, original, report
     improved = (report['candidate_failed'] < report['before_failed']
                 or report['candidate_median_deg'] < report['before_median_deg'] - epsilon
                 or report['candidate_max_deg'] < report['before_max_deg'] - epsilon)
     if not improved:
-        report['reason'] = '冻结留出检查未获得改善'
+        report['reason'] = tr('冻结留出检查未获得改善')
         return initial, original, report
-    report.update(status='accepted', reason='通过冻结留出与原闭环验收', selection_rule=rule)
+    report.update(status='accepted', reason=tr('通过冻结留出与原闭环验收'), selection_rule=rule)
     return candidate, trial, report
 
 

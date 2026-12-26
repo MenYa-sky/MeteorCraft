@@ -1,4 +1,5 @@
 """Refine residual terrain conflicts from disjoint source-ray observations."""
+from .i18n import tr
 from time import perf_counter
 
 import numpy as np
@@ -24,7 +25,7 @@ def _observations(edges, by_id, intrinsics):
         for index, key in ((a, 'check_a'), (b, 'check_b')):
             points = np.asarray(edge[key], float)
             if points.ndim != 2 or points.shape[1] != 2 or not len(points) or not np.isfinite(points).all():
-                raise ValueError('检查对应点无效')
+                raise ValueError(tr('检查对应点无效'))
             held[index].extend(points)
     held_trees = [cKDTree(points) for points in held]
     degree = np.bincount(np.ravel(edge_ids), minlength=len(by_id))
@@ -35,7 +36,7 @@ def _observations(edges, by_id, intrinsics):
         if (train_a.ndim != 2 or train_a.shape[1] != 2 or train_a.shape != train_b.shape
                 or len(train_a) < _MINIMUM_EDGE_POINTS
                 or not np.isfinite(train_a).all() or not np.isfinite(train_b).all()):
-            raise ValueError('训练对应点无效')
+            raise ValueError(tr('训练对应点无效'))
         keep = ((held_trees[a].query(train_a)[0] > _TRAINING_EXCLUSION_PX)
                 & (held_trees[b].query(train_b)[0] > _TRAINING_EXCLUSION_PX))
         count = int(np.count_nonzero(keep))
@@ -59,12 +60,12 @@ def fit_terrain_rays(ground, edges, intrinsics, p95_limit):
     by_id = sorted({edge[key] for edge in edges for key in ('source_id', 'target_id')})
     anchor = ground['anchor_id']
     if len(by_id) < 2 or anchor not in by_id:
-        return None, dict(status='skipped', reason='训练图缺少固定参考姿态')
+        return None, dict(status='skipped', reason=tr('训练图缺少固定参考姿态'))
     started = perf_counter()
     try:
         edge_ids, observations, counts = _observations(edges, by_id, intrinsics)
     except (KeyError, TypeError, ValueError):
-        return None, dict(status='skipped', reason='训练或检查对应点无效')
+        return None, dict(status='skipped', reason=tr('训练或检查对应点无效'))
     report = dict(
         method='disjoint_training_ray_p95_constraints_v1',
         training_count=sum(row['isolated'] for row in counts),
@@ -72,7 +73,7 @@ def fit_terrain_rays(ground, edges, intrinsics, p95_limit):
         training_edges=counts, observation_seconds=perf_counter() - started,
     )
     if observations is None:
-        return None, dict(report, status='skipped', reason='部分连接没有与检查点分离的训练对应')
+        return None, dict(report, status='skipped', reason=tr('部分连接没有与检查点分离的训练对应'))
     left, right, source, target, weights = observations
     poses = np.asarray([ground['poses'][key] for key in by_id])
     free = np.flatnonzero(np.array(by_id) != anchor)
@@ -113,7 +114,7 @@ def fit_terrain_rays(ground, edges, intrinsics, p95_limit):
     baseline_train_chord = np.linalg.norm(ray_delta(pose(zero)), axis=1)
     baseline_training = quantile(baseline_train_chord, quantile_indices(baseline_train_chord))
     if not (baseline_training > p95_limit).any():
-        return None, dict(report, status='skipped', reason='独立训练域没有超限连接')
+        return None, dict(report, status='skipped', reason=tr('独立训练域没有超限连接'))
     limit = np.where(baseline_training > p95_limit, baseline_training,
                      np.minimum(p95_limit, baseline_training + .03))
     evaluated_theta = None
@@ -182,7 +183,7 @@ def fit_terrain_rays(ground, edges, intrinsics, p95_limit):
         result = minimize(lambda x: evaluate(x)[:2], zero, jac=True, method='SLSQP',
                           constraints=feasibility, options={'maxiter': 500, 'ftol': 1e-9})
     except (FloatingPointError, ValueError):
-        return None, dict(report, status='retained_previous', reason='训练约束优化数值失败',
+        return None, dict(report, status='retained_previous', reason=tr('训练约束优化数值失败'),
                           fit_seconds=perf_counter() - start)
     elapsed = perf_counter() - start
     current = pose(result.x)
@@ -194,7 +195,7 @@ def fit_terrain_rays(ground, edges, intrinsics, p95_limit):
     report.update(
         status='candidate' if result.success and feasible else 'retained_previous',
         reason=None if result.success and feasible else (
-            '训练约束优化未收敛' if not result.success else '训练约束候选不可行'),
+            tr('训练约束优化未收敛') if not result.success else tr('训练约束候选不可行')),
         fit_seconds=float(elapsed), optimizer_status=int(result.status),
         iterations=int(result.nit), objective_evaluations=int(result.nfev),
         converged=bool(result.success), feasible=feasible,

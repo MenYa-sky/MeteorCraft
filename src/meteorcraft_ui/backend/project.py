@@ -1,5 +1,6 @@
 """Load the existing project's persistence functions from a verified root."""
 
+from meteor_align.i18n import tr
 import importlib
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ def _verify_loaded_modules(package_root: Path) -> None:
         if name == "meteor_align" or name.startswith("meteor_align."):
             origin = getattr(module, "__file__", None)
             if not origin or not Path(origin).resolve().is_relative_to(package_root):
-                raise ValueError(f"已加载的 {name} 不属于指定的后端目录，请重启应用。")
+                raise ValueError(tr("已加载的 {name} 不属于指定的后端目录，请重启应用。", name=name))
 
 
 class ProjectBackend:
@@ -34,7 +35,7 @@ class ProjectBackend:
             or not input_path.is_relative_to(package_root)
             or not input_path.is_file()
         ):
-            raise ValueError(f"指定目录中缺少 meteor_align 工程后端：{root}")
+            raise ValueError(tr("指定目录中缺少 meteor_align 工程后端：{root}", root=root))
 
         with _IMPORT_LOCK:
             _verify_loaded_modules(package_root)
@@ -46,9 +47,9 @@ class ProjectBackend:
                 usage = importlib.import_module("meteor_align.material_usage")
                 _verify_loaded_modules(package_root)
                 if Path(image_input.__file__).resolve() != input_path:
-                    raise ValueError("TIFF 验证模块的实际来源与指定目录不一致。")
+                    raise ValueError(tr("TIFF 验证模块的实际来源与指定目录不一致。"))
                 if Path(module.__file__).resolve() != module_path:
-                    raise ValueError("工程后端的实际来源与指定目录不一致。")
+                    raise ValueError(tr("工程后端的实际来源与指定目录不一致。"))
             finally:
                 sys.path.remove(import_root)
 
@@ -111,10 +112,10 @@ class ProjectBackend:
         for name in names:
             expected = (self._package_root / f"{name}.py").resolve(strict=True)
             if not expected.is_relative_to(self._package_root):
-                raise ValueError(f"后台模块不属于指定目录：{name}")
+                raise ValueError(tr("后台模块不属于指定目录：{name}", name=name))
             module = importlib.import_module(f"meteor_align.{name}")
             if Path(module.__file__).resolve() != expected:
-                raise ValueError(f"后台模块的实际来源与指定目录不一致：{name}")
+                raise ValueError(tr("后台模块的实际来源与指定目录不一致：{name}", name=name))
             modules[name] = module
         _verify_loaded_modules(self._package_root)
         return modules

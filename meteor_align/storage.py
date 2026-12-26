@@ -1,5 +1,6 @@
 """Keep project data separate from disposable backend caches and logs."""
 
+from .i18n import tr
 from contextlib import contextmanager
 import errno
 import json
@@ -46,10 +47,10 @@ def _is_link(info):
 def _plain_directory(path):
     """Reject symlinks and Windows junctions at managed boundaries."""
     if path.resolve() != path or (path.exists() and _is_link(path.lstat())):
-        raise ValueError(f"缓存路径不能通过符号链接或目录联接：{path}")
+        raise ValueError(tr("缓存路径不能通过符号链接或目录联接：{path}", path=path))
     path.mkdir(parents=True, exist_ok=True)
     if _is_link(path.lstat()) or path.resolve() != path:
-        raise ValueError(f"缓存路径不能通过符号链接或目录联接：{path}")
+        raise ValueError(tr("缓存路径不能通过符号链接或目录联接：{path}", path=path))
     return path
 
 
@@ -64,26 +65,26 @@ def _config_path():
     except FileNotFoundError:
         return path
     if _is_link(info) or not stat.S_ISREG(info.st_mode):
-        raise ValueError(f"设置文件路径无效：{path}")
+        raise ValueError(tr("设置文件路径无效：{path}", path=path))
     return path
 
 
 def _validate_config(value, *, legacy=False):
     if type(value["press_loupe"]) is not bool:
-        raise ValueError("圆镜设置必须为布尔值。")
+        raise ValueError(tr("圆镜设置必须为布尔值。"))
     if type(value["wheel_detail"]) is not bool:
-        raise ValueError("滚轮高清预览设置必须为布尔值。")
+        raise ValueError(tr("滚轮高清预览设置必须为布尔值。"))
     if type(value["gpu_sky"]) is not bool:
-        raise ValueError("GPU 天空分割设置必须为布尔值。")
+        raise ValueError(tr("GPU 天空分割设置必须为布尔值。"))
     if value["performance_mode"] not in ("auto", "eco", "custom"):
-        raise ValueError("未知性能模式。")
+        raise ValueError(tr("未知性能模式。"))
     if type(value["max_workers"]) is not int or not 1 <= value["max_workers"] <= 32:
-        raise ValueError("最大并发数须为 1–32 的整数。")
+        raise ValueError(tr("最大并发数须为 1–32 的整数。"))
     for kind in CACHE_FOLDERS:
         key = kind + "_mb"
         maximum = 5120 if legacy else DEFAULT_CACHE_MB
         if type(value[key]) is not int or not 10 <= value[key] <= maximum:
-            raise ValueError(f"容量范围为 10–{DEFAULT_CACHE_MB} MiB 的整数。")
+            raise ValueError(tr("容量范围为 10–{DEFAULT_CACHE_MB} MiB 的整数。", DEFAULT_CACHE_MB=DEFAULT_CACHE_MB))
         value[key] = min(value[key], DEFAULT_CACHE_MB)
 
 
@@ -94,11 +95,11 @@ def config():
         try:
             recorded = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(recorded, dict):
-                raise ValueError("顶层须为 JSON 对象。")
+                raise ValueError(tr("顶层须为 JSON 对象。"))
             value.update(recorded)
             _validate_config(value, legacy=True)
         except (ValueError, OSError) as error:
-            raise ValueError(f"无法读取设置 {path}：{error}") from error
+            raise ValueError(tr("无法读取设置 {path}：{error}", path=path, error=error)) from error
     # Legacy storage.json may name directories outside the shared cache.
     for kind, folder in CACHE_FOLDERS.items():
         value[kind + "_dir"] = str(cache_root() / folder)
@@ -108,15 +109,15 @@ def config():
 def save_config(value):
     """Apply only editable fields under the same guard used to publish task leases."""
     if not isinstance(value, dict):
-        raise ValueError("存储设置须为对象。")
+        raise ValueError(tr("存储设置须为对象。"))
     with _cache_guard():
         if not set(value) <= {"wheel_detail", "press_loupe"} and _is_busy():
-            raise ValueError("有任务正在运行，完成或停止后再保存设置。")
+            raise ValueError(tr("有任务正在运行，完成或停止后再保存设置。"))
         current = config()
         for kind in CACHE_FOLDERS:
             key = kind + "_dir"
             if key in value and Path(value[key]).absolute() != Path(current[key]):
-                raise ValueError("此版本使用固定存储目录。")
+                raise ValueError(tr("此版本使用固定存储目录。"))
         updated = {**current, **{key: value[key] for key in EDITABLE_SETTINGS if key in value}}
         _validate_config(updated)
         if updated != current:
@@ -135,7 +136,7 @@ def _cache_guard():
         pass
     else:
         if _is_link(info) or not stat.S_ISREG(info.st_mode):
-            raise ValueError(f"无效的缓存锁：{path}")
+            raise ValueError(tr("无效的缓存锁：{path}", path=path))
     with path.open("a+b") as lock:
         lock.seek(0)
         if os.name == "nt":
@@ -160,13 +161,13 @@ def _managed(kind):
     marker = path / ".meteor-managed.json"
     if not marker.exists() and not marker.is_symlink():
         if any(path.iterdir()):
-            raise ValueError(f"缓存目录含有未登记文件，请核对目录：{path}")
+            raise ValueError(tr("缓存目录含有未登记文件，请核对目录：{path}", path=path))
         marker.write_text(json.dumps({"kind": kind}), encoding="utf-8")
     info = marker.lstat()
     if _is_link(info) or not stat.S_ISREG(info.st_mode):
-        raise ValueError(f"无效的缓存目录标记：{marker}")
+        raise ValueError(tr("无效的缓存目录标记：{marker}", marker=marker))
     if json.loads(marker.read_text(encoding="utf-8")).get("kind") != kind:
-        raise ValueError(f"存储目录用途不一致：{path}")
+        raise ValueError(tr("存储目录用途不一致：{path}", path=path))
     return path
 
 
@@ -178,7 +179,7 @@ def managed(kind):
 def cache_dir(name=""):
     relative = Path(name)
     if relative.anchor or ".." in relative.parts:
-        raise ValueError("无效的缓存子目录")
+        raise ValueError(tr("无效的缓存子目录"))
     return cache_subdirectory(managed("cache"), *relative.parts)
 
 
@@ -186,7 +187,7 @@ def cache_subdirectory(path, *parts):
     root = cache_root()
     path = Path(path).absolute().joinpath(*parts)
     if not path.is_relative_to(root) or path.resolve() != path:
-        raise ValueError(f"无效的后端缓存路径：{path}")
+        raise ValueError(tr("无效的后端缓存路径：{path}", path=path))
     return _plain_directory(path)
 
 
@@ -194,7 +195,7 @@ def cache_file(path):
     path = Path(path)
     if (not path.is_relative_to(cache_root()) or path.resolve() != path or
             (path.exists() and _is_link(path.lstat()))):
-        raise ValueError(f"无效的后端缓存文件：{path}")
+        raise ValueError(tr("无效的后端缓存文件：{path}", path=path))
     return path
 
 
@@ -205,7 +206,7 @@ def logs_dir():
 def persistent_path(path):
     path = Path(path)
     if path.resolve().is_relative_to(cache_root().resolve()):
-        raise ValueError(f"工程任务数据须位于项目缓存根目录之外：{path}")
+        raise ValueError(tr("工程任务数据须位于项目缓存根目录之外：{path}", path=path))
     return path
 
 
@@ -216,7 +217,7 @@ def task_data_path(path):
     if path.is_relative_to(workspaces):
         parts = path.relative_to(workspaces).parts
         if len(parts) < 2 or parts[1] != "files" or path.resolve() != path:
-            raise ValueError(f"工程工作目录无效：{path}")
+            raise ValueError(tr("工程工作目录无效：{path}", path=path))
         return path
     return persistent_path(path)
 
@@ -264,18 +265,18 @@ def _read_lease(slot):
     try:
         info = slot.lstat()
         if _is_link(info) or not stat.S_ISREG(info.st_mode):
-            raise ValueError("无效的任务标记文件")
+            raise ValueError(tr("无效的任务标记文件"))
         record = json.loads(slot.read_text(encoding="utf-8"))
         if (type(record["pid"]) is not int or record["pid"] <= 0 or
                 type(record["running"]) is not bool):
-            raise ValueError("无效的任务状态")
+            raise ValueError(tr("无效的任务状态"))
         if "reservation" in record and (
                 not isinstance(record["reservation"], str) or not record["reservation"] or
                 type(record["bytes"]) is not int or record["bytes"] < 0):
-            raise ValueError("无效的缓存预留")
+            raise ValueError(tr("无效的缓存预留"))
         return record
     except (OSError, KeyError, TypeError, ValueError) as error:
-        raise CacheSpaceError(f"无法核对后端缓存任务标记，请检查：{slot}") from error
+        raise CacheSpaceError(tr("无法核对后端缓存任务标记，请检查：{slot}", slot=slot)) from error
 
 
 def _publish_lease(slot, record):
@@ -362,7 +363,7 @@ def _accounted_files():
             raise
         # Unknown occupancy cannot finance a cache write. Read-only tasks can
         # still use their project inputs and hold the normal cleanup lease.
-        raise CacheInventoryUnavailable(f"无法统计项目缓存，目录不可读：{blocked}") from error
+        raise CacheInventoryUnavailable(tr("无法统计项目缓存，目录不可读：{blocked}", blocked=blocked)) from error
 
 
 def _cache_occupancy():
@@ -376,7 +377,7 @@ def _cache_occupancy():
                 continue
             path = backend / record["reservation"]
             if path.resolve() != path or backend not in path.parents:
-                raise CacheSpaceError(f"无法核对后端缓存预留目录，请检查：{marker}")
+                raise CacheSpaceError(tr("无法核对后端缓存预留目录，请检查：{marker}", marker=marker))
             reservations[path] = record["bytes"]
 
     used = 0
@@ -424,7 +425,7 @@ def cleanup_plan(kind, all_files=False):
 def clean(kind, plan):
     with _cache_guard():
         if _is_busy():
-            raise ValueError("有任务正在运行，完成或停止后再清理")
+            raise ValueError(tr("有任务正在运行，完成或停止后再清理"))
         allowed = _cleanup_candidates(kind, _managed(kind))
         checked = {Path(path): allowed[Path(path)] for path, size, stamp in plan
                    if allowed.get(Path(path), ())[:2] == (size, stamp)}
@@ -503,7 +504,7 @@ def storage_usage(kind):
 def plan_manual_cleanup(kind):
     with _cache_guard():
         if _is_busy():
-            raise ValueError("有任务正在运行，完成或停止后再清理。")
+            raise ValueError(tr("有任务正在运行，完成或停止后再清理。"))
         root = _managed(kind)
         return root, _cleanup_candidates(kind, root)
 
@@ -512,12 +513,12 @@ def apply_manual_cleanup(kind, root, planned):
     """Require the same confirmed directory, candidate files and identities before unlinking."""
     with _cache_guard():
         if _is_busy():
-            raise ValueError("有任务正在运行，完成或停止后再清理。")
+            raise ValueError(tr("有任务正在运行，完成或停止后再清理。"))
         if _managed(kind) != root:
-            raise ValueError("存储目录已变化，请重新计算清理清单。")
+            raise ValueError(tr("存储目录已变化，请重新计算清理清单。"))
         allowed = _cleanup_candidates(kind, root)
         if any(allowed.get(path) != identity for path, identity in planned.items()):
-            raise ValueError("清单中的文件已变化，请重新计算清理清单。")
+            raise ValueError(tr("清单中的文件已变化，请重新计算清理清单。"))
         count, removed = _remove_candidates(planned)
         return count, removed, _usage(kind, root, False)
 
@@ -571,14 +572,13 @@ def _enforce_limits(required=0, *, write_kind=None):
             used, reserved, by_kind = _cache_occupancy()
     if _space_needed(required, used, reserved):
         raise CacheSpaceError(
-            f"项目缓存上限为 {PROJECT_CACHE_LIMIT:,} 字节，或磁盘可用空间不足。"
-            "可安全轮换的后端缓存不足，请等待其他任务结束或腾出空间后重试。"
+            tr("项目缓存上限为 {PROJECT_CACHE_LIMIT:,} 字节，或磁盘可用空间不足。可安全轮换的后端缓存不足，请等待其他任务结束或腾出空间后重试。", PROJECT_CACHE_LIMIT=PROJECT_CACHE_LIMIT)
         )
     checked = (write_kind,) if write_kind else CACHE_FOLDERS
     for kind in checked:
         if kind_excess(kind) > 0:
-            label = "处理缓存" if kind == "cache" else "软件日志"
-            raise CacheSpaceError(f"{label}超过设置上限，可安全轮换的文件不足。")
+            label = tr("处理缓存") if kind == "cache" else tr("软件日志")
+            raise CacheSpaceError(tr("{label}超过设置上限，可安全轮换的文件不足。", label=label))
 
 
 @contextmanager
@@ -597,7 +597,7 @@ def reserve_cache(attempt, required):
         attempt = Path(attempt).absolute()
         if (backend not in attempt.parents or attempt.resolve() != attempt or
                 attempt.exists()):
-            raise ValueError(f"缓存预留必须使用后端缓存下的独立新目录：{attempt}")
+            raise ValueError(tr("缓存预留必须使用后端缓存下的独立新目录：{attempt}", attempt=attempt))
         slots = _plain_directory(backend / "_active_tasks")
         slot = slots / (uuid.uuid4().hex + ".json")
         record = json.dumps(dict(pid=os.getpid(), running=True,
@@ -628,7 +628,7 @@ def reserve_preview_work(stack, attempt, budget, project_path):
             if parent.is_relative_to(cache_root().resolve()):
                 raise
         if shutil.disk_usage(parent).free < budget + 256 * MIB:
-            raise CacheSpaceError("工程所在磁盘空间不足，无法创建预览工作区。") from error
+            raise CacheSpaceError(tr("工程所在磁盘空间不足，无法创建预览工作区。")) from error
         temp = stack.enter_context(TemporaryDirectory(prefix=".meteor-preview-", dir=parent))
         return Path(temp) / "job"
 
@@ -688,7 +688,7 @@ def _finish_task(slot, enforce=False):
             enforce_limits()
     except (ValueError, OSError) as error:
         import logging
-        logging.getLogger(__name__).warning("后端缓存收尾未完成：%s", error)
+        logging.getLogger(__name__).warning(tr("后端缓存收尾未完成：%s"), error)
 
 
 def recent_software_log():

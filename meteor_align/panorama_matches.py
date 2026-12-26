@@ -1,4 +1,5 @@
 """Match proxy control points and refine weak overlaps on original panorama photos."""
+from .i18n import tr
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -70,12 +71,12 @@ def _proxy_features(originals, check, progress):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         for number, _ in enumerate(pool.map(read, indices), 1):
-            progress(f'读取原片缩略亮度 · {number}/{len(indices)} 张')
+            progress(tr("读取原片缩略亮度 · {number}/{v1} 张", number=number, v1=len(indices)))
     features = []
     sift = cv2.SIFT_create(nfeatures=3000, contrastThreshold=.012)
     for index in indices:
         check()
-        progress(f'提取匹配缩略图特征 · {index + 1}/{len(originals.paths)} 张')
+        progress(tr("提取匹配缩略图特征 · {v0}/{v1} 张", v0=index + 1, v1=len(originals.paths)))
         proxy = originals.get_proxy(index)
         found = _tile_features(proxy, sift, check, originals.proxy_masks.get(index))
         if found is None:
@@ -147,13 +148,13 @@ def _candidate_groups(features, pairs, check, progress, *, supplement=False):
 
     # Query one index per target and discard it before building the next.
     batches = list(by_target.values())
-    stage = '补搜弱连接' if supplement else '快速缩略图匹配'
+    stage = tr('补搜弱连接') if supplement else tr('快速缩略图匹配')
     done = 0
     with ThreadPoolExecutor(max_workers=4 if len(pairs) >= 80 else 1) as pool:
         for batch, found in zip(batches, pool.map(scan, batches)):
             groups.update(found)
             done += len(batch)
-            progress(f'{stage} · {done}/{len(pairs)} 对')
+            progress(tr("{stage} · {done}/{v2} 对", stage=stage, done=done, v2=len(pairs)))
     return {pair: groups[pair] for pair in pairs if pair in groups}
 
 
@@ -248,7 +249,7 @@ def _refine(groups, originals, check, progress):
             continue
         check()
         if number % 20 == 1:
-            progress(f'原片精配 · {number}/{len(groups)} 对')
+            progress(tr("原片精配 · {number}/{v1} 对", number=number, v1=len(groups)))
         images = [originals.get_full_raw(i) for i in pair]
         found = []
         for weak in (False, True):
@@ -372,7 +373,7 @@ def _overlap_samples(native, project, sizes, *, reduced):
     source = [(i, x, y) for i, points in enumerate(_overlap_grid(sizes)) for x, y in points]
     common = native.transform(equi, source).reshape(count, -1, 2)
     if reduced and (not np.isfinite(common).all() or np.any((common == -1).all(axis=(1, 2)))):
-        raise ValueError('粗解投影未覆盖全部照片。')
+        raise ValueError(tr('粗解投影未覆盖全部照片。'))
     targets = np.array([(j, x, y) for i in range(count) for j in range(count) if i != j
                         for x, y in common[i]])
     return native.transform(equi, targets, inverse=True).reshape(count, count - 1, -1, 2)
@@ -383,7 +384,7 @@ def _supplement_originals(native, paths, plausible, controls, check, progress):
     pairs = pairs[:_MAX_ORIGINAL_SUPPLEMENTS]
     for number, pair in enumerate(pairs, 1):
         check()
-        progress(f'在原片上补搜弱连接 · {number}/{len(pairs)} 对')
+        progress(tr("在原片上补搜弱连接 · {number}/{v1} 对", number=number, v1=len(pairs)))
         i, j = pair
         project = native.folder / f'supplement-{i}-{j}.pto'
         result = native.folder / f'supplement-{i}-{j}-matched.pto'
@@ -428,7 +429,7 @@ def _supplement_stars(originals, models, controls, geometry, check, progress, ti
         if all(selected[i] >= 2 for i in pair):
             continue
         selected.update(pair)
-        progress(f'在原片上核对暗星 · {pair[0] + 1} / {pair[1] + 1}')
+        progress(tr("在原片上核对暗星 · {v0} / {v1}", v0=pair[0] + 1, v1=pair[1] + 1))
         for seeds in (observed, predicted):
             if len(seeds) < 4:
                 continue
@@ -483,7 +484,7 @@ def _prepare_matches(native, paths, project, progress, validate, check, timings)
     def check_masks():
         check()
         if stop_masks.is_set():
-            raise InterruptedError('同名点准备已结束')
+            raise InterruptedError(tr('同名点准备已结束'))
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         geometry_job = pool.submit(load_control_geometry, rows, paths, check_masks, lambda message: None)
@@ -521,13 +522,13 @@ def _finish_matches(native, paths, project, progress, validate, check, initial, 
 
     try:
         if geometry is None:
-            raise ValueError('没有可用的天空概率图。')
+            raise ValueError(tr('没有可用的天空概率图。'))
         selected = geometry.select(controls, check)
         project.write_bytes(b'\n'.join(rows + control_rows(selected)) + b'\n')
         validate(project, paths)
     except (ValueError, np.linalg.LinAlgError, cv2.error):
         check()
-        progress('使用原片精配结果清理同名点')
+        progress(tr('使用原片精配结果清理同名点'))
         project.write_bytes(raw)
         try:
             native.run('clean', 'cpclean', '-o', project, project)

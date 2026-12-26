@@ -1,4 +1,5 @@
 """Separate bundled resources from writable jobs; dispatch only bundled workers."""
+from .i18n import tr
 from pathlib import Path
 import os
 import sys
@@ -19,7 +20,7 @@ def worker_command(arguments):
         arguments.pop(0)
     name = Path(arguments.pop(0)).name
     if name not in WORKERS:
-        raise ValueError('未知后台任务：' + name)
+        raise ValueError(tr('未知后台任务：') + name)
     script = BUNDLE_ROOT / 'scripts' / name
     if getattr(sys, 'frozen', False):
         return sys.executable, ['--worker', name, *arguments]

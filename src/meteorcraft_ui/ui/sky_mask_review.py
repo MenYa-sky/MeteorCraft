@@ -1,4 +1,5 @@
 """Review the target panorama at the location of a retained meteor."""
+from meteor_align.i18n import tr
 import cv2
 import numpy as np
 import tifffile
@@ -46,7 +47,7 @@ class SkyPatch(QtWidgets.QLabel):
 class SkyMaskReview(QtWidgets.QDialog):
     def __init__(self, project, parent):
         super().__init__(parent)
-        self.setWindowTitle("修正流星落点的天空遮罩")
+        self.setWindowTitle(tr("修正流星落点的天空遮罩"))
         meta = project["meteorcraft_ui"]
         self.base = meta["selected_reference"]
         self.matte = target_sky.load_mask(project)
@@ -60,23 +61,23 @@ class SkyMaskReview(QtWidgets.QDialog):
             self.rgb = display_pixels(pixels, is_linear_srgb(page), icc.value if icc else None)[...,:3]
         self.places = target_sky.review_regions(project, self.flags, include_clear=True)
         if not self.places:
-            raise ValueError("请先采用至少一条流星，再修正其落点的遮罩。")
+            raise ValueError(tr("请先采用至少一条流星，再修正其落点的遮罩。"))
         layout = QtWidgets.QVBoxLayout(self)
-        layout.addWidget(QtWidgets.QLabel("红色为前景，黄色为待核对边界。对照底图，可直接在图上修正。"))
+        layout.addWidget(QtWidgets.QLabel(tr("红色为前景，黄色为待核对边界。对照底图，可直接在图上修正。")))
         self.select = QtWidgets.QComboBox()
         for i,(name,(l,t,r,b)) in enumerate(self.places):
-            state = "待复核" if self.flags[t:b,l:r].any() else "可检查"
-            self.select.addItem(f"{i+1} · {name}（{state}）")
+            state = tr("待复核") if self.flags[t:b,l:r].any() else tr("可检查")
+            self.select.addItem(tr("{v0} · {name}（{state}）", v0=i + 1, name=name, state=state))
         layout.addWidget(self.select)
         self.patch = SkyPatch(self)
         layout.addWidget(self.patch,1)
         bar = QtWidgets.QHBoxLayout()
-        self.overlay = QtWidgets.QCheckBox("显示遮罩")
+        self.overlay = QtWidgets.QCheckBox(tr("显示遮罩"))
         self.overlay.setChecked(True)
         bar.addWidget(self.overlay)
         self.paint_color = QtWidgets.QComboBox()
-        self.paint_color.addItem("涂为前景", 0)
-        self.paint_color.addItem("涂为天空", 255)
+        self.paint_color.addItem(tr("涂为前景"), 0)
+        self.paint_color.addItem(tr("涂为天空"), 255)
         bar.addWidget(self.paint_color)
         self.brush = QtWidgets.QSpinBox()
         self.brush.setRange(1,40)

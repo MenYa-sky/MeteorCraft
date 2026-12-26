@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import premultiplied_rgba, read_image
-"""局部准备的保守地景优化与天空常量颜色协调；不修改星空模型。"""
+tr("""局部准备的保守地景优化与天空常量颜色协调；不修改星空模型。""")
 import copy
 from pathlib import Path
 import numpy as np,cv2,tifffile
@@ -41,10 +42,10 @@ def _refinement_rule(old, new, converged, shift):
 
 def _refine_rotations(ground,graph):
     result=copy.deepcopy(ground);edges=graph['edges'];ids=sorted({e[k] for e in edges for k in ('source_id','target_id')})
-    if not ids:return result,dict(status='skipped',reason='无可优化地景连接')
+    if not ids:return result,dict(status='skipped',reason=tr('无可优化地景连接'))
     old_checks=ground['checks']
     if [(e['source_id'],e['target_id']) for e in edges]!=[(c['source'],c['target']) for c in old_checks]:
-        return result,dict(status='skipped',reason='现有地景保留点与连接顺序不一致')
+        return result,dict(status='skipped',reason=tr('现有地景保留点与连接顺序不一致'))
     initial={k:np.asarray(ground['poses'][k]) for k in ids};anchor=ground['anchor_id']
     slots={k:i for i,k in enumerate(k for k in ids if k!=anchor)}
     def poses(x):return {k:Rotation.from_rotvec(x[3*slots[k]:3*slots[k]+3]).as_matrix()@r if k in slots else r for k,r in initial.items()}
@@ -95,11 +96,11 @@ def refine_ground(ground, graph):
     report['rotation_status'] = report['status']
     report['rotation_published_over_018'] = report['published_over_018']
     if not report['published_over_018']:
-        report['ray_refinement'] = dict(status='skipped', reason='现有地景检查均已通过')
+        report['ray_refinement'] = dict(status='skipped', reason=tr('现有地景检查均已通过'))
         return baseline, report
     edges = graph['edges']
     if not all('train_a' in edge and 'train_b' in edge for edge in edges):
-        report['ray_refinement'] = dict(status='skipped', reason='部分连接没有完整的训练对应')
+        report['ray_refinement'] = dict(status='skipped', reason=tr('部分连接没有完整的训练对应'))
         return baseline, report
 
     from .terrain_ray_refinement import fit_terrain_rays
@@ -135,8 +136,8 @@ def refine_ground(ground, graph):
     input_p95 = np.asarray([row['p95_deg'] for row in ground['checks']])
     cumulative_rule = _refinement_rule(input_p95, new, converged, cumulative)
     successful = rule is not None and cumulative_rule is not None
-    rejection = ('相对于现有发布姿态，完整检查对应未通过原地景发布规则' if rule is None
-                 else '相对于初始地景姿态，累计改动未通过原地景发布规则')
+    rejection = (tr('相对于现有发布姿态，完整检查对应未通过原地景发布规则') if rule is None
+                 else tr('相对于初始地景姿态，累计改动未通过原地景发布规则'))
     if successful:
         baseline['poses'].update({name: value.tolist() for name, value in candidate.items()})
         baseline['checks'] = checks
@@ -172,7 +173,7 @@ def sky_offsets(items,canvas,folder,progress=print,ground=None):
     yy,xx=np.meshgrid(np.linspace(0,h-1,240),np.linspace(0,w-1,360),indexing='ij')
     sky=canvas.pixel_to_sky_points(np.c_[xx.ravel(),yy.ravel()]);samples=[];masks=[]
     for n,item in enumerate(items):
-        progress(f'{"地景" if ground else "天空"}颜色重叠采样 {n+1}/{len(items)}：{item["id"]}')
+        progress(tr("{v0}颜色重叠采样 {v1}/{v2}：{v3}", v0=tr('地景') if ground else tr('天空'), v1=n + 1, v2=len(items), v3=item['id']))
         if ground:
             with tifffile.TiffFile(item['path']) as t:sh,sw=t.pages[0].shape[:2]
             from .ground_camera import pixels as ground_pixels

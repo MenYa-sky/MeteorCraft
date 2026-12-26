@@ -3,6 +3,7 @@
 Rotations map world directions to camera coordinates. Fit one focal length
 and one shared radial term against corresponding unit rays, with a fixed anchor.
 """
+from .i18n import tr
 from itertools import combinations
 import hashlib
 import cv2
@@ -138,13 +139,13 @@ def solve(features, intrinsics, size, cancelled=lambda:False, progress=lambda te
     span = max(size)
     evidence = dict(method='control_point_bundle_v1', frames=names, attempted=0, checks=[])
     if len(names) < 2:
-        evidence.update(pending=list(features), reason='可用于地景连接的照片不足两张')
+        evidence.update(pending=list(features), reason=tr('可用于地景连接的照片不足两张'))
         return None, evidence
     # A small descriptor probe ranks distant frames without assuming row order.
     scores = {name:[] for name in names}
     for a,b in combinations(names,2):
         if cancelled():
-            raise InterruptedError('全景求解已取消')
+            raise InterruptedError(tr('全景求解已取消'))
         desc = views[a][1]
         probe = np.ascontiguousarray(desc[::max(1, len(desc)//128)][:128])
         votes = sum(m.distance < .78*n.distance for m,n in views[b][2].knnMatch(probe,k=2))
@@ -162,7 +163,7 @@ def solve(features, intrinsics, size, cancelled=lambda:False, progress=lambda te
     rotations = {}
     def try_pair(a, b):
         if cancelled():
-            raise InterruptedError('全景求解已取消')
+            raise InterruptedError(tr('全景求解已取消'))
         evidence['attempted'] += 1
         match = _controls(views[a],views[b])
         if match is not None:
@@ -190,7 +191,7 @@ def solve(features, intrinsics, size, cancelled=lambda:False, progress=lambda te
     for (a,b),(x,y,_,_) in controls.items():
         rotations[a,b] = fit_rotation(camera_rays(x,intrinsics),camera_rays(y,intrinsics))
     if not controls:
-        evidence.update(pending=list(features), reason='没有覆盖足够且可独立验证的同名地物')
+        evidence.update(pending=list(features), reason=tr('没有覆盖足够且可独立验证的同名地物'))
         return None,evidence
     neighbours = {name:set() for name in names}
     for a,b in controls:
@@ -220,7 +221,7 @@ def solve(features, intrinsics, size, cancelled=lambda:False, progress=lambda te
     def unpack(v):
         return {anchor:np.eye(3),**{n:Rotation.from_rotvec(v[i:i+3]).as_matrix() for n,i in idx.items()}}
     def residual(v):
-        if cancelled(): raise InterruptedError('全景求解已取消')
+        if cancelled(): raise InterruptedError(tr('全景求解已取消'))
         f=f0*np.exp(v[0]); k=v[1]; current=unpack(v); rows=[]
         for a,b in edges:
             x,y=controls[a,b][:2]
@@ -235,7 +236,7 @@ def solve(features, intrinsics, size, cancelled=lambda:False, progress=lambda te
         row=end
     lo=np.full(len(initial),-np.inf);hi=-lo
     lo[:2]=[-.25,-.35];hi[:2]=[.25,.35]
-    progress('联合求解各帧朝向、焦距和共享径向畸变')
+    progress(tr('联合求解各帧朝向、焦距和共享径向畸变'))
     fit=least_squares(residual,initial,jac_sparsity=sparse.tocsr(),bounds=(lo,hi),loss='soft_l1',f_scale=2.,max_nfev=65)
     f=float(f0*np.exp(fit.x[0]));k=float(fit.x[1]);poses=unpack(fit.x)
     evidence.update(anchor=anchor,focal_px=f,radial=k,train_edges=len(edges),converged=bool(fit.success))

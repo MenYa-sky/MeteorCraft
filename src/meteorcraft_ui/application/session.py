@@ -1,5 +1,6 @@
 """Manage an open project and its frontend metadata."""
 
+from meteor_align.i18n import tr
 import copy
 import hashlib
 import json
@@ -111,9 +112,9 @@ def _project_name(name: str) -> str:
         or name.endswith((".", " "))
         or any(char in _INVALID_NAME_CHARACTERS or ord(char) < 32 for char in name)
     ):
-        raise ProjectError("请输入有效的项目名称，名称不能包含特殊字符或以空格、句点结尾。")
+        raise ProjectError(tr("请输入有效的项目名称，名称不能包含特殊字符或以空格、句点结尾。"))
     if name.split(".", 1)[0].rstrip(" ").upper() in _RESERVED_NAMES:
-        raise ProjectError("该项目名称为 Windows 系统保留名称，请换一个名称。")
+        raise ProjectError(tr("该项目名称为 Windows 系统保留名称，请换一个名称。"))
     return name
 
 
@@ -137,7 +138,7 @@ def _last_page(project: dict) -> str:
 def _write_last_page(project: dict, page: str) -> dict:
     metadata = project.get(_METADATA, {})
     if not isinstance(metadata, dict):
-        raise ProjectError("工程中的 MeteorCraft 界面设置格式无效，无法保存当前页面。")
+        raise ProjectError(tr("工程中的 MeteorCraft 界面设置格式无效，无法保存当前页面。"))
     return {**project, _METADATA: {**metadata, "last_page": page}}
 
 
@@ -162,7 +163,7 @@ def _write_material_stale(project: dict, purposes: set[str]) -> dict:
         return project
     metadata = project.get(_METADATA, {})
     if not isinstance(metadata, dict) or not isinstance(metadata.get("material_stale", {}), dict):
-        raise ProjectError("工程中的素材状态格式无效，无法保存参与名单。")
+        raise ProjectError(tr("工程中的素材状态格式无效，无法保存参与名单。"))
     stale = {**metadata.get("material_stale", {}), **dict.fromkeys(sorted(purposes), True)}
     metadata = {**metadata, "material_stale": stale}
     return {**project, _METADATA: metadata}
@@ -176,17 +177,17 @@ def _publish_new(staged: Path, path: Path) -> None:
         else:
             os.link(staged, path)
     except FileExistsError as error:
-        raise ProjectError(f"已有同名项目文件：{path}") from error
+        raise ProjectError(tr("已有同名项目文件：{path}", path=path)) from error
 
 
 def _new_destination(requested: Path) -> Path:
     if not requested.is_absolute():
-        raise ProjectError("请选择新工程的完整 .mcproj 路径。")
+        raise ProjectError(tr("请选择新工程的完整 .mcproj 路径。"))
     path = package_path(requested)
     _project_name(path.stem)
     path = path.parent.resolve(strict=True) / path.name
     if os.path.lexists(path):
-        raise ProjectError(f"已有同名项目文件：{path}")
+        raise ProjectError(tr("已有同名项目文件：{path}", path=path))
     return path
 
 
@@ -197,7 +198,7 @@ class ProjectSession:
         try:
             self._backend = ProjectBackend(backend_root)
         except Exception as error:
-            raise ProjectError(f"无法加载工程后端：{error}") from error
+            raise ProjectError(tr("无法加载工程后端：{error}", error=error)) from error
         self._active: _OpenProject | None = None
         self._mutex = RLock()
 
@@ -259,7 +260,7 @@ class ProjectSession:
                     self.discard_recovery_snapshot()
                 except (OSError, ValueError) as error:
                     active.history.move(active, not redo)
-                    raise ProjectError(f"无法停用旧恢复快照，未更改工程：{error}") from error
+                    raise ProjectError(tr("无法停用旧恢复快照，未更改工程：{error}", error=error)) from error
                 active.recovery_fence = SnapshotFence()
                 active.recovery_fence.source_path = str(active.path)
             active.material_token = object()
@@ -347,7 +348,7 @@ class ProjectSession:
     def apply_material_import(self, result: dict, purpose: str, token: object) -> dict:
         """Apply a completed scan to the project that requested it."""
         if purpose not in (*_MATERIAL_PURPOSES, "ha"):
-            raise ProjectError("无法识别素材用途。")
+            raise ProjectError(tr("无法识别素材用途。"))
         summary = {"added": 0, "shared": 0, "duplicates": 0, "affected_ids": [],
                    "issues": list(result["issues"]), "cancelled": bool(result["cancelled"])}
         if summary["cancelled"]:
@@ -357,7 +358,7 @@ class ProjectSession:
             active = self._active
             if active is None or token is not active.material_token:
                 summary["cancelled"] = True
-                summary["issues"].append({"path": "", "reason": "工程已切换，未应用本次导入。"})
+                summary["issues"].append({"path": "", "reason": tr("工程已切换，未应用本次导入。")})
                 return summary
 
             original_sources = list(active.original["sources"])
@@ -391,7 +392,7 @@ class ProjectSession:
                     elif purpose == "ha" or existing.get("usage") not in _MATERIAL_PURPOSES:
                         summary["duplicates"] += 1
                         summary["issues"].append({
-                            "path": path, "reason": "此照片已在工程中，可在素材检查器修改用途。",
+                            "path": path, "reason": tr("此照片已在工程中，可在素材检查器修改用途。"),
                         })
                     else:
                         changes = {"usage": "both", f"{purpose}_enabled": True}
@@ -428,17 +429,17 @@ class ProjectSession:
     @tracked
     def set_material_enabled(self, source_id: str, purpose: str, enabled: bool) -> None:
         if purpose not in (*_MATERIAL_PURPOSES, "ha"):
-            raise ProjectError("无法识别素材用途。")
+            raise ProjectError(tr("无法识别素材用途。"))
         with self._mutex:
             active, index, source = self._find_material(source_id)
             if not self._backend.belongs(source, purpose):
-                raise ProjectError("该照片尚未设为此用途。")
+                raise ProjectError(tr("该照片尚未设为此用途。"))
             self._update_material(active, index, source, {f"{purpose}_enabled": bool(enabled)})
 
     @tracked
     def set_material_usage(self, source_id: str, usage: str) -> None:
         if usage not in (*_MATERIAL_PURPOSES, "ha", "both"):
-            raise ProjectError("无法识别素材用途。")
+            raise ProjectError(tr("无法识别素材用途。"))
         with self._mutex:
             active, index, source = self._find_material(source_id)
             if source.get("usage") == "ha" and usage != "ha":
@@ -459,17 +460,17 @@ class ProjectSession:
     @tracked
     def remove_from_material_purpose(self, source_ids, purpose: str) -> None:
         if purpose not in (*_MATERIAL_PURPOSES, "ha"):
-            raise ProjectError("无法识别素材用途。")
+            raise ProjectError(tr("无法识别素材用途。"))
         ids = set(source_ids)
         if not ids:
             return
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             matching = {item["id"] for item in active.loaded["sources"] if self._backend.belongs(item, purpose)}
             if ids - matching:
-                raise ProjectError("所选素材已变化，请重新选择。")
+                raise ProjectError(tr("所选素材已变化，请重新选择。"))
             remove = self._backend._verified_imports(("material_usage",))["material_usage"].remove_from_purpose
             original, loaded = copy.deepcopy(active.original), copy.deepcopy(active.loaded)
             for document in (original, loaded):
@@ -533,9 +534,9 @@ class ProjectSession:
                         try:
                             points = validate_polygon(region.get("polygon_px"), updates["image_size"])
                         except ValueError as error:
-                            raise ProjectError(f"人工天空选区无法保留：{error}") from error
+                            raise ProjectError(tr("人工天空选区无法保留：{error}", error=error)) from error
                         item["calibration_sky_region"] = {**region, "polygon_px": points, "source_signature": signature}
-                    item["status"] = "已重关联，需检查选区并重新定位"
+                    item["status"] = tr("已重关联，需检查选区并重新定位")
             purposes = {purpose for purpose in _MATERIAL_PURPOSES if self._backend.belongs(source, purpose)}
             if original.get("reference") != active.original.get("reference"):
                 purposes.update(_MATERIAL_PURPOSES)
@@ -547,7 +548,7 @@ class ProjectSession:
             document = _write_material_stale(document, purposes)
             review = review_for(document)
             if review and "meteor" in purposes:
-                review = clear_applied({**review, "status": "stale", "reason": "工程素材已变化，请重新检测。"})
+                review = clear_applied({**review, "status": "stale", "reason": tr("工程素材已变化，请重新检测。")})
                 return with_review(document, review)
             return document
         from .ha import sync_material_layers
@@ -566,7 +567,7 @@ class ProjectSession:
     @tracked
     def set_material_role(self, source_id: str, role: str) -> None:
         if role not in ROLES:
-            raise ProjectError("无法识别素材分类。")
+            raise ProjectError(tr("无法识别素材分类。"))
         with self._mutex:
             active, index, source = self._find_material(source_id)
             changes = role_changes(source, role, self._backend.signature)
@@ -588,7 +589,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if not active:
-                raise ProjectError("请先打开工程。")
+                raise ProjectError(tr("请先打开工程。"))
             if effect:
                 record = mapping(active.loaded.get(_METADATA)).get("selected_reference") or {}
                 if (record.get("image") != active.loaded.get("reference")
@@ -597,11 +598,11 @@ class ProjectSession:
                         or any(Path(stamp[0]).resolve().parent != active.files_dir / "ha-adopted"
                                or self._backend.signature(stamp[0]) != stamp
                                for stamp in ([effect["preview"]] if is_recipe(effect) else [effect["plane"], effect["preview"]]))):
-                    raise ProjectError("Hα 底图或工程已变化，请重新采用。")
+                    raise ProjectError(tr("Hα 底图或工程已变化，请重新采用。"))
                 if is_recipe(effect):
                     meta = active.loaded[_METADATA]
                     if active_effect({**active.loaded, _METADATA: {**meta, "ha_adoption": effect}}) is None:
-                        raise ProjectError("Hα 底图已经变化。")
+                        raise ProjectError(tr("Hα 底图已经变化。"))
             for document in (active.original, active.loaded):
                 metadata = document.setdefault(_METADATA, {})
                 if effect:
@@ -619,7 +620,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             if mapping(active.loaded.get(_METADATA)).get("ha") == state:
                 return False
             roster_changed = False
@@ -646,7 +647,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             for document in (active.original, active.loaded):
                 document[_METADATA] = {**mapping(document.get(_METADATA)), "camera_solution": record}
             active.changed()
@@ -655,7 +656,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             from meteor_align.stitch_meteor import detail_record
             for document in (active.original, active.loaded):
                 metadata = dict(mapping(document.get(_METADATA)))
@@ -670,11 +671,11 @@ class ProjectSession:
     @tracked
     def set_panorama_mode(self, mode: str) -> None:
         if mode not in MODES:
-            raise ProjectError("无法识别底图模式。")
+            raise ProjectError(tr("无法识别底图模式。"))
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             if (
                 active.loaded.get("panorama_mode_confirmed") is True
                 and mapping(active.loaded.get("panorama")).get("mode") == mode
@@ -684,7 +685,7 @@ class ProjectSession:
             for project in (active.original, active.loaded):
                 panorama = project.get("panorama", {})
                 if not isinstance(panorama, dict):
-                    raise ProjectError("工程中的底图设置格式无效。")
+                    raise ProjectError(tr("工程中的底图设置格式无效。"))
                 changed_mode = panorama_mode(project) != mode
                 updated = _write_material_stale({
                     **project, "panorama": {**panorama, "mode": mode},
@@ -699,7 +700,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             current = panorama_parameters(active.loaded)
             try:
                 parameters = panorama_parameters(active.loaded, patch)
@@ -717,18 +718,18 @@ class ProjectSession:
             active = self._active
             if active is None:
                 return dict(valid_base=False, can_detect=False, can_adopt=False,
-                            reason="请先打开或新建项目。", blocked_reason="请先打开或新建项目。")
+                            reason=tr("请先打开或新建项目。"), blocked_reason=tr("请先打开或新建项目。"))
             project = check_saved_meteors(active.loaded, active.path, self._backend)
             return review_status(project, self._backend)
 
     def _editable_meteor_review(self):
         active = self._active
         if active is None:
-            raise ProjectError("请先打开或新建项目。")
+            raise ProjectError(tr("请先打开或新建项目。"))
         project = check_saved_meteors(active.loaded, active.path, self._backend)
         review = review_for(project)
         if review.get("status") not in ("ready", "applied"):
-            raise ProjectError("请先检测当前有效底图的流星候选。")
+            raise ProjectError(tr("请先检测当前有效底图的流星候选。"))
         return active, clear_applied(review)
 
     @tracked
@@ -747,17 +748,17 @@ class ProjectSession:
 
     def _set_meteor_decisions(self, source_id, candidate_id, status):
         if status not in DECISIONS:
-            raise ProjectError("无法识别流星候选决定。")
+            raise ProjectError(tr("无法识别流星候选决定。"))
         with self._mutex:
             active, review = self._editable_meteor_review()
             frames = review["frames"]
             if source_id and source_id not in frames:
-                raise ProjectError("找不到该流星素材。")
+                raise ProjectError(tr("找不到该流星素材。"))
             selected = [frames[source_id]] if source_id else frames.values()
             candidates = [c for frame in selected for c in frame["candidates"]
                           if not candidate_id or c["id"] == candidate_id]
             if candidate_id and not candidates:
-                raise ProjectError("找不到该流星候选。")
+                raise ProjectError(tr("找不到该流星候选。"))
             if any(candidate["status"] != status for candidate in candidates):
                 for candidate in candidates:
                     candidate["status"] = status
@@ -768,7 +769,7 @@ class ProjectSession:
             active, review = self._editable_meteor_review()
             frame = review["frames"].get(source_id)
             if frame is None:
-                raise ProjectError("找不到该流星素材。")
+                raise ProjectError(tr("找不到该流星素材。"))
             try:
                 values = selection_parameters(frame, patch)
             except (TypeError, ValueError, AttributeError) as error:
@@ -781,7 +782,7 @@ class ProjectSession:
     def _manual_source(self, source_id):
         active, index, source = self._find_material(source_id)
         if not self._backend.enabled(source, "meteor"):
-            raise ProjectError("该素材未参与当前流星处理。")
+            raise ProjectError(tr("该素材未参与当前流星处理。"))
         return active, index, source
 
     def manual_selection_status(self, source_id: str) -> dict:
@@ -817,7 +818,7 @@ class ProjectSession:
                     raise ValueError(scanned["issues"][0]["reason"])
                 size = scanned["items"][0]
                 if self._backend.signature(source["path"]) != signature:
-                    raise ValueError("读取期间原图已变化，请重新加载。")
+                    raise ValueError(tr("读取期间原图已变化，请重新加载。"))
             except (OSError, ValueError) as error:
                 raise ProjectError(str(error)) from error
             return {"source_id": source_id, "path": source["path"], "signature": signature,
@@ -831,7 +832,7 @@ class ProjectSession:
         with self._mutex:
             guard = edit.get("_token") if isinstance(edit, dict) else None
             if not isinstance(guard, EditGuard) or edit.get("source_id") != guard.source:
-                raise ProjectError("人工选区编辑记录无效，请重新打开编辑。")
+                raise ProjectError(tr("人工选区编辑记录无效，请重新打开编辑。"))
             active, index, source = self._manual_source(edit["source_id"])
             current = source.get("polygons", [])
             try:
@@ -839,13 +840,13 @@ class ProjectSession:
                 if (active.material_token is not guard.project
                         or active.manual_tokens.get(source["id"]) is not guard.revision
                         or tuple(signature) != guard.signature or project_signature(active.path) != active.signature):
-                    raise ValueError("原图、工程或人工选区已变化，请重新打开选区编辑。")
+                    raise ValueError(tr("原图、工程或人工选区已变化，请重新打开选区编辑。"))
                 if not isinstance(polygons, (tuple, list)) or len(polygons) not in (len(current), len(current) + 1):
-                    raise ValueError("请闭合一个新选区或修改已有选区；撤销使用独立操作。")
+                    raise ValueError(tr("请闭合一个新选区或修改已有选区；撤销使用独立操作。"))
                 if current and MANUAL_SIGNATURE in source and source[MANUAL_SIGNATURE] != signature and any(
                     polygon == existing for polygon, existing in zip(polygons, current)
                 ):
-                    raise ValueError("原图已变化。请撤销旧选区后重新绘制，或修改全部旧选区再应用。")
+                    raise ValueError(tr("原图已变化。请撤销旧选区后重新绘制，或修改全部旧选区再应用。"))
                 # Historical polygons can contain geometry the current editor would reject.
                 # Preserve unchanged polygons and enforce the new contract on edits only.
                 updated = [copy.deepcopy(polygon) if i < len(current) and polygon == current[i]
@@ -863,7 +864,7 @@ class ProjectSession:
             active, index, source = self._manual_source(source_id)
             polygons = source.get("polygons", [])
             if not polygons:
-                raise ProjectError("当前素材没有可撤销的人工选区。")
+                raise ProjectError(tr("当前素材没有可撤销的人工选区。"))
             changes = {"polygons": polygons[:-1]}
             return self._write_manual_selection(active, index, source, changes)
 
@@ -892,7 +893,7 @@ class ProjectSession:
                     chart, _, deps = geometry(record)
                     if not current_alignment(source, binding(source["path"], record["image"]),
                                              base_identity(record, chart, deps)):
-                        raise ValueError("星点定位已变化，请重新对齐后再应用手动选区。")
+                        raise ValueError(tr("星点定位已变化，请重新对齐后再应用手动选区。"))
                     model = copy.deepcopy(source["stitch_alignment"])
                     model["candidates"] = stitched_candidates(model, changes["polygons"])
                     changes = {**changes, "stitch_alignment": model}
@@ -940,7 +941,7 @@ class ProjectSession:
             preview_options = {"route": route}
             preview_key = self._export_key(preview_options, snapshot)
             status = dict(**settings, status="idle", can_inspect=active is not None, can_preview=False,
-                          can_export=False, message="正在等待检查导出输入。" if active else "请先打开或新建项目。",
+                          can_export=False, message=tr("正在等待检查导出输入。") if active else tr("请先打开或新建项目。"),
                           items=output_items(route, meteor_layer_only=settings["meteor_layer_only"]),
                           navigation=None, inspection=None, delivery=None,
                           projection=PROJECTIONS.get(mapping(snapshot.get("parameters")).get("projection"), ""),
@@ -966,7 +967,7 @@ class ProjectSession:
                     and signatures_current(delivery["dependencies"], self._backend.signature)
                     and signatures_current([f["signature"] for f in delivery["result"]["files"]], self._backend.signature)):
                 published = copy.deepcopy(delivery["result"])
-                status.update(status="completed", message=f"已导出 {len(published['files'])} 项。",
+                status.update(status="completed", message=tr("已导出 {v0} 项。", v0=len(published['files'])),
                               items=published["files"], delivery=published)
             return status
 
@@ -974,7 +975,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             try:
                 settings = update_settings(active.export_settings, patch)
             except ValueError as error:
@@ -985,10 +986,10 @@ class ProjectSession:
 
     def _create_export_request(self, active, kind, settings):
         if active.export_settings["route"] != "B":
-            raise ProjectError('旧全景合成流程已退役。桌面拼接入口待重建，可选择外部 TIFF 作为共同底图。')
+            raise ProjectError(tr('旧全景合成流程已退役。桌面拼接入口待重建，可选择外部 TIFF 作为共同底图。'))
         view = (settings or {}).get("view", "composite")
         if view not in EXPORT_VIEWS or (settings and set(settings) - {"view"}):
-            raise ProjectError("无法识别导出预览视图。")
+            raise ProjectError(tr("无法识别导出预览视图。"))
         snapshot = self._export_snapshot(active)
         request = dict(kind=kind, path=active.path, files_dir=active.files_dir, token=active.export_token, view=view,
                        export_settings=copy.deepcopy(active.export_settings), **snapshot)
@@ -999,7 +1000,7 @@ class ProjectSession:
     def _apply_export_processing(self, active, request, result, summary):
         kind = request["kind"]
         stale = dict(kind=kind, state="stale", changed=False, partial=False,
-                     message="工程、导出设置或输入已变化，未发布本次结果。")
+                     message=tr("工程、导出设置或输入已变化，未发布本次结果。"))
         staging = summary.get("staging_directory")
 
         def unfinished(record):
@@ -1007,7 +1008,7 @@ class ProjectSession:
                 return {key: value for key, value in record.items() if key != "staging_directory"}
             if staging:
                 return {**record, "staging_directory": staging,
-                        "message": f"{record['message']}\n成品未发布。暂存目录 {staging}"}
+                        "message": tr("{v0}\n成品未发布。暂存目录 {staging}", v0=record['message'], staging=staging)}
             return record
 
         if active is None or (kind != "export_preview" and (
@@ -1041,7 +1042,7 @@ class ProjectSession:
             except (OSError, ValueError, TypeError, KeyError) as error:
                 return unfinished({**summary, "state": "failed", "message": str(error)})
             active.export_delivery = dict(key=key, dependencies=deps, result=delivery)
-            message = f"已导出 {len(delivery['files'])} 项。"
+            message = tr("已导出 {v0} 项。", v0=len(delivery['files']))
             summary.pop("staging_directory", None)
             summary.update(delivery=copy.deepcopy(delivery), message=message)
         return summary
@@ -1052,15 +1053,15 @@ class ProjectSession:
         if kind in METEOR_KINDS:
             purpose = "meteor"
         if kind not in (*KINDS, *METEOR_KINDS, *EXPORT_KINDS) or purpose not in _MATERIAL_PURPOSES:
-            raise ProjectError("无法识别素材处理任务。")
+            raise ProjectError(tr("无法识别素材处理任务。"))
         if settings is not None and not isinstance(settings, dict):
-            raise ProjectError("定位设置格式无效。")
+            raise ProjectError(tr("定位设置格式无效。"))
         if mode is not None and mode not in MODES:
-            raise ProjectError("无法识别底图模式。")
+            raise ProjectError(tr("无法识别底图模式。"))
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             if kind in EXPORT_KINDS:
                 return self._create_export_request(active, kind, settings)
             selected_mode = mode or panorama_mode(active.loaded)
@@ -1086,7 +1087,7 @@ class ProjectSession:
                 if group_preview:
                     request["stitch_group"] = True
                 if kind in ("meteor_detect", "meteor_adopt") and spherical_reference(project):
-                    raise ProjectError("请在流星处理页对齐星点并检测流星，然后逐条检查候选。")
+                    raise ProjectError(tr("请在流星处理页对齐星点并检测流星，然后逐条检查候选。"))
                 if (kind == "meteor_detect" and not flags["can_detect"]) or (
                     kind == "meteor_adopt" and not flags["can_adopt"]
                 ) or (kind == "meteor_preview" and options["view"] != "source" and not group_preview and not flags["valid_base"]):
@@ -1094,7 +1095,7 @@ class ProjectSession:
                 review = review_for(project)
                 if (kind == "meteor_preview" and review.get("status") == "stale" and options["view"] == "aligned"
                         and options["candidate_id"] and not options["candidate_id"].startswith("manual:")):
-                    raise ProjectError("底图或定位已变化，请重新检测后查看对齐效果。")
+                    raise ProjectError(tr("底图或定位已变化，请重新检测后查看对齐效果。"))
                 request.update(meteor_token=active.meteor_token, binding=review_binding(project, self._backend),
                                review=copy.deepcopy(review), options=options)
             return request
@@ -1109,7 +1110,7 @@ class ProjectSession:
             backend = self._backend.meteors
         else:
             if kind not in KINDS:
-                raise ProjectError("未知任务类型。")
+                raise ProjectError(tr("未知任务类型。"))
             backend = self._backend.preparation
         return backend.run(
             request, progress or (lambda done, total, message: None), cancelled or (lambda: False),
@@ -1123,12 +1124,12 @@ class ProjectSession:
             return self._backend.export.collect(request, launch_result, exit_code, cancelled)
         if request["kind"] in METEOR_KINDS:
             return self._backend.meteors.collect(request, launch_result, exit_code, cancelled)
-        raise ProjectError("此任务没有后台进程结果。")
+        raise ProjectError(tr("此任务没有后台进程结果。"))
 
     def apply_processing_result(self, request: dict, result: dict) -> dict:
         kind = request["kind"]
         if kind not in (*KINDS, *METEOR_KINDS, *EXPORT_KINDS):
-            raise ProjectError("未知任务类型。")
+            raise ProjectError(tr("未知任务类型。"))
         summary = copy.deepcopy({key: value for key, value in result.items()
                                  if not key.startswith("_") and key != "pixels"})
         summary.update(kind=kind, partial=False, changed=False)
@@ -1137,7 +1138,7 @@ class ProjectSession:
         with self._mutex:
             active = self._active
             if result.get("kind") != kind:
-                raise ProjectError("任务结果类型与当前请求不一致。")
+                raise ProjectError(tr("任务结果类型与当前请求不一致。"))
             if kind in EXPORT_KINDS:
                 return self._apply_export_processing(active, request, result, summary)
             same_project = active is not None and active.material_token is request["token"]
@@ -1148,7 +1149,7 @@ class ProjectSession:
                 or not inputs_current(result.get("_inputs", {}))
             ):
                 return {"kind": kind, "state": "stale", "changed": False, "partial": False,
-                        "message": "工程或输入素材已变化，本次结果未应用。"}
+                        "message": tr("工程或输入素材已变化，本次结果未应用。")}
             if kind in METEOR_KINDS:
                 return self._apply_meteor_processing(active, request, result, summary)
             if kind == "classify":
@@ -1178,7 +1179,7 @@ class ProjectSession:
                     or snapshot["meteorcraft_ui"].get("target_sky_mask") != current["meteorcraft_ui"].get("target_sky_mask")
                     or snapshot["sources"] != current["sources"]):
                 return {"kind": kind, "state": "stale", "changed": False, "partial": False,
-                        "message": "工程底图或流星选区已变化，请刷新预览。"}
+                        "message": tr("工程底图或流星选区已变化，请刷新预览。")}
         if (
             active.meteor_token is not request["meteor_token"]
             or request["review"] != review_for(project)
@@ -1186,7 +1187,7 @@ class ProjectSession:
             or (not source_preview and not request.get("stitch_group") and base_record(project, self._backend) is None)
         ):
             return {"kind": kind, "state": "stale", "changed": False, "partial": False,
-                    "message": "底图、定位、候选或素材已变化，本次结果未应用。"}
+                    "message": tr("底图、定位、候选或素材已变化，本次结果未应用。")}
         if kind != "meteor_preview":
             before = active.meteor_token
             self._write_meteor_review(active, result["_review"])
@@ -1231,11 +1232,11 @@ class ProjectSession:
     def _find_material(self, source_id: str) -> tuple[_OpenProject, int, dict]:
         active = self._active
         if active is None:
-            raise ProjectError("请先打开或新建项目。")
+            raise ProjectError(tr("请先打开或新建项目。"))
         for index, item in enumerate(active.loaded["sources"]):
             if item["id"] == source_id:
                 return active, index, item
-        raise ProjectError("找不到所选素材。")
+        raise ProjectError(tr("找不到所选素材。"))
 
     def _update_material(self, active: _OpenProject, index: int, source: dict, changes: dict) -> None:
         updated = {**source, **changes}
@@ -1270,7 +1271,7 @@ class ProjectSession:
         storage = self._backend._verified_imports(("storage",))["storage"]
         root = storage.cache_dir("project-workspaces")
         if path.is_relative_to(root):
-            raise ProjectError("请将工程文件保存在临时工作目录之外。")
+            raise ProjectError(tr("请将工程文件保存在临时工作目录之外。"))
         folder = root / uuid4().hex
         folder.mkdir()
         rollback.callback(shutil.rmtree, folder, ignore_errors=True)
@@ -1287,10 +1288,10 @@ class ProjectSession:
             try:
                 name = _project_name(name)
                 if isinstance(directory, str) and not directory.strip():
-                    raise ProjectError("请选择已存在的项目保存文件夹。")
+                    raise ProjectError(tr("请选择已存在的项目保存文件夹。"))
                 parent = Path(directory).expanduser().resolve()
                 if not parent.is_dir():
-                    raise ProjectError("请选择已存在的项目保存文件夹。")
+                    raise ProjectError(tr("请选择已存在的项目保存文件夹。"))
                 path = _new_destination(parent / name)
                 lock = self._lock(path, rollback)
                 files = self._workspace(path, rollback)
@@ -1308,7 +1309,7 @@ class ProjectSession:
             except ProjectError:
                 raise
             except Exception as error:
-                raise ProjectError(f"无法创建项目：{error}") from error
+                raise ProjectError(tr("无法创建项目：{error}", error=error)) from error
 
     def open(self, path: Path | str) -> None:
         with self._mutex, ExitStack() as rollback:
@@ -1317,26 +1318,26 @@ class ProjectSession:
                 if resolved == self.path:
                     return
                 if not resolved.is_file():
-                    raise ProjectError(f"找不到项目文件：{resolved}")
+                    raise ProjectError(tr("找不到项目文件：{resolved}", resolved=resolved))
                 lock = self._lock(resolved, rollback)
                 files = self._workspace(resolved, rollback)
                 signature = project_signature(resolved)
                 original = resolve_input_paths(read_package(resolved, files), resolved.parent)
                 loaded = self._load_document(original, resolved)
                 if project_signature(resolved) != signature:
-                    raise ProjectError("读取期间项目文件已变化，请重新打开。")
+                    raise ProjectError(tr("读取期间项目文件已变化，请重新打开。"))
                 self._activate(_OpenProject(resolved, lock, original, loaded, files, signature, _last_page(original)))
                 rollback.pop_all()
             except ProjectError:
                 raise
             except Exception as error:
-                raise ProjectError(f"无法打开项目：{error}") from error
+                raise ProjectError(tr("无法打开项目：{error}", error=error)) from error
 
     def save(self) -> None:
         with self._mutex:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             if not active.dirty:
                 return
             try:
@@ -1348,9 +1349,9 @@ class ProjectSession:
                         try:
                             current = project_signature(active.path)
                         except FileNotFoundError as error:
-                            raise ProjectError("项目文件已被移走或删除，未保存当前修改。") from error
+                            raise ProjectError(tr("项目文件已被移走或删除，未保存当前修改。")) from error
                         if current != active.signature:
-                            raise ProjectError("项目文件已被其他程序修改，未覆盖磁盘上的版本。")
+                            raise ProjectError(tr("项目文件已被其他程序修改，未覆盖磁盘上的版本。"))
                         before_publish(staged)
                         os.replace(staged, active.path)
                     active.original, active.loaded = original, loaded
@@ -1364,14 +1365,14 @@ class ProjectSession:
                 raise
             except Exception as error:
                 if not active.dirty:
-                    raise ProjectError(f"工程已保存，恢复快照失效记录未能写入：{error}") from error
-                raise ProjectError(f"无法保存项目：{error}") from error
+                    raise ProjectError(tr("工程已保存，恢复快照失效记录未能写入：{error}", error=error)) from error
+                raise ProjectError(tr("无法保存项目：{error}", error=error)) from error
 
     def save_as(self, destination: Path | str) -> dict | None:
         with self._mutex, ExitStack() as rollback:
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             try:
                 path = _new_destination(Path(destination).expanduser())
                 lock = self._lock(path, rollback)
@@ -1388,15 +1389,15 @@ class ProjectSession:
                     loaded = self._load_document(original, path)
                     signature = project_signature(staged)
                     if project_signature(active.path) != active.signature:
-                        raise ProjectError("复制期间原工程文件已变化，未发布副本。")
+                        raise ProjectError(tr("复制期间原工程文件已变化，未发布副本。"))
                     old_review = review_for(current)
                     if (old_review.get("status") in ("ready", "applied")
                             and old_review.get("binding") != review_binding(current, self._backend)):
-                        raise ProjectError("复制期间原工程流星候选的输入文件已变化，未发布副本。")
+                        raise ProjectError(tr("复制期间原工程流星候选的输入文件已变化，未发布副本。"))
                     if _save_as_input_signatures(active.loaded, active.path.parent) != inputs:
-                        raise ProjectError("复制期间原工程的素材或模型文件已变化，未发布副本。")
+                        raise ProjectError(tr("复制期间原工程的素材或模型文件已变化，未发布副本。"))
                     if review_for(loaded).get("status") != old_review.get("status"):
-                        raise ProjectError("副本的流星候选无法通过校验，原工程保持不变。")
+                        raise ProjectError(tr("副本的流星候选无法通过校验，原工程保持不变。"))
                     _publish_new(staged, path)
                 retirement = self.recovery_retirement()
                 self._activate(_OpenProject(path, lock, original, loaded, files, signature, active.last_page))
@@ -1405,15 +1406,15 @@ class ProjectSession:
             except ProjectError:
                 raise
             except Exception as error:
-                raise ProjectError(f"无法另存工程：{error}") from error
+                raise ProjectError(tr("无法另存工程：{error}", error=error)) from error
 
     def set_last_page(self, key: str) -> None:
         with self._mutex:
             if key not in _PAGES:
-                raise ProjectError("无法识别该工作区页面。")
+                raise ProjectError(tr("无法识别该工作区页面。"))
             active = self._active
             if active is None:
-                raise ProjectError("请先打开或新建项目。")
+                raise ProjectError(tr("请先打开或新建项目。"))
             if key != active.last_page:
                 active.last_page = key
                 active.changed()
@@ -1423,7 +1424,7 @@ class ProjectSession:
             try:
                 path = _new_destination(Path(destination).expanduser())
                 if path == Path(snapshot["source_path"]).resolve():
-                    raise ProjectError("请将恢复副本保存到不同于原工程的位置或名称。")
+                    raise ProjectError(tr("请将恢复副本保存到不同于原工程的位置或名称。"))
                 files = self._workspace(path, rollback)
                 lock = self._lock(path, rollback)
                 with RecoveryStore(self._backend).restore(snapshot, path, files) as (original, before_publish):
@@ -1440,7 +1441,7 @@ class ProjectSession:
             except ProjectError:
                 raise
             except Exception as error:
-                raise ProjectError(f"无法恢复项目：{error}") from error
+                raise ProjectError(tr("无法恢复项目：{error}", error=error)) from error
 
     def close(self) -> None:
         with self._mutex:
@@ -1495,6 +1496,6 @@ class ProjectSession:
         try:
             lock = ProjectLock(path)
         except ProjectInUseError as error:
-            raise ProjectError(f"该项目已在另一个 MeteorCraft 会话中打开：{path}") from error
+            raise ProjectError(tr("该项目已在另一个 MeteorCraft 会话中打开：{path}", path=path)) from error
         rollback.callback(lock.close)
         return lock

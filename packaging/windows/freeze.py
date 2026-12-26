@@ -31,7 +31,7 @@ def assembly_file_version(version: str) -> str:
     return ".".join(map(str, parts))
 
 
-def write_launcher_assembly_info(recipe: Path, version: str) -> Path:
+def write_launcher_assembly_info(recipe: Path, version: str, label: str = "") -> Path:
     file_version = assembly_file_version(version)
     source = recipe / "LauncherAssemblyInfo.cs"
     source.write_text(
@@ -40,7 +40,7 @@ def write_launcher_assembly_info(recipe: Path, version: str) -> Path:
         '[assembly: AssemblyProduct("MeteorCraft")]\n'
         f'[assembly: AssemblyVersion("{file_version}")]\n'
         f'[assembly: AssemblyFileVersion("{file_version}")]\n'
-        f'[assembly: AssemblyInformationalVersion("{version}")]\n',
+        f'[assembly: AssemblyInformationalVersion("{label or version}")]\n',
         encoding="ascii",
     )
     return source
@@ -133,7 +133,7 @@ def render_windows_icon(svg, ico):
         raise ValueError(f"Empty Windows icon: {ico}")
 
 
-def freeze(destination):
+def freeze(destination, rc=None):
     destination.mkdir(parents=True, exist_ok=False)
     app = destination / "payload"
     def copy(source, target):
@@ -152,10 +152,11 @@ def freeze(destination):
         copy(REPO / name, destination / "recipe" / name)
     for name in ("freeze.py", "make_msi.py", "make_setup.py", "Launcher.cs", "Setup.cs", "README.md"):
         copy(RECIPE / name, destination / "recipe" / name)
-    assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
+    assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION, f"{VERSION}-rc{rc}" if rc else "")
     for pkg in ("meteor_align", "src/meteorcraft_ui"):
         for source in (REPO / pkg).rglob("*"):
-            if source.is_file() and source.suffix in {".py", ".svg"}:
+            if source.is_file() and (source.suffix in {".py", ".svg"}
+                                     or source.suffix == ".json" and source.parent.name == "locales"):
                 copy(source, app / source.relative_to(REPO))
     for name in ("assist_local_intake", "check_meteor_coverage", "meteorcraft_meteor_job", "meteorcraft_export_job"):
         copy(REPO / "scripts" / (name + ".py"), app / "scripts" / (name + ".py"))
@@ -233,7 +234,7 @@ def freeze(destination):
                     "assert codecs.cms_profile('srgb')\n"
                     "assert codecs.lzw_decode(codecs.lzw_encode(b'MeteorCraft')) == b'MeteorCraft'"],
                    cwd=app, check=True)
-    manifest = {"version": VERSION, "base_commit": subprocess.check_output(["git","rev-parse","HEAD"], cwd=REPO,text=True).strip(),
+    manifest = {"version": VERSION, **({"rc": rc} if rc else {}), "base_commit": subprocess.check_output(["git","rev-parse","HEAD"], cwd=REPO,text=True).strip(),
                 "wheels": {name: dist.version for name,dist in sorted(deps.items())}, "hugin_msi_sha256": HUGIN_SHA,
                 "files": {p.relative_to(destination).as_posix(): digest(p) for p in sorted(destination.rglob("*")) if p.is_file()}}
     manifest_file = destination / "manifest.json"
@@ -242,4 +243,10 @@ def freeze(destination):
 
 
 if __name__ == "__main__":
-    freeze(Path(sys.argv[1]).resolve())
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--rc", type=int, choices=range(1, 1000), metavar="N",
+                        help="Release candidate number: the build is named <version>-rcN with its own product ID")
+    args = parser.parse_args()
+    freeze(args.destination.resolve(), args.rc)

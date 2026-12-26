@@ -1,4 +1,5 @@
 """Output settings for the current panorama composition."""
+from meteor_align.i18n import tr
 from pathlib import Path
 import shutil
 
@@ -24,7 +25,7 @@ class StitchExportDialog(QDialog):
         self.work_parent = None
         self._background = QColor(DEFAULTS["background"])
         self._pair_plan = pair_plan
-        self.setWindowTitle("正式导出流星双图" if pair_plan else "导出全景图")
+        self.setWindowTitle(tr("正式导出流星双图") if pair_plan else tr("导出全景图"))
         self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
 
         layout = QVBoxLayout(self)
@@ -48,59 +49,59 @@ class StitchExportDialog(QDialog):
         number_font.setFamilies(["Cascadia Mono", "Consolas"])
 
         self.scale = QComboBox()
-        for label, percent in (("25%", 25), ("50%", 50), ("100%（原尺寸）", 100), ("自定义宽度", None)):
+        for label, percent in (("25%", 25), ("50%", 50), (tr("100%（原尺寸）"), 100), (tr("自定义宽度"), None)):
             self.scale.addItem(label, percent)
         self.scale.setCurrentIndex(self.scale.findData(DEFAULTS["percent"]))
-        self._add_row("输出比例", self.scale)
+        self._add_row(tr("输出比例"), self.scale)
 
         self.width_edit = QLineEdit(str(self._native_size[0]))
         self.width_edit.setFont(number_font)
-        self.width_edit.setAccessibleName("自定义宽度（像素）")
+        self.width_edit.setAccessibleName(tr("自定义宽度（像素）"))
         width_validator = QIntValidator(2, 2_147_483_647, self.width_edit)
         width_locale = QLocale.c()
         width_locale.setNumberOptions(QLocale.RejectGroupSeparator)
         width_validator.setLocale(width_locale)
         self.width_edit.setValidator(width_validator)
-        self._add_row("宽度（像素）", self.width_edit)
+        self._add_row(tr("宽度（像素）"), self.width_edit)
 
         self.dimensions = QLabel()
         self.dimensions.setFont(number_font)
-        self._add_row("输出尺寸", self.dimensions)
+        self._add_row(tr("输出尺寸"), self.dimensions)
         self.work_drive = QComboBox()
-        self.work_drive.addItem("跟随最终保存目录", None)
-        self.work_drive.addItem("选择其他工作目录…", "browse")
+        self.work_drive.addItem(tr("跟随最终保存目录"), None)
+        self.work_drive.addItem(tr("选择其他工作目录…"), "browse")
         self.work_drive.activated.connect(self._select_workspace)
-        self._add_row("临时工作盘", self.work_drive)
+        self._add_row(tr("临时工作盘"), self.work_drive)
         self.capacity_hint = QLabel()
         self.capacity_hint.setWordWrap(True)
-        self._add_row("工作空间", self.capacity_hint)
+        self._add_row(tr("工作空间"), self.capacity_hint)
 
         self.format = QComboBox()
-        for label, fmt in (("TIFF", "tiff"), ("PNG（8 位）", "png"), ("JPEG（8 位）", "jpeg")):
+        for label, fmt in (("TIFF", "tiff"), (tr("PNG（8 位）"), "png"), (tr("JPEG（8 位）"), "jpeg")):
             self.format.addItem(label, fmt)
         self.format.setCurrentIndex(self.format.findData(DEFAULTS["format"]))
-        self._add_row("文件格式", self.format)
+        self._add_row(tr("文件格式"), self.format)
 
         self.depth = QComboBox()
         for bits in (16, 8):
-            self.depth.addItem(f"{bits} 位", bits)
+            self.depth.addItem(tr("{bits} 位", bits=bits), bits)
         self.depth.setCurrentIndex(self.depth.findData(DEFAULTS["bits"]))
-        self._add_row("位深", self.depth)
+        self._add_row(tr("位深"), self.depth)
 
         self.color = QComboBox()
-        label = "与原片一致"
+        label = tr("与原片一致")
         if source_profile_name:
             name = source_profile_name.replace("Adobe RGB (1998)", "Adobe RGB 1998")
-            label += f"（{name}）"
+            label += tr("（{name}）", name=name)
         self.color.addItem(label, "source")
-        self.color.addItem("sRGB（网页与分享）", "srgb")
+        self.color.addItem(tr("sRGB（网页与分享）"), "srgb")
         self.color.setCurrentIndex(self.color.findData(DEFAULTS["color"]))
-        self._add_row("输出色彩空间", self.color)
+        self._add_row(tr("输出色彩空间"), self.color)
 
         self.acceleration = QComboBox()
-        self.acceleration.addItem("自动", "auto")
-        self.acceleration.addItem("仅 CPU", "cpu")
-        self._add_row("色彩转换加速", self.acceleration)
+        self.acceleration.addItem(tr("自动"), "auto")
+        self.acceleration.addItem(tr("仅 CPU"), "cpu")
+        self._add_row(tr("色彩转换加速"), self.acceleration)
 
         self.quality = QDoubleSpinBox()
         self.quality.setDecimals(0)
@@ -110,21 +111,21 @@ class StitchExportDialog(QDialog):
         self.quality.setRange(1, 100)
         self.quality.setValue(DEFAULTS["quality"])
         self.quality.setMinimumHeight(30)
-        self._add_row("JPEG 质量", self.quality)
+        self._add_row(tr("JPEG 质量"), self.quality)
 
         self.background_button = QPushButton()
         self.background_button.setFont(number_font)
         self.background_button.setAutoDefault(False)
         self.background_button.clicked.connect(self._choose_background)
         self._update_background()
-        self._add_row("透明区背景", self.background_button)
+        self._add_row(tr("透明区背景"), self.background_button)
 
         actions = QHBoxLayout()
         actions.addStretch()
-        cancel = QPushButton("取消")
+        cancel = QPushButton(tr("取消"))
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
-        self.next_button = QPushButton("选择保存位置…")
+        self.next_button = QPushButton(tr("选择保存位置…"))
         self.next_button.setProperty("role", "primary")
         self.next_button.setDefault(True)
         self.next_button.clicked.connect(self.accept)
@@ -137,8 +138,8 @@ class StitchExportDialog(QDialog):
                 field.setCurrentIndex(field.findData(value))
                 field.setEnabled(False)
             self.format.setItemText(self.format.currentIndex(), "BigTIFF · LZW")
-            self.next_button.setText("开始导出")
-            self._add_row("保存目录", QLabel(str(self._default_directory)))
+            self.next_button.setText(tr("开始导出"))
+            self._add_row(tr("保存目录"), QLabel(str(self._default_directory)))
 
         self.scale.currentIndexChanged.connect(self._update_size)
         self.scale.activated.connect(self._focus_custom_width)
@@ -168,7 +169,7 @@ class StitchExportDialog(QDialog):
     def _select_workspace(self, index):
         value = self.work_drive.itemData(index)
         if value == "browse":
-            folder = QFileDialog.getExistingDirectory(self, "选择正式导出临时工作目录",
+            folder = QFileDialog.getExistingDirectory(self, tr("选择正式导出临时工作目录"),
                                                       str(self.work_parent or self._default_directory or ""))
             if folder:
                 self.work_parent = Path(folder)
@@ -207,27 +208,27 @@ class StitchExportDialog(QDialog):
                         work, output = requirements(self._pair_plan, self.options())
                     else:
                         work, output = export_requirements(self._composition, self._native_size, self.options())
-                    summary = f"临时文件约 {work / 1e9:.2f} GB，输出预留 {output / 1e9:.2f} GB。"
+                    summary = tr("临时文件约 {v0:.2f} GB，输出预留 {v1:.2f} GB。", v0=work / 1000000000.0, v1=output / 1000000000.0)
                     directory = self.work_parent or self._default_directory
                     if directory:
                         free = shutil.disk_usage(directory).free
-                        summary += f"\n{'工作盘' if self.work_parent else '默认保存盘'}可用 {free / 1e9:.1f} GB。"
+                        summary += tr("\n{v0}可用 {v1:.1f} GB。", v0=tr('工作盘') if self.work_parent else tr('默认保存盘'), v1=free / 1000000000.0)
                     if self._pair_plan:
                         target = self._default_directory
                         shared = directory.stat().st_dev == target.stat().st_dev
                         target_free = free if shared else shutil.disk_usage(target).free
                         if not shared:
-                            summary += f" 保存盘可用 {target_free / 1e9:.1f} GB。"
+                            summary += tr(" 保存盘可用 {v0:.1f} GB。", v0=target_free / 1000000000.0)
                         reserve = 256 * 1024**2
                         if free < work + (output if shared else 0) + reserve or target_free < output + reserve:
-                            summary += "\n空间不足，请调整输出尺寸或工作盘。"
+                            summary += tr("\n空间不足，请调整输出尺寸或工作盘。")
                             self.next_button.setEnabled(False)
                     self.capacity_hint.setText(summary)
                 except (OSError, ValueError) as error:
                     self.capacity_hint.setText(str(error))
                     self.next_button.setEnabled(False)
         else:
-            self.dimensions.setText("请输入至少 2 像素的宽度")
+            self.dimensions.setText(tr("请输入至少 2 像素的宽度"))
         self._show_row(self.capacity_hint, valid and (self._pair_plan is not None or self._composition is not None))
 
     def _update_format(self):
@@ -245,11 +246,11 @@ class StitchExportDialog(QDialog):
         swatch.fill(self._background)
         self.background_button.setIcon(QIcon(swatch))
         self.background_button.setText(value + "…")
-        self.background_button.setAccessibleName(f"选择 JPEG 透明区背景颜色，当前 {value}")
+        self.background_button.setAccessibleName(tr("选择 JPEG 透明区背景颜色，当前 {value}", value=value))
 
     def _choose_background(self):
         selected = QColorDialog.getColor(
-            self._background, self, "选择 JPEG 背景颜色", QColorDialog.DontUseNativeDialog,
+            self._background, self, tr("选择 JPEG 背景颜色"), QColorDialog.DontUseNativeDialog,
         )
         if selected.isValid():
             self._background = selected

@@ -4,6 +4,7 @@ Solve RGB log-illumination, using within-source gradients across source seams.
 The resulting multiplicative field is sampled by all render sizes; original
 stars and edges are never replaced by the low resolution reference pixels.
 """
+from .i18n import tr
 import numpy as np
 from scipy.sparse import coo_matrix,diags
 from scipy.sparse.linalg import cg
@@ -11,7 +12,7 @@ from scipy.sparse.linalg import cg
 
 def solve(images,valid,owner,wrap=False,weights=None,reference=None):
     h,w=owner.shape;support=owner>=0;yy,xx=np.nonzero(support)
-    if len(xx)<32:return np.zeros((h,w,3),np.float32),dict(applied=False,reason='参考覆盖不足')
+    if len(xx)<32:return np.zeros((h,w,3),np.float32),dict(applied=False,reason=tr('参考覆盖不足'))
     index=np.full((h,w),-1,np.int32);index[yy,xx]=np.arange(len(xx))
     selected=np.zeros((h,w,3),np.float32);selected[yy,xx]=images[owner[yy,xx],yy,xx]
     if reference is not None:selected=np.asarray(reference,np.float32)
@@ -45,7 +46,7 @@ def solve(images,valid,owner,wrap=False,weights=None,reference=None):
     rhs=np.zeros((n,3));total_edges=0
     for (a,b),difference,seam in zip(edges,residuals,seams):
         np.add.at(rhs,a,difference);np.add.at(rhs,b,-difference);total_edges+=int(seam.sum())
-    if total_edges<8:return np.zeros((h,w,3),np.float32),dict(applied=False,reason='没有需要处理的有效接缝')
+    if total_edges<8:return np.zeros((h,w,3),np.float32),dict(applied=False,reason=tr('没有需要处理的有效接缝'))
     preconditioner=diags(1/matrix.diagonal());correction=np.zeros((n,3));converged=True
     for ch in range(3):
         correction[:,ch],info=cg(matrix,rhs[:,ch],M=preconditioner,rtol=1e-5,atol=1e-7,maxiter=500)

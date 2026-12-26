@@ -1,9 +1,10 @@
 """Output charts in the existing ICRS canvas contract; no source recalibration."""
+from .i18n import tr
 import numpy as np
 from .panorama import StereoCanvas
 from .catalog_solver import vectors
 
-LABELS={'equirectangular':'等距柱状展开','cylindrical':'圆柱投影','vertical_mercator':'纵向墨卡托','rectilinear':'直线投影','panini':'Panini 宽幅投影','fisheye':'等距鱼眼投影','cubemap':'高级：立方体六面展开'}
+LABELS={'equirectangular':tr('等距柱状展开'),'cylindrical':tr('圆柱投影'),'vertical_mercator':tr('纵向墨卡托'),'rectilinear':tr('直线投影'),'panini':tr('Panini 宽幅投影'),'fisheye':tr('等距鱼眼投影'),'cubemap':tr('高级：立方体六面展开')}
 LOCAL=('mercator','stereographic',*LABELS)
 SURROUND=('surround',*LOCAL)
 

@@ -1,4 +1,5 @@
 """Native-density local inspection from originals, not enlarged preview pixels."""
+from .i18n import tr
 from pathlib import Path
 import json
 import numpy as np,cv2,tifffile
@@ -25,7 +26,7 @@ def inspection_center(base, request):
     point = (base.sky_to_pixel_points([request['sky']])[0] if 'sky' in request
              else np.asarray(request['point'])*extent)
     if not np.isfinite(point).all() or np.any(point < -1.) or np.any(point > extent+1.):
-        raise ValueError('所选位置在正式输出画布之外')
+        raise ValueError(tr('所选位置在正式输出画布之外'))
     # An even-sized crop has its center between four output pixel centers.
     return np.floor(np.clip(point, 0, extent) - 255. + 1e-8) + 255.5
 

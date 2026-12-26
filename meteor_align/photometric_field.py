@@ -3,6 +3,7 @@
 Only shared low-frequency sky measurements are fitted. The gradient penalty
 keeps corrections smooth; image gradients, stars, masks and geometry are untouched.
 """
+from .i18n import tr
 import numpy as np
 from scipy.sparse import coo_matrix, vstack, eye
 from scipy.optimize import lsq_linear
@@ -28,7 +29,7 @@ def evaluate(field,xy):
 
 def fit(samples,valid,xy):
     n=len(samples);width=n*GRID*GRID
-    if n<2:return dict(status='skipped',reason='背景重叠不足',fields=[])
+    if n<2:return dict(status='skipped',reason=tr('背景重叠不足'),fields=[])
     rows=[];cols=[];vals=[];targets=[];held=[];edge_ids=[];pairs=[];row_weights=[]
     bb=[basis(p) for p in xy]
     for i in range(n):
@@ -44,7 +45,7 @@ def fit(samples,valid,xy):
                     rows.extend([row]*4);cols.extend((source*GRID*GRID+indices[index]).tolist());vals.extend((sign*weights[index]).tolist())
                 targets.append(np.log(np.maximum(samples[j][index],1e-6)/np.maximum(samples[i][index],1e-6)))
                 held.append(k%5==0);edge_ids.append(edge);row_weights.append(weight)
-    if not targets:return dict(status='skipped',reason='没有可用背景重叠',fields=[])
+    if not targets:return dict(status='skipped',reason=tr('没有可用背景重叠'),fields=[])
     A=coo_matrix((vals,(rows,cols)),shape=(len(targets),width)).tocsr()
     # Screened Poisson regularization on each source's background field. It
     # solves correction gradients, never replaces the real sky by a flat target.
@@ -64,7 +65,7 @@ def fit(samples,valid,xy):
             result=lsq_linear(matrix,np.r_[b[train,ch]*weights,np.zeros(L.shape[0]+width)],bounds=(-MAX_LOG_GAIN,MAX_LOG_GAIN),tol=1e-6,lsmr_tol=1e-6,max_iter=50)
             x[:,ch]=result.x;converged &= result.success
         residual=np.max(abs(A[train]@x-b[train]),1);weights=base*np.sqrt(np.minimum(1.,.035/np.maximum(residual,1e-9)))
-    if not converged:return dict(status='rejected',reason='梯度场求解未收敛',fields=[])
+    if not converged:return dict(status='rejected',reason=tr('梯度场求解未收敛'),fields=[])
     def checks(trial,mask,tolerance):
         prediction=A@trial;result=[]
         for edge,(i,j) in enumerate(pairs):
@@ -81,8 +82,8 @@ def fit(samples,valid,xy):
         from .photometric_acceptance import assess
         _,summary=assess([r['before'] for r in report],[r['after'] for r in report]);attempts.append(dict(strength=strength,**summary))
         if abs(trial).max()<=MAX_LOG_GAIN and accepted:chosen=trial;break
-    if chosen is None:return dict(status='rejected',reason='未找到安全背景补偿幅度',fields=[],attempts=attempts)
+    if chosen is None:return dict(status='rejected',reason=tr('未找到安全背景补偿幅度'),fields=[],attempts=attempts)
     accepted,report=checks(chosen,held,.003)
-    return dict(status='accepted' if accepted else 'rejected',reason='' if accepted else '独立背景样本验收变差',
+    return dict(status='accepted' if accepted else 'rejected',reason='' if accepted else tr('独立背景样本验收变差'),
                 fields=chosen.reshape(n,GRID,GRID,3).tolist() if accepted else [],checks=report,
                 max_log_gain=float(abs(chosen).max()),method='source-space screened gradient background fusion')

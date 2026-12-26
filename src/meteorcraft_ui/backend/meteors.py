@@ -1,5 +1,6 @@
 """Bridge the existing bright-trail and astrometry backends to the new workflow."""
 
+from meteor_align.i18n import tr
 import copy
 import re
 from pathlib import Path
@@ -22,13 +23,13 @@ _EDGE = 1600
 def _points(value):
     points = np.asarray(value, dtype=np.float64)
     if points.ndim != 2 or points.shape[1:] != (2,) or len(points) < 3 or not np.isfinite(points).all():
-        raise ValueError("流星选区坐标无效。")
+        raise ValueError(tr("流星选区坐标无效。"))
     return points
 
 
 def _size(value):
     if not isinstance(value, list) or len(value) != 2 or any(type(n) is not int or n <= 0 for n in value):
-        raise ValueError("流星图像尺寸无效。")
+        raise ValueError(tr("流星图像尺寸无效。"))
     return value
 
 
@@ -63,21 +64,21 @@ class MeteorBackend:
         identities = input_identities({"sources": selected})
         try:
             if cancelled():
-                raise InterruptedError("流星任务已取消。")
+                raise InterruptedError(tr("流星任务已取消。"))
             if kind == "meteor_detect":
                 return self._launch(request, identities)
             if kind == "meteor_adopt":
                 record, items = self._adopt(request, progress, cancelled)
                 values = {"_review": record, "items": items}
-                message = "已采用当前流星选区。"
+                message = tr("已采用当前流星选区。")
             else:
                 pixels, record = self._preview(request, progress, cancelled)
                 values = {**record, "record": record, "pixels": pixels}
-                message = "天空遮罩尚未就绪，当前仅显示底图。" if record.get("base_only") else "流星预览已更新。"
+                message = tr("天空遮罩尚未就绪，当前仅显示底图。") if record.get("base_only") else tr("流星预览已更新。")
             if cancelled():
-                raise InterruptedError("流星任务已取消。")
+                raise InterruptedError(tr("流星任务已取消。"))
             if not inputs_current(identities):
-                raise ValueError("任务期间流星素材已变化，请重试。")
+                raise ValueError(tr("任务期间流星素材已变化，请重试。"))
             return _result(kind, "completed", message, _inputs=identities, **values)
         except InterruptedError as error:
             return _result(kind, "cancelled", str(error), _inputs=identities)
@@ -90,7 +91,7 @@ class MeteorBackend:
         sources = snapshot["sources"]
         ids = [item["id"] for item in sources]
         if len(set(name.casefold() for name in ids)) != len(ids) or not all(_safe_windows_filename(name) for name in ids):
-            raise ValueError("流星素材编号重复或包含 Windows 不支持的文件名字符。")
+            raise ValueError(tr("流星素材编号重复或包含 Windows 不支持的文件名字符。"))
         output = self.preparation._output(request)
         # The isolated detector may change polygons and astrometry. Only the
         # validated review fields will be used to update the live project.
@@ -113,7 +114,7 @@ class MeteorBackend:
         self.project.save_project(data, project)
         program, arguments = self.runtime.worker_command(["meteorcraft_meteor_job.py", str(data), str(output)])
         return _result(
-            kind, "launch", "流星候选检测已准备。", output=str(output),
+            kind, "launch", tr("流星候选检测已准备。"), output=str(output),
             process={"program": program, "arguments": arguments, "working_directory": str(self.root),
                      "environment": {"METEOR_PROJECT_DATA": str(output.parent.parent), "PYTHONUTF8": "1"}},
             _inputs=identities,
@@ -123,26 +124,26 @@ class MeteorBackend:
         kind = request["kind"]
         identities = launch.get("_inputs", {})
         if cancelled:
-            return _result(kind, "cancelled", "流星检测已取消。", _inputs=identities)
+            return _result(kind, "cancelled", tr("流星检测已取消。"), _inputs=identities)
         try:
             expected = request["files_dir"] / "outputs"
             output = Path(launch["output"])
             if output.parent != expected or not output.name.startswith(kind + "-"):
-                raise ValueError("流星任务目录与当前工程不一致。")
+                raise ValueError(tr("流星任务目录与当前工程不一致。"))
             for directory in (expected.parent, expected, output):
                 _plain_path(directory)
             job_path = output / "job.json"
             job = _json(_contained_path(output, job_path)) if job_path.is_file() else {}
             if exit_code != 0 or job.get("status") != "completed":
-                raise ValueError(job.get("error") or f"流星检测未完成（退出码 {exit_code}）。")
+                raise ValueError(job.get("error") or tr("流星检测未完成（退出码 {exit_code}）。", exit_code=exit_code))
             if not inputs_current(identities):
-                raise ValueError("检测期间流星素材已变化，请重试。")
+                raise ValueError(tr("检测期间流星素材已变化，请重试。"))
             published = _json(_contained_path(output, "project.json"))
             frames, items = self._review_frames(request, published)
             if not inputs_current(identities):
-                raise ValueError("核验期间流星素材已变化，请重试。")
+                raise ValueError(tr("核验期间流星素材已变化，请重试。"))
             record = dict(version=1, status="ready", frames=frames, binding=request["binding"])
-            return _result(kind, "completed", "流星候选检测已结束，请逐项检查。", items=items,
+            return _result(kind, "completed", tr("流星候选检测已结束，请逐项检查。"), items=items,
                            _review=record, _inputs=identities)
         except Exception as error:
             return _result(kind, "failed", str(error), _inputs=identities)
@@ -154,14 +155,14 @@ class MeteorBackend:
         if published.get("reference") != snapshot["reference"] or [
             (s["id"], s["path"]) for s in output_items
         ] != [(s["id"], s["path"]) for s in sources]:
-            raise ValueError("检测结果与参与素材名单不一致。")
+            raise ValueError(tr("检测结果与参与素材名单不一致。"))
         mapper = self.astrometry.mapping_factory(snapshot)
         frames = {}
         items = []
         for source, item in zip(sources, output_items):
             raw = mapping(item.get("meteor_detection"))
             if raw.get("status") not in ("failed", "no_candidates", "candidates"):
-                raise ValueError("有参与素材缺少检测结果，请重试。")
+                raise ValueError(tr("有参与素材缺少检测结果，请重试。"))
             prior = mapping(mapping(request["review"].get("frames")).get(source["id"]))
             frame = self._frame(source, raw, item, mapper, prior)
             frames[source["id"]] = frame
@@ -174,7 +175,7 @@ class MeteorBackend:
         frame = {**selection_parameters(source), "candidates": []}
         frame.update({key: prior[key] for key in ("expansion_px", "feather_px") if key in prior})
         if raw["status"] == "failed":
-            error = raw.get("error") or "检测失败。"
+            error = raw.get("error") or tr("检测失败。")
             failure_stage = "detect"
             try:
                 with tifffile.TiffFile(source["path"]) as file:
@@ -183,14 +184,14 @@ class MeteorBackend:
                     self.pixels.read_pixels(source["path"])
             except Exception as failure:
                 failure_stage, error = "read", str(failure)
-            return {**frame, "status": "failed", "label": "读取失败" if failure_stage == "read" else "检测失败",
+            return {**frame, "status": "failed", "label": tr("读取失败") if failure_stage == "read" else tr("检测失败"),
                     "failure_stage": failure_stage, "error": error}
         size = _size(raw["size"])
         if raw.get("input_signature") != self.project.signature(source["path"]) or raw.get("version") != self.detect.VERSION:
-            raise ValueError("检测结果与当前原片或检测版本不一致。")
+            raise ValueError(tr("检测结果与当前原片或检测版本不一致。"))
         candidates = raw["candidates"]
         if not isinstance(candidates, list) or len(candidates) > 80 or bool(candidates) != (raw["status"] == "candidates"):
-            raise ValueError("流星候选记录无效。")
+            raise ValueError(tr("流星候选记录无效。"))
         frame.update(status="candidates" if candidates else "none", source_size=size,
                      crowded=raw.get("crowded") is True, label=raw["label"],
                      input_signature=raw["input_signature"])
@@ -204,7 +205,7 @@ class MeteorBackend:
                 not _CANDIDATE_ID.fullmatch(key) or any(other["id"] == key for other in frame["candidates"])
                 or (points < 0).any() or (points > np.asarray(size) - 1).any()
             ):
-                raise ValueError("流星候选编号或范围无效。")
+                raise ValueError(tr("流星候选编号或范围无效。"))
             previous = old.get(key, {})
             status = previous["status"] if previous.get("polygon") == c["polygon"] else "pending"
             frame["candidates"].append({
@@ -236,7 +237,7 @@ class MeteorBackend:
 
     def _check_model(self, source, model):
         if source["content_role"] == "ground":
-            raise ValueError("素材已确认为纯地景，候选不能用作天空流星。")
+            raise ValueError(tr("素材已确认为纯地景，候选不能用作天空流星。"))
         self.preparation._check_model(source, model)
 
     def _sky_mask(self, source, model):
@@ -254,7 +255,7 @@ class MeteorBackend:
             bottom = min(top + 128, height)
             rows = np.arange(top, bottom) * sky.shape[0] // height
             if np.any(mask[top:bottom] & (sky[rows[:, None], columns] == 0)):
-                raise ValueError("流星选区或外扩覆盖了已排除的天空边缘／地景区域。")
+                raise ValueError(tr("流星选区或外扩覆盖了已排除的天空边缘／地景区域。"))
 
     @staticmethod
     def _mapped(transform, polygon):
@@ -262,7 +263,7 @@ class MeteorBackend:
         mapped = _points(transform.forward(points))
         recovered = _points(transform.inverse(mapped))
         if np.linalg.norm(recovered - points, axis=1).max() > 2:
-            raise ValueError("流星选区天球映射往返误差超过 2 像素。")
+            raise ValueError(tr("流星选区天球映射往返误差超过 2 像素。"))
         return mapped.tolist()
 
     def _adopt(self, request, progress, cancelled):
@@ -273,7 +274,7 @@ class MeteorBackend:
         items = []
         for index, source in enumerate(sources, 1):
             if cancelled():
-                raise InterruptedError("流星选区采用已取消。")
+                raise InterruptedError(tr("流星选区采用已取消。"))
             frame = review["frames"][source["id"]]
             selected = [c for c in frame["candidates"] if c["status"] == "accepted"]
             if selected:
@@ -290,13 +291,13 @@ class MeteorBackend:
                 )
                 for candidate, area in zip(selected, coverage):
                     if area["status"] not in ("inside", "clipped"):
-                        raise ValueError(f'{source["id"]} {candidate["id"]}：{area.get("reason") or area["label"]}。')
+                        raise ValueError(tr("{v0} {v1}：{v2}。", v0=source['id'], v1=candidate['id'], v2=area.get('reason') or area['label']))
                     candidate["mapped_polygon"] = self._mapped(transform, candidate["polygon"])
                     candidate["coverage"] = area
                     candidate["applied"] = True
-            message = f"采用 {len(selected)} 个流星选区。"
+            message = tr("采用 {v0} 个流星选区。", v0=len(selected))
             items.append(_row(source, "applied" if selected else frame["status"], message))
-            progress(index, len(sources), f'{source["id"]}：{message}')
+            progress(index, len(sources), tr("{v0}：{message}", v0=source['id'], message=message))
         review["status"] = "applied"
         return review, items
 
@@ -306,16 +307,16 @@ class MeteorBackend:
             from meteor_align.stitch_meteor_layer import preview_composite
             from meteor_align import target_sky
             if not target_sky.matches(snapshot):
-                raise ValueError("当前底图尚无有效天空遮罩。请生成或导入天空遮罩后重试。")
-            progress(0, 1, "正在合成整组已保留的流星。")
+                raise ValueError(tr("当前底图尚无有效天空遮罩。请生成或导入天空遮罩后重试。"))
+            progress(0, 1, tr("正在合成整组已保留的流星。"))
             occluded, outside = [], []
             pixels = preview_composite(snapshot, cancelled, occluded=occluded, outside=outside)
-            progress(1, 1, "整组合成预览已生成。")
+            progress(1, 1, tr("整组合成预览已生成。"))
             return pixels, {**options, "source_size": list(snapshot["meteorcraft_ui"]["selected_reference"]["size"]),
                             "occluded": occluded, "outside": outside}
         source = next((s for s in snapshot["sources"] if s["id"] == options["source_id"]), None)
         if source is None:
-            raise ValueError("该素材未参与当前流星处理。")
+            raise ValueError(tr("该素材未参与当前流星处理。"))
         frame = mapping(mapping(request["review"].get("frames")).get(source["id"]))
         current = request["review"].get("status") != "stale"
         candidates = frame.get("candidates", []) if current or options["view"] == "source" else []
@@ -323,12 +324,12 @@ class MeteorBackend:
         manual = source.get("polygons", [])
         index = manual_index(options["candidate_id"])
         if index is not None and index >= len(manual):
-            raise ValueError("人工选区已变化，请重新选择。")
+            raise ValueError(tr("人工选区已变化，请重新选择。"))
         if index is None and options["candidate_id"] and selected is None:
-            raise ValueError("流星候选已变化，请重新选择。")
+            raise ValueError(tr("流星候选已变化，请重新选择。"))
         view = options["view"]
         record = dict(options)
-        progress(0, 1, "正在读取真实影像预览。")
+        progress(0, 1, tr("正在读取真实影像预览。"))
         if view == "source":
             record["signature"] = self.project.signature(source["path"])
             pixels = self.pixels.read_pixels(source["path"])
@@ -347,7 +348,7 @@ class MeteorBackend:
                 model = None if frame.get("alignment_error") else frame.get("astrometry")
                 source_size = frame.get("source_size")
             if not model or not polygons:
-                raise ValueError("当前素材没有可用于天球预览的定位选区。")
+                raise ValueError(tr("当前素材没有可用于天球预览的定位选区。"))
             self._check_model(source, model)
             self._check_sky_region(self._sky_mask(source, model), source_size, polygons,
                                    selection_parameters(settings))
@@ -355,13 +356,13 @@ class MeteorBackend:
             size = [transform.target.image_width_px, transform.target.image_height_px]
             color, opacity = self._aligned(source, transform, size, settings, polygons, cancelled)
             if not opacity.any():
-                raise ValueError("该选区没有落入当前底图的可见预览像素。")
+                raise ValueError(tr("该选区没有落入当前底图的可见预览像素。"))
             rgb = self._display_rgba(color, opacity)
         else:
             rgb, size = self._composite(request, progress, cancelled)
         if cancelled():
-            raise InterruptedError("流星预览已取消。")
-        progress(1, 1, "流星预览已生成。")
+            raise InterruptedError(tr("流星预览已取消。"))
+        progress(1, 1, tr("流星预览已生成。"))
         return np.ascontiguousarray(rgb), {**record, "source_size": size}
 
     def _composite(self, request, progress, cancelled):
@@ -396,7 +397,7 @@ class MeteorBackend:
         sources = snapshot["sources"]
         for index, source in enumerate(sources, 1):
             if cancelled():
-                raise InterruptedError("流星预览已取消。")
+                raise InterruptedError(tr("流星预览已取消。"))
             frame = mapping(frames.get(source["id"]))
             manual = source.get("polygons", [])
             automatic = [c["polygon"] for c in frame.get("candidates", []) if c["status"] == "accepted"]
@@ -404,7 +405,7 @@ class MeteorBackend:
                 continue
             if manual:
                 check_selection_signature(source, self.project.signature)
-            progress(index - 1, len(sources), f'{source["id"]}：正在合成保留选区。')
+            progress(index - 1, len(sources), tr("{v0}：正在合成保留选区。", v0=source['id']))
             source_size, source_encoding = self.image_info(source["path"])
             manual_model = source.get("astrometry") or (frame.get("astrometry") if review_status == "applied" else None)
             sections = [(source, manual, manual_model),
@@ -413,7 +414,7 @@ class MeteorBackend:
                 if not polygons:
                     continue
                 if not astrometry:
-                    raise ValueError(f'{source["id"]} 的保留选区缺少可靠定位，无法完成合成预览。')
+                    raise ValueError(tr("{v0} 的保留选区缺少可靠定位，无法完成合成预览。", v0=source['id']))
                 self._check_model(source, astrometry)
                 self._check_sky_region(self._sky_mask(source, astrometry), source_size, polygons,
                                        selection_parameters(parameters))
@@ -448,7 +449,7 @@ class MeteorBackend:
         opacity = np.zeros((height, width), np.float32)
         for top in range(0, height, 32):
             if cancelled():
-                raise InterruptedError("流星预览已取消。")
+                raise InterruptedError(tr("流星预览已取消。"))
             bottom = min(top + 32, height)
             yy, xx = np.mgrid[top:bottom, :width]
             points = np.column_stack(((xx.ravel() + .5) * size[0] / width - .5,

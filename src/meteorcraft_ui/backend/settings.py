@@ -1,5 +1,6 @@
 """Expose the verified backend's runtime settings and confirmed cleanup."""
 
+from meteor_align.i18n import tr
 from pathlib import Path
 
 from .. import __version__
@@ -26,22 +27,21 @@ class SettingsBackend:
 
     def save(self, patch):
         if not isinstance(patch, dict) or set(patch) - self.storage.EDITABLE_SETTINGS:
-            raise ValueError("无法识别或修改该设置。")
+            raise ValueError(tr("无法识别或修改该设置。"))
         return self._describe(self.storage.save_config(patch))
 
     def diagnostic_log(self, destination):
         if Path(destination).resolve().is_relative_to(self.storage.logs_dir()):
-            raise ValueError("请选择软件日志目录之外的保存位置。")
+            raise ValueError(tr("请选择软件日志目录之外的保存位置。"))
         body = self.storage.recent_software_log()
         return (
-            f"MeteorCraft {__version__} 软件诊断日志\n"
-            "仅含近期软件运行记录，不包含工程文件或照片。错误信息可能含本地路径，请在分享前检查。\n\n"
-            + (body or "暂无可导出的软件运行记录。\n")
+            tr("MeteorCraft {__version__} 软件诊断日志\n仅含近期软件运行记录，不包含工程文件或照片。错误信息可能含本地路径，请在分享前检查。\n\n", __version__=__version__)
+            + (body or tr("暂无可导出的软件运行记录。\n"))
         )
 
     def _validate_kind(self, kind):
         if kind not in self.storage.CACHE_FOLDERS:
-            raise ValueError("无法识别存储类型。")
+            raise ValueError(tr("无法识别存储类型。"))
 
     def usage(self, kind):
         self._validate_kind(kind)

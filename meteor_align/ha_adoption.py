@@ -1,4 +1,5 @@
 """An adopted Hα screen-gain plane lives on the native panorama pixel grid."""
+from .i18n import tr
 import numpy as np
 import tifffile
 
@@ -19,14 +20,14 @@ def active_effect(project):
         return None
     if is_recipe(effect):
         if reference_binding(effect["panorama"]) != effect["reference"]:
-            raise ValueError("已保存的 Hα 配方与采用的底图不匹配。")
+            raise ValueError(tr("已保存的 Hα 配方与采用的底图不匹配。"))
         owner = record.get("preview_ownership")
         if owner and owner != effect["panorama"].get("preview_ownership"):
-            raise ValueError("已采用的 Hα 接缝发生变化，请重新配准并采用。")
+            raise ValueError(tr("已采用的 Hα 接缝发生变化，请重新配准并采用。"))
         if effect.get("sky_mask") and effect["sky_mask"].get("digest") != (metadata.get("target_sky_mask") or {}).get("digest"):
-            raise ValueError("工程天空遮罩已变化，请重新采用 Hα。")
+            raise ValueError(tr("工程天空遮罩已变化，请重新采用 Hα。"))
     if any(signature(stamp[0]) != stamp for stamp in effect_inputs(effect)):
-        raise ValueError("已采用的 Hα 星云层发生变化，请重新采用或恢复原始底图。")
+        raise ValueError(tr("已采用的 Hα 星云层发生变化，请重新采用或恢复原始底图。"))
     return effect
 
 
@@ -52,7 +53,7 @@ def enhanced(base, effect, bounds, transform=None):
     plane = tifffile.memmap(effect["plane"][0], mode="r")
     try:
         if plane.dtype != np.uint16 or plane.shape != tuple(reversed(effect["size"])):
-            raise ValueError("已采用的 Hα 星云层尺寸或位深无效。")
+            raise ValueError(tr("已采用的 Hα 星云层尺寸或位深无效。"))
         pitch, offset = transform if transform is not None else (1., (0., 0.))
         native_pitch, native_offset = effect["grid"]
         left, top, right, bottom = bounds
@@ -85,7 +86,7 @@ def enhance_reference_preview(pixels, project, cancelled):
     result = np.empty_like(pixels)
     for top in range(0, height, 128):
         if cancelled():
-            raise InterruptedError("已取消底图预览。")
+            raise InterruptedError(tr("已取消底图预览。"))
         bottom = min(top + 128, height)
         result[top:bottom] = enhanced(pixels[top:bottom], effect, (0, top, width, bottom))
     return result

@@ -1,4 +1,5 @@
 """Star measurements and camera orientation for an adopted panorama."""
+from .i18n import tr
 import math
 
 import cv2
@@ -15,7 +16,7 @@ from .image_input import read_image
 
 def check(cancelled):
     if cancelled():
-        raise InterruptedError("星点对齐已停止。")
+        raise InterruptedError(tr("星点对齐已停止。"))
 
 
 def peaks(path, *, sky_disk=None, limit=500, upper=False):
@@ -137,7 +138,7 @@ def identify(rays, cancelled, *, windows=12):
                 if not reserved.any():
                     return idx[hits], world, rotation(rays[idx[hits]], world)
                 active = active[~np.isin(active, hits[reserved])]
-    raise ValueError("未能可靠识别重叠星场，请补选同名星。")
+    raise ValueError(tr("未能可靠识别重叠星场，请补选同名星。"))
 
 
 def camera_rays(points, size, kind, focal, params):
@@ -223,7 +224,7 @@ def solve_photo(path, cancelled, *, measurements=None):
     points,size = (peaks(path, sky_disk=(.495,.49,.34) if square else None, upper=not square)
                    if measurements is None else measurements)
     if len(points) < 12:
-        raise ValueError("素材可辨星点不足，请在重叠天空补选同名星。")
+        raise ValueError(tr("素材可辨星点不足，请在重叠天空补选同名星。"))
     trials = _camera_trials(w, h, square, equivalent)
     catalog = engine().star_table[:,2:5].astype(float)
     tree = cKDTree(catalog)
@@ -253,4 +254,4 @@ def solve_photo(path, cancelled, *, measurements=None):
         if good.sum()>=16 and monotone(points[good],size,kind,focal,params):
             model=dict(size=size.tolist(),kind=kind,focal=float(focal),params=params.tolist(),orientation=orient.tolist())
             return model,points,tree.query(sky)[1]
-    raise ValueError("未找到可靠的镜头与星空朝向，请在重叠天空补选同名星。")
+    raise ValueError(tr("未找到可靠的镜头与星空朝向，请在重叠天空补选同名星。"))

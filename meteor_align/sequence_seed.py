@@ -1,4 +1,5 @@
 """Infer bounded capture-sequence hypotheses; only independent stars can accept them."""
+from .i18n import tr
 import numpy as np
 import cv2
 from scipy.spatial.transform import Rotation
@@ -45,13 +46,13 @@ def refine(solver,path,rotation,reference_record,reference_path):
     """Translation voting supplies an initial catalog homography, never a solution."""
     image=read_image(path);h,w=image.shape[:2]
     points=processed_star_points(image,solver.sky_mask,max_stars=1200);del image
-    if len(points)<35:raise ValueError('序列候选缺少可用星点')
+    if len(points)<35:raise ValueError(tr('序列候选缺少可用星点'))
     profile=bound_model(reference_record,reference_path).camera_calibration_profile
     rays=solver.catalog_vectors@rotation.T;ids=np.flatnonzero(rays[:,2]>.7)
     pred=profile.camera_ray_to_pixel_points(rays[ids]);margin=min(w,h)*.2
     good=np.isfinite(pred).all(axis=1)&(pred[:,0]>-margin)&(pred[:,0]<w+margin)&(pred[:,1]>-margin)&(pred[:,1]<h+margin)
     ids=ids[good];pred=pred[good]
-    if len(ids)<35:raise ValueError('序列候选覆盖的星表点不足')
+    if len(ids)<35:raise ValueError(tr('序列候选覆盖的星表点不足'))
     cell=max(w,h)/500;bins_count=int(np.ceil(2*margin/cell))+1
     delta=(points[:,None,:]-pred[None,:,:]).reshape(-1,2);delta=delta[(abs(delta)<margin).all(axis=1)]
     bins=np.floor((delta+margin)/cell).astype(int);hist=np.zeros((bins_count,bins_count),np.float32)
@@ -71,5 +72,5 @@ def refine(solver,path,rotation,reference_record,reference_path):
         if keep.sum()<35:continue
         H,inside=cv2.findHomography(xy[keep],points[near[keep]],cv2.RANSAC,cell)
         if H is not None and inside.sum()>=35 and (best is None or inside.sum()>best[0]):best=(int(inside.sum()),H)
-    if best is None:raise ValueError('序列候选未找到可靠星表对应')
+    if best is None:raise ValueError(tr('序列候选未找到可靠星表对应'))
     return center,best[1]

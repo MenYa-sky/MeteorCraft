@@ -1,5 +1,6 @@
 """Preflight, preview, and stage image deliveries for GUI publication."""
 
+from meteor_align.i18n import tr
 from datetime import datetime
 import hashlib
 import json
@@ -34,7 +35,7 @@ def mask_spec(path, size):
                 or unit is None or int(unit.value) != 2
                 or not spans or len(page.dataoffsets) != len(page.databytecounts)
                 or any(start <= 0 or count <= 0 or start + count > file_size for start, count in spans)):
-            raise ValueError("蒙版须为与天球流星合并层等尺寸的 16 位灰度 TIFF。")
+            raise ValueError(tr("蒙版须为与天球流星合并层等尺寸的 16 位灰度 TIFF。"))
 
 
 def tiff_spec(path, final, size):
@@ -52,7 +53,7 @@ def tiff_spec(path, final, size):
                 or unit is None or int(unit.value) != 2 or encoding != "srgb"
                 or not spans or len(page.dataoffsets) != len(page.databytecounts)
                 or any(start <= 0 or count <= 0 or start + count > file_size for start, count in spans)):
-            raise ValueError(f"TIFF 规格与正式 16 位、300 DPI、直通 Alpha 和色彩要求不符：{path.name}")
+            raise ValueError(tr("TIFF 规格与正式 16 位、300 DPI、直通 Alpha 和色彩要求不符：{v0}", v0=path.name))
     return encoding
 
 
@@ -62,7 +63,7 @@ def _issue(code, message, target=None, **details):
 
 def _cancel(cancelled):
     if cancelled():
-        raise InterruptedError("导出任务已停止，未发布成品。")
+        raise InterruptedError(tr("导出任务已停止，未发布成品。"))
 
 
 def _identity(path):
@@ -73,12 +74,12 @@ def _identity(path):
 def _delivery_parent(request, persistent_path):
     value = request["export_settings"]["output_directory"]
     if not value:
-        raise ValueError("请选择输出目录。")
+        raise ValueError(tr("请选择输出目录。"))
     path = _plain_path(Path(value).resolve(strict=True))
     persistent_path(path)
     data = request["files_dir"]
     if not path.is_dir() or path.is_relative_to(data):
-        raise ValueError("请选择工程配套目录之外的输出文件夹。")
+        raise ValueError(tr("请选择工程配套目录之外的输出文件夹。"))
     return path
 
 
@@ -98,7 +99,7 @@ class ExportBackend:
         try:
             _cancel(cancelled)
             done, total = (1, 100) if kind == "export_run" else (0, 0)
-            progress(done, total, "正在核对正式导出输入与画布。")
+            progress(done, total, tr("正在核对正式导出输入与画布。"))
             if request.get("ha") and (request.get("ha_only") or any(
                     request["export_settings"].get(k) for k in HA_OUTPUTS)):
                 from . import ha_delivery
@@ -107,7 +108,7 @@ class ExportBackend:
                 return self._stitch_group(request, progress, cancelled)
             report, project, dependencies = self._inspect(request, cancelled)
             if dependencies and not signatures_current(dependencies, self.signature):
-                raise ValueError("检查期间输入已变化，请重新检查。")
+                raise ValueError(tr("检查期间输入已变化，请重新检查。"))
             _cancel(cancelled)
             values = {"inspection": report, "_verified_dependencies": dependencies}
             if kind == "export_inspect":
@@ -116,9 +117,9 @@ class ExportBackend:
                 pixels, size = self._preview(request, report, project, cancelled)
                 record = dict(route=report["route"], view=request["view"], source_size=size)
                 if not signatures_current(dependencies, self.signature):
-                    raise ValueError("预览期间输入已变化，请重新检查。")
+                    raise ValueError(tr("预览期间输入已变化，请重新检查。"))
                 _cancel(cancelled)
-                return _result(kind, "completed", "已生成导出预览。", **record, record=record, pixels=pixels, **values)
+                return _result(kind, "completed", tr("已生成导出预览。"), **record, record=record, pixels=pixels, **values)
             if kind == "export_run" and report["can_export"]:
                 return self._launch(request, report, project, dependencies, cancelled)
             return _result(kind, "failed", report["message"], **values)
@@ -153,9 +154,9 @@ class ExportBackend:
                 deps.extend(row["binding"][1] for row in project["sources"] if row.get("binding") and
                             any(c.get("decision")=="accepted" for c in (row.get("stitch_alignment") or {}).get("candidates",())))
             else:
-                raise ValueError("工程底图暂不支持范围检查视图。")
+                raise ValueError(tr("工程底图暂不支持范围检查视图。"))
             view = dict(route="B", view=mode, source_size=list(record["size"]))
-            return _result(kind, "completed", "整组合成预览已生成。", **view, record=view,
+            return _result(kind, "completed", tr("整组合成预览已生成。"), **view, record=view,
                            pixels=pixels, _verified_dependencies=deps)
         options = normalize({key: settings[key] for key in ("percent", "width", "bits")})
         size_dir = self.storage.cache_dir("export-size")
@@ -170,7 +171,7 @@ class ExportBackend:
                 item["bits"] = options["bits"]
             report.update(size=size, items=items, enabled_count=sum(len(row[2]) for row in plan.sources))
             parent = _delivery_parent(request, self.storage.persistent_path)
-            report.update(can_export=True, message="已就绪。")
+            report.update(can_export=True, message=tr("已就绪。"))
         except (OSError, ValueError) as error:
             report["message"] = str(error)
         values = dict(inspection=report, _verified_dependencies=deps)
@@ -180,24 +181,24 @@ class ExportBackend:
         folder = formal.export_pair(plan, options, parent, None, ExportProgress(progress),
                                     cancelled, include_base=settings["include_base"], stage_only=True,
                                     **({"rendered_base": request["_rendered_base"]} if "_rendered_base" in request else {}))
-        progress(99, 100, "正在核验并发布导出文件。")
+        progress(99, 100, tr("正在核验并发布导出文件。"))
         names = {"meteors": "流星透明层.tif", "composite": "流星合成图.tif", "base": "全景底图.tif"}
         files = [{**item, "filename": names[item["key"]], "signature": self.signature(folder / names[item["key"]])}
                  for item in items]
-        return _result(kind, "completed", "已读回核验 TIFF。", staging_directory=str(folder),
+        return _result(kind, "completed", tr("已读回核验 TIFF。"), staging_directory=str(folder),
                        _files=files, **values)
 
     def _inspect(self, request, cancelled):
         settings = request["export_settings"]
         if settings.get("route") != "B":
-            raise ValueError("无法识别导出方式。")
+            raise ValueError(tr("无法识别导出方式。"))
         report = dict(route="B", enabled_count=0, boundary_count=0, issues=[], ranges=[],
                       can_preview=False, can_export=False, navigation=None)
         project, dependencies, size, minimum = None, [], None, None
         try:
             project, dependencies, size, minimum = self._meteor_inputs(request, report, cancelled)
             if size and size[0] * size[1] * 8 >= 4_000_000_000:
-                report["issues"].append(_issue("tiff_limit", "当前画布超出普通 TIFF 文件大小限制，请降低尺寸。"))
+                report["issues"].append(_issue("tiff_limit", tr("当前画布超出普通 TIFF 文件大小限制，请降低尺寸。")))
         except (ValueError, OSError, TypeError, KeyError, IndexError) as error:
             report["issues"].append(_issue("input", str(error), "panorama"))
         _cancel(cancelled)
@@ -211,7 +212,7 @@ class ExportBackend:
         report.update(items=output_items("B", size, meteor_layer_only=layer_only),
                       size=size, minimum_long_short=minimum,
                       can_export=error is None, navigation=error["target"] if error else None,
-                      message=error["message"] if error else "导出条件已满足。")
+                      message=error["message"] if error else tr("导出条件已满足。"))
         return report, project, dependencies
 
     def _source_signatures(self, source):
@@ -220,14 +221,14 @@ class ExportBackend:
     def _meteor_inputs(self, request, report, cancelled):
         adopted = request["adoption"]
         if not request["valid_base"] or not adopted.get("selected"):
-            raise ValueError("请先选择外部 TIFF 和匹配的天球模型作为共同底图。")
+            raise ValueError(tr("请先选择外部 TIFF 和匹配的天球模型作为共同底图。"))
         snapshot = request["snapshot"]
         reference = Path(snapshot["reference"])
         size, _ = self.final.image_info(reference, allow_alpha=True)
         deps = [adopted["image_signature"], *adopted["dependencies"]]
         if (str(reference) != adopted["image"] or self.signature(reference) != adopted["image_signature"]
                 or size != adopted["size"] or not signatures_current(deps, self.signature)):
-            raise ValueError("共同底图或模型已变化，请重新选择。")
+            raise ValueError(tr("共同底图或模型已变化，请重新选择。"))
         minimum = [2, 2]
         project = {**snapshot, "sources": []}
         from meteor_align.ha_adoption import effect_inputs, active_effect
@@ -240,11 +241,12 @@ class ExportBackend:
             candidate.get("status") == "accepted" for frame in mapping(review.get("frames")).values()
             for candidate in frame.get("candidates", [])
         ):
-            report["issues"].append(_issue("unapplied", "保留的自动流星选区尚未有效采用，请返回流星处理。", "meteors"))
+            report["issues"].append(_issue("unapplied", tr("保留的自动流星选区尚未有效采用，请返回流星处理。"), "meteors"))
         for source in snapshot["sources"]:
             _cancel(cancelled)
             frame = mapping(frames.get(source["id"]))
-            manual = [(f"人工 {index}", polygon) for index, polygon in enumerate(source.get("polygons", []), 1)]
+            manual = [(f"人工 {index}", polygon)  # i18n: keep (label is recorded in the export)
+                       for index, polygon in enumerate(source.get("polygons", []), 1)]
             retained = [(candidate["id"], candidate["polygon"]) for candidate in frame.get("candidates", [])
                         if candidate["status"] == "accepted" and candidate["applied"]]
             sections = ((source, manual), (frame, retained))
@@ -265,12 +267,12 @@ class ExportBackend:
                                                     identifier)
                     project["sources"].append({**item, "id": identifier})
                 except (OSError, ValueError, KeyError, TypeError, cv2.error) as error:
-                    report["issues"].append(_issue("selection", f"{source['id']}：{error}", "meteors"))
+                    report["issues"].append(_issue("selection", tr("{v0}：{error}", v0=source['id'], error=error), "meteors"))
         if not report["enabled_count"]:
-            report["issues"].append(_issue("no_meteors", "请在流星处理中保留并采用选区，或启用有效的人工选区。", "meteors"))
+            report["issues"].append(_issue("no_meteors", tr("请在流星处理中保留并采用选区，或启用有效的人工选区。"), "meteors"))
         if any(actual < required for actual, required in zip(sorted(size, reverse=True), minimum)):
             width, height = size
-            report["issues"].append(_issue("size_floor", f"底图 {width}×{height} 小于原片长边 {minimum[0]}、短边 {minimum[1]} 的像素下限，请从原片重新生成底图。", "panorama"))
+            report["issues"].append(_issue("size_floor", tr("底图 {width}×{height} 小于原片长边 {v2}、短边 {v3} 的像素下限，请从原片重新生成底图。", width=width, height=height, v2=minimum[0], v3=minimum[1]), "panorama"))
         clipped = [issue for issue in report["issues"] if issue["code"] == "clipped"]
         if clipped:
             indices = [[issue["export_id"], issue["index"]] for issue in clipped]
@@ -280,7 +282,7 @@ class ExportBackend:
             token = hashlib.sha256(json.dumps(binding, sort_keys=True, ensure_ascii=True).encode("ascii")).hexdigest()
             if token == request["export_settings"].get("clipped_confirmation"):
                 for issue in clipped:
-                    issue.update(severity="warning", message=issue["message"] + " 已确认保留画布内部分。")
+                    issue.update(severity="warning", message=issue["message"] + tr(" 已确认保留画布内部分。"))
                 report["clipped_selections"] = indices
             else:
                 report["clipped_confirmation"] = token
@@ -296,17 +298,17 @@ class ExportBackend:
         self.meteors._check_model(source, model)
         source_size, _ = self.final.image_info(source["path"])
         if record is not source and record.get("source_size") != source_size:
-            raise ValueError("自动选区的原图尺寸已变化。")
+            raise ValueError(tr("自动选区的原图尺寸已变化。"))
         max_xy = np.asarray(source_size) - 1
         polygons = [polygon for _, polygon in selected]
         if not all(_valid_polygon(polygon) and np.all((np.asarray(polygon) >= 0)
                                                      & (np.asarray(polygon) <= max_xy)) for polygon in polygons):
-            raise ValueError("流星选区坐标无效或超出原片。")
+            raise ValueError(tr("流星选区坐标无效或超出原片。"))
         item = dict(path=source["path"], original_path=source.get("original_path") or source["path"],
                     astrometry=model, polygons=polygons, enabled=True, **parameters)
         transform = mapper(item)
         if transform.source.camera_calibration_profile.base_projection_type != "rectilinear":
-            raise ValueError("正式导出仅支持已验证的普通镜头模型。")
+            raise ValueError(tr("正式导出仅支持已验证的普通镜头模型。"))
         self.meteors._check_sky_region(self.meteors._sky_mask(source, model), source_size, polygons, parameters)
         denominator = np.maximum(1, np.asarray(size * 2) - 1)
         for index, (label, polygon) in enumerate(selected, 1):
@@ -321,12 +323,12 @@ class ExportBackend:
                                                                   parameters, row["bounds"], cancelled):
                 status = "empty"
                 report["ranges"][-1]["status"] = status
-                row["reason"] = "选区未覆盖任何可写入的画布像素"
+                row["reason"] = tr("选区未覆盖任何可写入的画布像素")
             if status != "inside":
                 report["boundary_count"] += 1
                 note = row.get("reason") or row["label"]
                 target = "panorama" if status in ("clipped", "outside") else "meteors"
-                report["issues"].append(_issue(status, f"{source['id']} · {label}：{note}。", target,
+                report["issues"].append(_issue(status, tr("{v0} · {label}：{note}。", v0=source['id'], label=label, note=note), target,
                                                bbox=box, source=source["id"], selection=label,
                                                export_id=identifier, index=index))
         return item
@@ -454,7 +456,7 @@ class ExportBackend:
                 ["meteorcraft_export_job.py", str(entry), str(output), digest])
         except (ValueError, OSError) as error:
             return _result(request["kind"], "failed", str(error), staging_directory=str(staging), inspection=report)
-        return _result(request["kind"], "launch", "正式导出任务已准备。", output=str(output), inspection=report,
+        return _result(request["kind"], "launch", tr("正式导出任务已准备。"), output=str(output), inspection=report,
                        staging_directory=str(staging),
                        process=dict(program=program, arguments=args, working_directory=str(self.backend._root),
                                     environment={"METEOR_PROJECT_DATA": str(output.parent.parent), "PYTHONUTF8": "1"}),
@@ -463,10 +465,10 @@ class ExportBackend:
     def collect(self, request, launch, exit_code, cancelled):
         kind = request["kind"]
         if request["export_settings"].get("route") != "B":
-            return _result(kind, "failed", "无法识别导出方式。")
+            return _result(kind, "failed", tr("无法识别导出方式。"))
         stage = {"staging_directory": launch["staging_directory"]}
         if cancelled:
-            return _result(kind, "cancelled", "正式导出已停止。", **stage)
+            return _result(kind, "cancelled", tr("正式导出已停止。"), **stage)
         try:
             job = launch["_job"]
             self.checkpoints.validate_export_job(job)
@@ -476,25 +478,25 @@ class ExportBackend:
                        else _contained_path(output, launch["_attempt"], directory=True))
             result = _json(_contained_path(attempt, "job.json"))
             if exit_code != 0 or result.get("status") != "staged":
-                raise ValueError(result.get("error") or f"导出任务异常退出（{exit_code}）。")
+                raise ValueError(result.get("error") or tr("导出任务异常退出（{exit_code}）。", exit_code=exit_code))
             slot = job.get("recovery")
             if slot and result.get("restored_index") != slot["index"]:
-                raise ValueError("工作进程未从已核实的检查点继续。")
+                raise ValueError(tr("工作进程未从已核实的检查点继续。"))
             deps = launch["_verified_dependencies"]
             if not signatures_current(deps, self.signature):
-                raise ValueError("导出过程中的素材、底图或天球模型已变化。")
+                raise ValueError(tr("导出过程中的素材、底图或天球模型已变化。"))
             ready = self._ready(request, job)
             keys = [item["key"] for item in launch["inspection"]["items"]]
             size = job["size"]
             expected_keys = ["meteors", "mask"] if job["meteor_layer_only"] else list(FILENAMES)
             if keys != expected_keys:
-                raise ValueError("正式目录的文件清单与请求不一致。")
+                raise ValueError(tr("正式目录的文件清单与请求不一致。"))
             if job["meteor_layer_only"]:
                 names = ["流星合并层_天球校准.tif", "流星合并层_天球校准_mask.tif"]
             else:
                 names = [FILENAMES[key] for key in keys]
             if {p.name for p in ready.iterdir()} != set(names):
-                raise ValueError("正式目录的文件清单与请求不一致。")
+                raise ValueError(tr("正式目录的文件清单与请求不一致。"))
             files = []
             for item, name in zip(launch["inspection"]["items"], names):
                 path = _contained_path(ready, name)
@@ -504,8 +506,8 @@ class ExportBackend:
                     tiff_spec(path, self.final, size)
                 files.append({**item, "filename": name, "signature": self.signature(path)})
             if result["files"] != [entry["signature"] for entry in files]:
-                raise ValueError("成品文件在完成验证前已变化。")
-            return _result(kind, "completed", "成品已写入，待发布。", inspection=launch["inspection"],
+                raise ValueError(tr("成品文件在完成验证前已变化。"))
+            return _result(kind, "completed", tr("成品已写入，待发布。"), inspection=launch["inspection"],
                            restored_index=result.get("restored_index"), _files=files, _job=job, _target=launch["_target"],
                            _verified_dependencies=deps, _ready_identity=_identity(ready), output=str(output), **stage)
         except Exception as error:
@@ -517,7 +519,7 @@ class ExportBackend:
         if (stage.parent != parent or not stage.name.startswith(".meteorcraft-incomplete-")
                 or _identity(parent) != job["parent_identity"]
                 or _identity(_contained_path(parent, stage, directory=True)) != job["staging_identity"]):
-            raise ValueError("输出目录已变化，未发布成品。")
+            raise ValueError(tr("输出目录已变化，未发布成品。"))
         return _contained_path(stage, "ready", directory=True)
 
     def discard_group_stage(self, request, result):
@@ -542,16 +544,16 @@ class ExportBackend:
 
     def publish(self, request, result):
         if request["export_settings"].get("route") != "B":
-            raise ValueError("无法识别导出方式。")
+            raise ValueError(tr("无法识别导出方式。"))
         if group_delivery(request):
             parent = _delivery_parent(request, self.storage.persistent_path)
             ready = _contained_path(parent, result["staging_directory"], directory=True)
             if ready.parent != parent or not ready.name.startswith(".meteorcraft-ready-"):
-                raise ValueError("暂存目录无效。")
+                raise ValueError(tr("暂存目录无效。"))
             files = result["_files"]
             if (set(p.name for p in ready.iterdir()) != {row["filename"] for row in files}
                     or not signatures_current([row["signature"] for row in files], self.signature)):
-                raise ValueError("核验后的 TIFF 已变化。")
+                raise ValueError(tr("核验后的 TIFF 已变化。"))
             target = parent / ("MeteorCraft_" + uuid4().hex[:12])
             ready.rename(target)
             return dict(route="B", delivery_directory=str(target), files=[
@@ -562,16 +564,16 @@ class ExportBackend:
         ready = self._ready(request, job)
         target = Path(result["_target"])
         if target.parent != ready.parent.parent or not target.name.startswith("MeteorCraft_"):
-            raise ValueError("正式发布路径无效。")
+            raise ValueError(tr("正式发布路径无效。"))
         files = result["_files"]
         if (_identity(ready) != result["_ready_identity"]
                 or {p.name for p in ready.iterdir()} != {entry["filename"] for entry in files}):
-            raise ValueError("正式目录的文件清单在发布前已变化。")
+            raise ValueError(tr("正式目录的文件清单在发布前已变化。"))
         current = [self.signature(_contained_path(ready, item["filename"])) for item in files]
         if current != [entry["signature"] for entry in files]:
-            raise ValueError("成品文件在发布前已变化。")
+            raise ValueError(tr("成品文件在发布前已变化。"))
         if target.exists() or target.is_symlink():
-            raise FileExistsError(f"已有同名导出目录，未覆盖：{target}")
+            raise FileExistsError(tr("已有同名导出目录，未覆盖：{target}", target=target))
         # Windows directory rename fails if a competing destination was created after the check.
         owner = Path(result["output"])
         self.panorama._check_root(request, owner, "export_run")
@@ -588,6 +590,6 @@ class ExportBackend:
         published = []
         for item in files:
             path = str(target / item["filename"])
-            published.append({**item, "path": path, "state": "completed", "message": "已导出",
+            published.append({**item, "path": path, "state": "completed", "message": tr("已导出"),
                               "signature": [path, *item["signature"][1:]]})
         return dict(route="B", delivery_directory=str(target), files=published)

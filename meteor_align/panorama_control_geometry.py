@@ -1,5 +1,6 @@
 """Verify original-photo controls and constrain sky-only camera refinement."""
 
+from .i18n import tr
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
@@ -56,18 +57,18 @@ def _horizontal_fields_of_view(rows):
     values = []
     for camera in cameras:
         if camera.get(b'f') != b'0':
-            raise ValueError('同名点球面筛选需要直线投影的原片。')
+            raise ValueError(tr('同名点球面筛选需要直线投影的原片。'))
         value = camera[b'v']
         visited = set()
         while value.startswith(b'='):
             linked = int(value[1:])
             if not 0 <= linked < len(cameras) or linked in visited:
-                raise ValueError('相机视场角链接无效。')
+                raise ValueError(tr('相机视场角链接无效。'))
             visited.add(linked)
             value = cameras[linked][b'v']
         field = float(value)
         if not 0 < field < 180:
-            raise ValueError('相机视场角无效。')
+            raise ValueError(tr('相机视场角无效。'))
         values.append(field)
     return values
 
@@ -245,10 +246,10 @@ def load_control_geometry(rows, paths, check, progress):
     masks, times = [], []
     for number, path in enumerate(paths, 1):
         check()
-        progress(f'按地景与天空核对原片同名点 · {number}/{len(paths)} 张')
+        progress(tr("按地景与天空核对原片同名点 · {number}/{v1} 张", number=number, v1=len(paths)))
         mask = segment_probability(path)
         if mask is None:
-            raise ValueError('没有可用的天空概率图。')
+            raise ValueError(tr('没有可用的天空概率图。'))
         masks.append(mask)
         times.append(_capture_time(path))
     ground_fractions = np.array([(mask < .25).mean() for mask in masks])
@@ -259,15 +260,15 @@ def verify_geometry(before, after, mobile=None):
     """Verify that Hugin retained all fixed geometry fields and finite angles."""
     original, result = (_cameras(path.read_bytes().splitlines()) for path in (before, after))
     if len(original) != len(result):
-        raise ValueError('相机细化改变了照片数量。')
+        raise ValueError(tr('相机细化改变了照片数量。'))
     for index, (old, new) in enumerate(zip(original, result)):
         fields = _LENS_AND_POSITION
         if mobile is None or not mobile[index]:
             fields += _ORIENTATION
         if any(old.get(field) != new.get(field) for field in fields):
-            raise ValueError('相机细化改变了冻结的姿态或镜头参数。')
+            raise ValueError(tr('相机细化改变了冻结的姿态或镜头参数。'))
         if any(field not in new or not np.isfinite(float(new[field])) for field in _ORIENTATION):
-            raise ValueError('相机细化返回无效朝向。')
+            raise ValueError(tr('相机细化返回无效朝向。'))
 
 
 def refine_sky_orientation(native, seed, geometry, raw_controls, check):

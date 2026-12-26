@@ -108,6 +108,56 @@ class SettingsUiTests(unittest.TestCase):
             self.assertEqual(saved_theme(), "dark")
             self.assertEqual(len(saved), 0)
 
+    def test_language_choice_persists_and_asks_for_restart(self):
+        from meteor_align.i18n import saved_language
+        self.window._nav_buttons["settings"].click()
+        owner = QObject()
+        owner.window = self.window
+        SettingsController(owner)
+        saved = QSignalSpy(self.window.save_requested)
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {"METEOR_CONFIG_HOME": folder}):
+            self.assertIsNone(saved_language(folder))
+            self.assertTrue(self.page.language_choices["zh"].isChecked())
+            QTest.mouseClick(self.page.language_choices["en"], Qt.LeftButton)
+            self.assertEqual(saved_language(folder), "en")
+            self.assertEqual(self.page.feedback.text(), "重启 MeteorCraft 后生效。")
+            self.assertEqual(len(saved), 0)
+
+    def test_first_run_chooser_in_a_fresh_process_keeps_the_application_alive(self):
+        # Regression: the QApplication was dropped after create_application(), so the dialog aborted the process.
+        import subprocess
+        import sys
+        code = ("from PyQt5.QtWidgets import QMessageBox\n"
+                "QMessageBox.exec_ = lambda self: 0\n"
+                "from meteorcraft_ui.ui.language import first_run_language\n"
+                "import tempfile\n"
+                "first_run_language(tempfile.mkdtemp())\n")
+        with TemporaryDirectory() as folder:
+            run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
+                                 env={**os.environ, "QT_QPA_PLATFORM": "offscreen", "METEOR_CONFIG_HOME": folder})
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_first_run_chooser_saves_choice_and_survives_dismissal(self):
+        from PyQt5.QtWidgets import QMessageBox
+        from meteor_align.i18n import saved_language
+        from meteorcraft_ui.ui.language import choose_language
+        with TemporaryDirectory() as folder:
+            with patch.object(QMessageBox, "exec_"), \
+                    patch.object(QMessageBox, "clickedButton", return_value=None):
+                self.assertIsNone(choose_language(folder))
+            self.assertIsNone(saved_language(folder))  # dismissed: ask again next launch
+            captured = {}
+            real_add = QMessageBox.addButton
+            def add(box, name, role):
+                button = real_add(box, name, role)
+                captured[name] = button
+                return button
+            with patch.object(QMessageBox, "addButton", add), \
+                    patch.object(QMessageBox, "exec_"), \
+                    patch.object(QMessageBox, "clickedButton", lambda box: captured["English"]):
+                self.assertEqual(choose_language(folder), "en")
+            self.assertEqual(saved_language(folder), "en")
+
     def test_about_author_credit_and_brand_icon(self):
         self.window._nav_buttons["settings"].click()
         self.page.sections["about"].click()

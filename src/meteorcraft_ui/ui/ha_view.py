@@ -1,5 +1,6 @@
 """Hα image inspection and manual pixel correspondences."""
 
+from meteor_align.i18n import tr
 import numpy as np
 from PyQt5.QtCore import QPointF, Qt
 from PyQt5.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QTransform
@@ -157,7 +158,7 @@ class ManualPairsDialog(QDialog):
 
     def __init__(self, parent, source, source_size, target, target_size, pairs, read_region, *, files_dir=None):
         super().__init__(parent)
-        self.setWindowTitle("手工对应星点")
+        self.setWindowTitle(tr("手工对应星点"))
         if parent is None:
             self.resize(960, 550)
         else:
@@ -175,16 +176,16 @@ class ManualPairsDialog(QDialog):
         self.instructions = label(wrap=True)
         layout.addWidget(self.instructions)
         row = QHBoxLayout()
-        for kind, title, size, image in (("ha", "Hα 原图", source_size, source),
-                                         ("base", "固定底图", target_size, target)):
+        for kind, title, size, image in (("ha", tr("Hα 原图"), source_size, source),
+                                         ("base", tr("固定底图"), target_size, target)):
             column = QVBoxLayout()
             self._titles[kind] = label(title, "groupTitle")
             column.addWidget(self._titles[kind])
             view = PairView(size, image, title)
             column.addWidget(view, 1)
-            fit = QPushButton("适应画面")
+            fit = QPushButton(tr("适应画面"))
             fit.clicked.connect(view.fit_image)
-            overview = QPushButton("返回总览")
+            overview = QPushButton(tr("返回总览"))
             overview.clicked.connect(lambda checked=False, pane=view: self._restore_overview(pane))
             actions = QHBoxLayout()
             actions.addStretch()
@@ -200,10 +201,10 @@ class ManualPairsDialog(QDialog):
         self.target.point_selected.connect(self._target_point)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.apply = buttons.button(QDialogButtonBox.Ok)
-        self.apply.setText("用对应点重试")
+        self.apply.setText(tr("用对应点重试"))
         self.apply.setProperty("role", "primary")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
-        self.undo = buttons.addButton("撤销上一点", QDialogButtonBox.ActionRole)
+        buttons.button(QDialogButtonBox.Cancel).setText(tr("取消"))
+        self.undo = buttons.addButton(tr("撤销上一点"), QDialogButtonBox.ActionRole)
         self.undo.clicked.connect(self._undo)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -262,7 +263,7 @@ class ManualPairsDialog(QDialog):
         if self._job is not None:
             self._reject_after_job = True
             self._job.cancel.set()
-            self.instructions.setText("正在取消原像素读取…")
+            self.instructions.setText(tr("正在取消原像素读取…"))
         else:
             super().reject()
 
@@ -288,16 +289,16 @@ class ManualPairsDialog(QDialog):
         self.source.show_points(source)
         self.target.show_points([pair["target"] for pair in self.pairs])
         if self._job is not None:
-            action = "正在读取局部原像素"
+            action = tr("正在读取局部原像素")
         elif self.source.region is not None:
-            action = "在左侧原像素局部点击星心"
+            action = tr("在左侧原像素局部点击星心")
         elif self.target.region is not None:
-            action = "在右侧原像素局部点击同一星心"
+            action = tr("在右侧原像素局部点击同一星心")
         elif self._pending is not None:
-            action = "在右侧总览点击同一颗星附近"
+            action = tr("在右侧总览点击同一颗星附近")
         else:
-            action = "先在左侧总览点击一颗星附近"
-        self.instructions.setText(f"已选 {len(self.pairs)} 对。{action}。至少选择 {self.MIN_PAIRS} 对分散星点。")
+            action = tr("先在左侧总览点击一颗星附近")
+        self.instructions.setText(tr("已选 {v0} 对。{action}。至少选择 {v2} 对分散星点。", v0=len(self.pairs), action=action, v2=self.MIN_PAIRS))
         idle = self._job is None
         for kind, view in self._views.items():
             view.setEnabled(idle)

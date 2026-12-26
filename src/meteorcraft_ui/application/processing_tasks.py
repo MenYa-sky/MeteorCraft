@@ -1,4 +1,5 @@
 """Background work with cooperative cancellation; GUI owns result publication."""
+from meteor_align.i18n import tr
 from threading import Event
 
 from PyQt5.QtCore import QThread, pyqtSignal
@@ -21,4 +22,4 @@ class ProcessingThread(QThread):
             self.result = self.action(self.progress.emit, self.cancelled.is_set)
         except Exception as error:
             self.error = str(error)
-            diagnostics.record("后台任务异常", error, error.__traceback__)
+            diagnostics.record(tr("后台任务异常"), error, error.__traceback__)

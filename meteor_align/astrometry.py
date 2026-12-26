@@ -1,5 +1,6 @@
+from .i18n import tr
 from .image_input import validate_page
-"""复用锁定上游的单帧像素↔ICRS模型；不从相对矩阵伪造天球校准。"""
+tr("""复用锁定上游的单帧像素↔ICRS模型；不从相对矩阵伪造天球校准。""")
 import json
 import sys
 from pathlib import Path
@@ -23,13 +24,13 @@ def model_class():
 def parse_model(payload):
     geometry = payload.get('image_geometry', {})
     if geometry.get('pixel_convention') != '0-based_pixel_center':
-        raise ValueError('模型必须声明 0-based_pixel_center 像素坐标约定')
+        raise ValueError(tr('模型必须声明 0-based_pixel_center 像素坐标约定'))
     model = model_class().from_json_payload(payload)
     profile = model.camera_calibration_profile
     if (model.image_width_px,model.image_height_px) != (profile.image_width_px,profile.image_height_px):
-        raise ValueError('单帧模型与镜头 Profile 的图像尺寸不一致')
+        raise ValueError(tr('单帧模型与镜头 Profile 的图像尺寸不一致'))
     if not profile.uses_known_projection:
-        raise ValueError('当前适配仅接受已知解析投影模型，暂不支持任意锚点插值投影')
+        raise ValueError(tr('当前适配仅接受已知解析投影模型，暂不支持任意锚点插值投影'))
     return model
 
 
@@ -41,7 +42,7 @@ def inspect_model(json_path, image_path, *, allow_alpha=True):
         page = image.pages[0]
         validate_page(page, allow_alpha, allow_associated=True)
         if page.shape[:2] != (model.image_height_px,model.image_width_px):
-            raise ValueError('模型尺寸与当前 RGB TIFF 不一致；不自动缩放或旋转模型')
+            raise ValueError(tr('模型尺寸与当前 RGB TIFF 不一致；不自动缩放或旋转模型'))
     width,height = model.image_width_px,model.image_height_px
     xx,yy = np.meshgrid(np.linspace(0,width-1,9),np.linspace(0,height-1,7))
     points = np.column_stack((xx.ravel(),yy.ravel()))
@@ -49,12 +50,12 @@ def inspect_model(json_path, image_path, *, allow_alpha=True):
     roundtrip = model.sky_to_pixel_points(sky)
     valid = np.isfinite(sky).all(axis=1)&np.isfinite(roundtrip).all(axis=1)
     if valid.sum()<8:
-        raise ValueError('模型有效覆盖不足，无法检查双向映射')
+        raise ValueError(tr('模型有效覆盖不足，无法检查双向映射'))
     errors = np.linalg.norm(roundtrip[valid]-points[valid],axis=1)
     if errors.max()>2:
-        raise ValueError(f'模型双向往返误差过大：最大 {errors.max():.2f} 像素')
+        raise ValueError(tr("模型双向往返误差过大：最大 {v0:.2f} 像素", v0=errors.max()))
     if signature(image_path) != image_signature:
-        raise ValueError('检查期间图像文件发生变化')
+        raise ValueError(tr('检查期间图像文件发生变化'))
     report = dict(size=[width,height],projection=model.camera_calibration_profile.base_projection_type,
                   direction_frame='ICRS',valid_samples=int(valid.sum()),total_samples=len(points),
                   roundtrip_max_px=float(errors.max()),
@@ -75,10 +76,10 @@ def bound_model(record,image_path):
     if record.get('kind')=='native_panorama_v1':
         from .panorama_target import canvas_from_payload
         if record['payload'].get('frame') != 'ICRS':
-            raise ValueError('绝对底图记录需要 ICRS 画布')
+            raise ValueError(tr('绝对底图记录需要 ICRS 画布'))
         return canvas_from_payload(record['payload'])
     if record.get('kind')=='relative_panorama_target_v1':
-        raise ValueError('相对底图的流星后置对齐尚未接入')
+        raise ValueError(tr('相对底图的流星后置对齐尚未接入'))
     return parse_model(record['payload'])
 
 
@@ -86,7 +87,7 @@ class SkyMapping:
     def __init__(self,source,target,offset=(0,0)):
         from .relative_panorama import coordinate_frame
         if coordinate_frame(source) != coordinate_frame(target):
-            raise ValueError('来源与底图坐标系不一致；相对底图的流星后置对齐尚未接入')
+            raise ValueError(tr('来源与底图坐标系不一致；相对底图的流星后置对齐尚未接入'))
         self.source,self.target,self.offset=source,target,np.asarray(offset)
 
     def with_offset(self,x,y):

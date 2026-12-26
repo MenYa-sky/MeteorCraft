@@ -1,5 +1,6 @@
 """Run material preparation against the backend verified by ProjectBackend."""
 
+from meteor_align.i18n import tr
 import copy
 import json
 import math
@@ -64,13 +65,13 @@ def inputs_current(identities):
 
 def _plain_path(path):
     if path.resolve() != path:
-        raise ValueError(f"任务路径不能通过符号链接或目录联接：{path}")
+        raise ValueError(tr("任务路径不能通过符号链接或目录联接：{path}", path=path))
     try:
         info = path.lstat()
     except FileNotFoundError:
         return path
     if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
-        raise ValueError(f"任务路径不能通过符号链接或目录联接：{path}")
+        raise ValueError(tr("任务路径不能通过符号链接或目录联接：{path}", path=path))
     return path
 
 
@@ -89,16 +90,16 @@ def _contained_path(root, value, *, directory=False):
     path = root / value
     resolved = path.resolve(strict=True)
     if resolved == root or not resolved.is_relative_to(root):
-        raise ValueError(f"任务产物超出任务目录：{path}")
+        raise ValueError(tr("任务产物超出任务目录：{path}", path=path))
     if path != resolved or (not resolved.is_dir() if directory else not resolved.is_file()):
-        raise ValueError(f"任务产物无效：{path}")
+        raise ValueError(tr("任务产物无效：{path}", path=path))
     return _plain_path(resolved)
 
 
 def _json(path):
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
-        raise ValueError(f"任务记录格式无效：{path}")
+        raise ValueError(tr("任务记录格式无效：{path}", path=path))
     return value
 
 
@@ -139,12 +140,12 @@ class PreparationBackend:
     def run(self, request, progress, cancelled):
         kind = request["kind"]
         if kind not in ("settings", "solve", "classify"):
-            return _result(kind, "failed", "未知素材任务。")
+            return _result(kind, "failed", tr("未知素材任务。"))
         snapshot = copy.deepcopy(request["snapshot"])
         identities = input_identities(snapshot)
         try:
             if cancelled():
-                raise InterruptedError("任务已取消。")
+                raise InterruptedError(tr("任务已取消。"))
             if kind == "settings":
                 result = self._settings(snapshot, request["settings"], cancelled)
             elif kind == "classify":
@@ -176,7 +177,7 @@ class PreparationBackend:
         values = {key: set() for key in SETTINGS_FIELDS}
         for source in sources:
             if cancelled():
-                raise InterruptedError("定位设置检查已取消。")
+                raise InterruptedError(tr("定位设置检查已取消。"))
             try:
                 metadata = self.batch.frame_metadata(source["path"])
                 candidate = {
@@ -200,7 +201,7 @@ class PreparationBackend:
                 settings.pop(key, None)
             else:
                 settings[key] = value
-        return _result("settings", "completed", "已读取定位设置。", settings=settings, missing=missing)
+        return _result("settings", "completed", tr("已读取定位设置。"), settings=settings, missing=missing)
 
     def _classify(self, request, snapshot, progress, cancelled):
         output = self._output(request)
@@ -210,18 +211,18 @@ class PreparationBackend:
         def verify_origin(root, record):
             origin = _contained_path(root, record["origin"])
             if _json(origin) != record["payload"]:
-                raise ValueError("星表复核模型与发布记录不一致。")
+                raise ValueError(tr("星表复核模型与发布记录不一致。"))
 
         for index, source in enumerate(sources, 1):
             if cancelled():
                 break
-            progress(len(items), len(sources), f"分类：{source['id']}")
+            progress(len(items), len(sources), tr("分类：{v0}", v0=source['id']))
             try:
                 if not isinstance(source.get("astrometry"), dict):
                     source.pop("astrometry", None)
                 suggestion = self.classifier.classification_for(source)
                 if suggestion.get("image_signature") != self.project.signature(source["path"]):
-                    raise ValueError("照片已变化，请重新分类。")
+                    raise ValueError(tr("照片已变化，请重新分类。"))
                 previous = source.get("classification_suggestion")
                 adopted = self.classifier.apply_suggestion(source, suggestion)
                 verified = {}
@@ -249,7 +250,7 @@ class PreparationBackend:
         stopped = cancelled()
         result = _result(
             "classify", "cancelled" if stopped else "completed",
-            "分类已取消。" if stopped else "分类检查已结束。",
+            tr("分类已取消。") if stopped else tr("分类检查已结束。"),
             items=items, output=str(output), _source_patches=patches,
         )
         self.project.save_project(output / "classification-result.json", {
@@ -259,23 +260,23 @@ class PreparationBackend:
 
     def _check_model(self, source, record, *, require_rectilinear=False):
         if not isinstance(record, dict) or not record:
-            raise ValueError("尚未自动定位，请先完成定位。")
+            raise ValueError(tr("尚未自动定位，请先完成定位。"))
         model = self.astrometry.bound_model(record, source["path"])
         profile = model.camera_calibration_profile
         if require_rectilinear and profile.base_projection_type != "rectilinear":
-            raise ValueError("底图准备仅支持普通镜头模型。")
+            raise ValueError(tr("底图准备仅支持普通镜头模型。"))
         with self.batch.tifffile.TiffFile(source["path"]) as image:
             page = image.pages[0]
             self.batch.validate_page(page)
             if page.shape[:2] != (model.image_height_px, model.image_width_px):
-                raise ValueError("定位模型尺寸与当前照片不一致。")
+                raise ValueError(tr("定位模型尺寸与当前照片不一致。"))
         region_input = source.get("calibration_sky_region")
         if record.get("region_input") != region_input:
-            raise ValueError("校准天空区域已变化，请重新定位。")
+            raise ValueError(tr("校准天空区域已变化，请重新定位。"))
         if _regional(source):
             self.region.calibration_region({**source, "astrometry": record})
         elif region_input is not None or record.get("sky_region"):
-            raise ValueError("此定位仅限天空区域，请先核对素材分类及区域。")
+            raise ValueError(tr("此定位仅限天空区域，请先核对素材分类及区域。"))
 
     def _solve(self, request, snapshot, progress, cancelled):
         sources = snapshot["sources"]
@@ -284,19 +285,19 @@ class PreparationBackend:
         for source in sources:
             if source["content_role"] not in SKY_ROLES:
                 items[source["id"]] = _row(
-                    source, "skipped", "纯地景由底图准备连接。" if source["content_role"] == "ground"
-                    else "请先确认素材分类。",
+                    source, "skipped", tr("纯地景由底图准备连接。") if source["content_role"] == "ground"
+                    else tr("请先确认素材分类。"),
                 )
             elif source.get("calibration_sky_region") is not None and not _regional(source):
-                items[source["id"]] = _row(source, "failed", "请先确认天空排除区域及素材分类。")
+                items[source["id"]] = _row(source, "failed", tr("请先确认天空排除区域及素材分类。"))
             else:
                 eligible.append(source)
         if not eligible:
-            return _result("solve", "failed", "请先确认至少一张可定位的含天空照片。", items=list(items.values()))
+            return _result("solve", "failed", tr("请先确认至少一张可定位的含天空照片。"), items=list(items.values()))
         settings_result = self._settings({**snapshot, "sources": eligible}, request["settings"], cancelled)
         if settings_result["missing"]:
             return _result(
-                "solve", "failed", "请补充焦距、相机画幅或拍摄日期后再定位。",
+                "solve", "failed", tr("请补充焦距、相机画幅或拍摄日期后再定位。"),
                 settings=settings_result["settings"], missing=settings_result["missing"],
                 items=list(items.values()),
             )
@@ -304,7 +305,7 @@ class PreparationBackend:
         output = self._output(request)
         for source in eligible:
             if cancelled():
-                raise InterruptedError("定位已取消。")
+                raise InterruptedError(tr("定位已取消。"))
             if source.get("astrometry") is not None:
                 try:
                     self._check_model(source, source["astrometry"])
@@ -339,7 +340,7 @@ class PreparationBackend:
                     if status == "solved":
                         origin = _contained_path(output, record["origin"])
                         if _json(origin) != record["payload"]:
-                            raise ValueError("定位模型与发布记录不一致。")
+                            raise ValueError(tr("定位模型与发布记录不一致。"))
                         patch["astrometry"] = record
                 except Exception as error:
                     status, reason = "failed", str(error)
@@ -348,7 +349,7 @@ class PreparationBackend:
                 summary["reason"] = reason
             patch["last_catalog_solve"] = summary
             patches[source["id"]] = patch
-            messages = {"solved": "定位完成。", "reused": "已复用有效定位。"}
+            messages = {"solved": tr("定位完成。"), "reused": tr("已复用有效定位。")}
             items[source["id"]] = _row(source, status, reason or messages.get(status, "定位未完成。"))
 
         def on_progress(message):
@@ -360,9 +361,9 @@ class PreparationBackend:
         stopped = cancelled() or report.get("status") == "cancelled"
         failed = report.get("status") not in ("completed", "completed_with_failures", "cancelled")
         cached = int(report.get("cached_attempts", 0))
-        message = report.get("reason") or ("定位已取消。" if stopped else "定位检查已结束。")
+        message = report.get("reason") or (tr("定位已取消。") if stopped else tr("定位检查已结束。"))
         if cached:
-            message += f"有 {cached} 次先前失败的尝试沿用原结果，未重复执行。"
+            message += tr("有 {cached} 次先前失败的尝试沿用原结果，未重复执行。", cached=cached)
         state = "cancelled" if stopped else ("failed" if failed else "completed")
         for source in eligible:
             if source["id"] not in items and not stopped:

@@ -1,4 +1,5 @@
 """Hold to inspect the original pixels of a fused desktop preview."""
+from meteor_align.i18n import tr
 from collections import OrderedDict
 from math import floor
 
@@ -59,7 +60,7 @@ class _Lens(QtWidgets.QWidget):
         if self.loading:
             painter.setPen(QtCore.Qt.white)
             painter.fillRect(rect.adjusted(0, rect.height()/2-12, 0, -rect.height()/2+12), QtGui.QColor(24,24,24,210))
-            painter.drawText(rect, QtCore.Qt.AlignCenter, "正在读取原片")
+            painter.drawText(rect, QtCore.Qt.AlignCenter, tr("正在读取原片"))
         painter.end()
         if self.details is not None:
             details, self.details = self.details, None

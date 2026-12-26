@@ -1,5 +1,6 @@
 """Validate replacement material paths."""
 
+from meteor_align.i18n import tr
 import os
 from pathlib import Path
 
@@ -34,22 +35,22 @@ def replace_material_path(backend, source, path, sources):
     if old.is_file():
         previous = backend.scan_materials([old], **options)
         if previous["issues"]:
-            raise ValueError(f"无法核对原照片尺寸：{previous['issues'][0]['reason']}")
+            raise ValueError(tr("无法核对原照片尺寸：{v0}", v0=previous['issues'][0]['reason']))
         item = previous["items"][0]
         old_size = [item["width"], item["height"]]
     else:
         old_size = (source.get("image_size")
                     or (source.get("astrometry") or {}).get("report", {}).get("size"))
     if not isinstance(old_size, (list, tuple)) or len(old_size) != 2:
-        raise ValueError("工程没有记录原图尺寸，无法安全保留选区。请作为新素材导入。")
+        raise ValueError(tr("工程没有记录原图尺寸，无法安全保留选区。请作为新素材导入。"))
     if list(old_size) != size:
-        raise ValueError("新旧图像尺寸不同，请选择移动后的同一张照片。")
+        raise ValueError(tr("新旧图像尺寸不同，请选择移动后的同一张照片。"))
     if any(os.path.normcase(item["path"]) == os.path.normcase(new["path"])
            for item in sources if item["id"] != source["id"]):
-        raise ValueError("该照片已在工程中。")
+        raise ValueError(tr("该照片已在工程中。"))
     if any(not (-.5 <= x <= size[0] - .5 and -.5 <= y <= size[1] - .5)
            for polygon in source["polygons"] for x, y in polygon):
-        raise ValueError("现有选区超出照片尺寸，请核对原文件。")
+        raise ValueError(tr("现有选区超出照片尺寸，请核对原文件。"))
     if backend.signature(new["path"]) != signature:
-        raise ValueError("核对期间照片已变化，请重试。")
+        raise ValueError(tr("核对期间照片已变化，请重试。"))
     return dict(path=new["path"], image_size=size, bit_depth=new["bit_depth"]), signature

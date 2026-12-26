@@ -1,5 +1,6 @@
 """Desktop panorama stitching from original photographs with native Hugin tools."""
 
+from .i18n import tr
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -45,7 +46,7 @@ _OUTPUT_OPTIONS = (
 
 def _check_cancelled(cancelled):
     if cancelled():
-        raise InterruptedError('全景拼接已取消')
+        raise InterruptedError(tr('全景拼接已取消'))
 
 
 class _JobAccounting(ctypes.Structure):
@@ -132,7 +133,7 @@ class _WindowsJob:
             if not state.active_processes:
                 return
             if monotonic() >= deadline:
-                raise RuntimeError('Hugin 子进程未在限定时间内退出。')
+                raise RuntimeError(tr('Hugin 子进程未在限定时间内退出。'))
             self.api.TerminateJobObject(self.handle, 1)
             sleep(.03)
 
@@ -177,7 +178,7 @@ class _Native:
             except FileNotFoundError:
                 continue  # A native process may have just removed a temporary file.
         if size + extra > self.budget:
-            raise ValueError('全景渲染超过预留的工作空间，请降低导出尺寸。')
+            raise ValueError(tr('全景渲染超过预留的工作空间，请降低导出尺寸。'))
 
     def run(self, stage, executable, *args, coordinates=None, progress=None, omp_threads=None):
         _check_cancelled(self.cancelled)
@@ -232,7 +233,7 @@ class _Native:
         if task.returncode:
             with log.open(encoding='utf8', errors='replace') as stream:
                 tail = ' '.join(deque((line.strip() for line in stream if line.strip()), maxlen=3))
-            raise ValueError(f'{executable} 运行失败（{task.returncode}）。{tail}')
+            raise ValueError(tr("{executable} 运行失败（{v1}）。{tail}", executable=executable, v1=task.returncode, tail=tail))
         self.check_space()
         return output
 
@@ -248,7 +249,7 @@ class _Native:
                           *(['-r'] if inverse else []), pto, coordinates=coordinates.encode('ascii'))
         result = np.loadtxt(io.BytesIO(output), ndmin=2)
         if result.shape != (len(points), 2):
-            raise ValueError('Hugin 返回的几何采样数量与输入不符。')
+            raise ValueError(tr('Hugin 返回的几何采样数量与输入不符。'))
         return result
 
 
@@ -305,7 +306,7 @@ def _straight_input_project(native, executable, args):
                 required_bytes += required
                 native.check_space(extra=required)
                 if shutil.disk_usage(scratch).free < required:
-                    raise ValueError('工作盘空间不足，无法准备预乘 TIFF。')
+                    raise ValueError(tr('工作盘空间不足，无法准备预乘 TIFF。'))
                 straight = scratch / f'{scratch.name}-{i}.tif'
                 _write_straight_input(page, straight, native.cancelled)
                 working[-1] = straight
@@ -316,7 +317,7 @@ def _straight_input_project(native, executable, args):
 
         def bind(data, inputs):
             if len(_PTO_IMAGE.findall(data)) != len(inputs):
-                raise ValueError('Hugin 工程与输入照片数量不一致。')
+                raise ValueError(tr('Hugin 工程与输入照片数量不一致。'))
             names = iter(inputs)
             return _PTO_IMAGE.sub(lambda m: m[1] + next(names).as_posix().encode('utf8') + m[3], data)
 
@@ -329,7 +330,7 @@ def _straight_input_project(native, executable, args):
             destination = project if result == temporary else result
             solved = result.read_bytes()
             if [_pto_image_path(result, m) for m in _PTO_IMAGE.finditer(solved)] != working:
-                raise ValueError('Hugin 求解输出与输入照片顺序不一致。')
+                raise ValueError(tr('Hugin 求解输出与输入照片顺序不一致。'))
             destination.write_bytes(bind(solved, paths))
 
 
@@ -363,7 +364,7 @@ def _input_details(paths, *, timings=None):
             height, width, _ = validate_page(page)
             tag = page.tags.get(34675)
             if tag is None:
-                raise ValueError(f'{path.name} 缺少嵌入的 RGB ICC 配置。')
+                raise ValueError(tr("{v0} 缺少嵌入的 RGB ICC 配置。", v0=path.name))
             profile = tag.value
             if profile in profiles:
                 sizes.append((width, height))
@@ -372,9 +373,9 @@ def _input_details(paths, *, timings=None):
                 source = timed_color(timings, ImageCms.ImageCmsProfile, io.BytesIO(profile))
                 timed_color(timings, ImageCms.buildTransform, source, ImageCms.createProfile('sRGB'), 'RGB', 'RGB')
             except (OSError, TypeError, ValueError, ImageCms.PyCMSError) as error:
-                raise ValueError(f'{path.name} 的 RGB ICC 配置无法使用。') from error
+                raise ValueError(tr("{v0} 的 RGB ICC 配置无法使用。", v0=path.name)) from error
             if profiles and not timed_color(timings, matching_blend_profiles, next(iter(profiles)), profile):
-                raise ValueError('原片的 ICC 配置不一致。请使用同一色彩配置显影的 TIFF。')
+                raise ValueError(tr('原片的 ICC 配置不一致。请使用同一色彩配置显影的 TIFF。'))
             sizes.append((width, height))
             profiles[profile] = None
     return np.asarray(sizes), next(iter(profiles))
@@ -384,7 +385,7 @@ def _validate_alignment(pto, paths):
     lines = pto.read_bytes().splitlines()
     images = [line for line in lines if line.startswith(b'i ')]
     if len(images) != len(paths):
-        raise ValueError('Hugin 生成的工程张数与所选原片数量不符。')
+        raise ValueError(tr('Hugin 生成的工程张数与所选原片数量不符。'))
     graph = [set() for _ in paths]
     for row, path in zip(images, paths):
         match = re.search(rb' n"([^"]+)"', row)
@@ -396,7 +397,7 @@ def _validate_alignment(pto, paths):
             except (UnicodeDecodeError, ValueError, OSError):
                 continue
         else:
-            raise ValueError(f'Hugin 工程无法对应到原片 {path.name}。')
+            raise ValueError(tr("Hugin 工程无法对应到原片 {v0}。", v0=path.name))
     for row in lines:
         if row.startswith(b'c '):
             fields = dict(re.findall(rb' ([nNt])(\d+)', row))
@@ -412,13 +413,13 @@ def _validate_alignment(pto, paths):
             connected.add(index)
             pending.extend(graph[index] - connected)
     if len(connected) != len(paths):
-        missing = '、'.join(path.name for index, path in enumerate(paths) if index not in connected)
-        raise ValueError(f'同名点无法连接全部原片。与首张未连通的照片：{missing}。请补充与相邻照片重叠的素材，或在素材页取消这些照片的参与。')
+        missing = tr('、').join(path.name for index, path in enumerate(paths) if index not in connected)
+        raise ValueError(tr("同名点无法连接全部原片。与首张未连通的照片：{missing}。请补充与相邻照片重叠的素材，或在素材页取消这些照片的参与。", missing=missing))
 
 
 def _solve_prepared(native, paths, result, prepared, progress, check):
     from .panorama_control_geometry import refine_sky_orientation, verify_geometry
-    progress('优化相机姿态与镜头')
+    progress(tr('优化相机姿态与镜头'))
     lines = native.folder / 'vertical.pto'
     seed = native.folder / 'seed-geometry.pto'
     native.run('seed-lines', 'linefind', '-o', lines, result)
@@ -426,7 +427,7 @@ def _solve_prepared(native, paths, result, prepared, progress, check):
     _validate_alignment(seed, paths)
     geometry = seed
     if prepared.geometry is not None:
-        progress('核对跨时星点并细化纯天空照片朝向')
+        progress(tr('核对跨时星点并细化纯天空照片朝向'))
         try:
             geometry = refine_sky_orientation(native, seed, prepared.geometry, prepared.raw, check)
             _validate_alignment(geometry, paths)
@@ -434,7 +435,7 @@ def _solve_prepared(native, paths, result, prepared, progress, check):
             check()
             geometry = seed
 
-    progress('优化全景曝光与暗角')
+    progress(tr('优化全景曝光与暗角'))
     args = ('solve-photometry', 'autooptimiser', '-m', '-s', '-o', result, geometry)
     if native.on_geometry is None:
         native.run(*args)
@@ -452,13 +453,13 @@ def _alignment(native, paths, reused, progress, *, timings=None):
         existing = Path(reused).resolve(strict=True)
         _validate_alignment(existing, paths)
         # pano_modify writes absolute input paths when moving a PTO.
-        progress('复用已求解的相机姿态与镜头')
+        progress(tr('复用已求解的相机姿态与镜头'))
         result = native.modify('alignment', existing)
     else:
         result = native.folder / 'alignment.pto'
-        progress(f'建立 Hugin 工程 · {len(paths)} 张')
+        progress(tr("建立 Hugin 工程 · {v0} 张", v0=len(paths)))
         native.run('initialize', 'pto_gen', '-o', result, *paths)
-        progress(f'匹配同名点并求解相机 · {len(paths)} 张')
+        progress(tr("匹配同名点并求解相机 · {v0} 张", v0=len(paths)))
         images, pairs = set(), 0
         optimizing = False
 
@@ -468,11 +469,11 @@ def _alignment(native, paths, reused, progress, *, timings=None):
             matched = len(re.findall(rb'i\d+ <> i\d+ :', lines))
             if b'Iteration:' in lines and not optimizing:
                 optimizing = True
-                progress('优化相机姿态、镜头与曝光')
+                progress(tr('优化相机姿态、镜头与曝光'))
             elif matched and (pairs == 0 or pairs // 10 != (pairs + matched) // 10):
-                progress(f'匹配同名点 · 已检查 {pairs + matched} 对照片')
+                progress(tr("匹配同名点 · 已检查 {v0} 对照片", v0=pairs + matched))
             elif re.search(rb'i\d+ : Analyzing image', lines):
-                progress(f'提取照片特征 · {len(images)}/{len(paths)} 张')
+                progress(tr("提取照片特征 · {v0}/{v1} 张", v0=len(images), v1=len(paths)))
             pairs += matched
 
         from .panorama_matches import prepare_matches
@@ -503,7 +504,7 @@ def _alignment(native, paths, reused, progress, *, timings=None):
             if native.composition_shown:
                 native.on_composition_frame(None)
                 native.composition_shown = False
-        progress('快速匹配未完成，正在从原片执行完整匹配')
+        progress(tr('快速匹配未完成，正在从原片执行完整匹配'))
         result.write_bytes(initial)
         native.run('solve', 'hugin_executor', '--assistant', result, progress=report)
     _validate_alignment(result, paths)
@@ -542,7 +543,7 @@ class _ProjectionLimit(ValueError):
 def _projected_bounds(native, pto, footprint):
     projected = native.transform(pto, footprint)
     if not np.isfinite(projected).all() or np.any((projected == -1).all(axis=1)):
-        raise _ProjectionLimit('所选投影无法完整显示全部原片。请选择其他投影。')
+        raise _ProjectionLimit(tr('所选投影无法完整显示全部原片。请选择其他投影。'))
     return projected.min(axis=0), projected.max(axis=0)
 
 
@@ -553,7 +554,7 @@ def _coverage(native, equi, footprint):
     lat = (height / 2 - positions[:, 1] - .5) * 360 / width
     if (not np.isfinite(positions).all() or np.any((positions == -1).all(axis=1))
             or (np.abs(lat) > 90.001).any()):
-        raise ValueError('无法测量已求解照片的球面范围。')
+        raise ValueError(tr('无法测量已求解照片的球面范围。'))
     longitude = np.sort(lon)
     gaps = np.diff(np.r_[longitude, longitude[0] + 360])
     gap = np.argmax(gaps)
@@ -638,10 +639,10 @@ def mercator_notice(composition):
         return ''
     cuts = []
     if top < north:
-        cuts.append(f'顶部约 {north-top:.2f}°')
+        cuts.append(tr("顶部约 {v0:.2f}°", v0=north - top))
     if bottom > south:
-        cuts.append(f'底部约 {bottom-south:.2f}°')
-    return ('墨卡托取景：' + '、'.join(cuts) + ' 未纳入画面。可切换等距柱状展开查看完整覆盖。'
+        cuts.append(tr("底部约 {v0:.2f}°", v0=bottom - south))
+    return (tr('墨卡托取景：') + tr('、').join(cuts) + tr(' 未纳入画面。可切换等距柱状展开查看完整覆盖。')
             if cuts else '')
 
 
@@ -649,7 +650,7 @@ def _limited_mercator(native, centered, horizontal, south, north, poles):
     south, north = max(-90., south), min(90., north)
     field = 360. if len(poles) else min(360., horizontal * _SIDE / (_SIDE - 2 * _MARGIN))
     if field <= .01:
-        raise ValueError('照片覆盖范围过小，无法生成预览。')
+        raise ValueError(tr('照片覆盖范围过小，无法生成预览。'))
     if 0 in poles:
         north = 90.
     if 1 in poles:
@@ -663,7 +664,7 @@ def _limited_mercator(native, centered, horizontal, south, north, poles):
     if bottom == south and top == north:
         return None
     if bottom >= top:
-        raise ValueError('此覆盖过于接近墨卡托极点，请选择等距柱状展开。')
+        raise ValueError(tr('此覆盖过于接近墨卡托极点，请选择等距柱状展开。'))
     scale = _SIDE / math.radians(field)
     def edge(latitude):
         return scale * math.asinh(math.tan(math.radians(latitude)))
@@ -676,7 +677,7 @@ def _limited_mercator(native, centered, horizontal, south, north, poles):
     crop = (0, width, half - upper, half - lower)
     final = native.modify('render', chart, '--crop=' + ','.join(map(str, crop)))
     if _parameters(final) != (5, width, height, actual_field):
-        raise ValueError('墨卡托取景画布与预期不一致。')
+        raise ValueError(tr('墨卡托取景画布与预期不一致。'))
     with final.open('ab') as stream:
         stream.write(b'\n' + _MERCATOR_LIMITS + f'{south} {north} {bottom} {top}\n'.encode('ascii'))
     return _Layout(final, crop, np.array([0, crop[2]]), np.array([width-1, crop[3]-1]),
@@ -747,7 +748,7 @@ def _local_layout(native, equi, sizes, footprint, requested):
         except _ProjectionLimit:
             if not is_auto:
                 raise
-    raise ValueError('自动尝试的投影均无法完整容纳原片。请手动选择其他投影或调整参与拼接的原片。')
+    raise ValueError(tr('自动尝试的投影均无法完整容纳原片。请手动选择其他投影或调整参与拼接的原片。'))
 
 
 def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizontal=0., vertical=0., pitch=0.):
@@ -759,7 +760,7 @@ def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizont
         pole_points = [((w - 1) / 2, y) for y in (-.5, h - .5)]
         if projection == 1:
             if _contained(native, centered, sizes, pole_points):
-                raise _ProjectionLimit('圆柱投影无法完整展开极点，可选择等距柱状展开或墨卡托取景。')
+                raise _ProjectionLimit(tr('圆柱投影无法完整展开极点，可选择等距柱状展开或墨卡托取景。'))
         elif sizes is not None:
             _, poles, _ = _source_coordinates(native, centered, sizes, pole_points)
     if projection == 5:
@@ -776,7 +777,7 @@ def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizont
             6: [(x, (height - 1) / 2) for x in (width / 4 - .5, width * .75 - .5)],
         }
         if _contained(native, centered, sizes, singularities[projection]):
-            raise _ProjectionLimit('所选投影的奇点位于原片范围内。请切换为「等距柱状展开」或其他投影。')
+            raise _ProjectionLimit(tr('所选投影的奇点位于原片范围内。请切换为「等距柱状展开」或其他投影。'))
     probe = _canvas(native, 'local-probe', centered, projection, field_max, (_SIDE, _SIDE))
     _, width, height, probe_field = _parameters(probe)
     low, high = _projected_bounds(native, probe, footprint)
@@ -789,11 +790,11 @@ def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizont
         # samples alone may also underestimate the true latitude extent.
         field = 360.
     if field <= .01:
-        raise _ProjectionLimit('照片覆盖范围过小，无法生成预览。')
+        raise _ProjectionLimit(tr('照片覆盖范围过小，无法生成预览。'))
     if not periodic and field >= field_max:
         implied_x = np.maximum(center - low, high - center)[0]
         if implied_x >= _SIDE / 2 - 1:
-            raise _ProjectionLimit('所选投影无法完整容纳原片的横向范围。请选择其他投影。')
+            raise _ProjectionLimit(tr('所选投影无法完整容纳原片的横向范围。请选择其他投影。'))
     # The translation from the crop window into the centered chart is retained in PTO.
     scale = reference / _field_radius(projection, field / 2)
     chart_height = math.ceil(2 * (max(center[1] - low[1], high[1] - center[1]) * scale + _MARGIN))
@@ -802,14 +803,14 @@ def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizont
         if len(poles):
             chart_height = _SIDE // 2
     if chart_height > _SIDE * 8:
-        raise _ProjectionLimit('所选投影产生的拉伸过大。请选择其他投影。')
+        raise _ProjectionLimit(tr('所选投影产生的拉伸过大。请选择其他投影。'))
     chart = _canvas(native, 'local-chart', centered, projection, field, (_SIDE, chart_height))
     _, width, height, actual_field = _parameters(chart)
     low, high = _projected_bounds(native, chart, footprint)
     wrap = periodic and actual_field == 360.
     extends = (low + .5 < -1) | (high + .5 > np.asarray((width, height)) + 1)
     if extends.any():
-        raise _ProjectionLimit('所选投影无法在有限画布内保留全部原片。请选择其他投影。')
+        raise _ProjectionLimit(tr('所选投影无法在有限画布内保留全部原片。请选择其他投影。'))
     left, top = np.maximum(0, np.floor(low + .5 - _MARGIN)).astype(int)
     right, bottom = np.minimum((width, height), np.ceil(high + .5 + _MARGIN)).astype(int)
     if wrap:
@@ -822,7 +823,7 @@ def _fit_local_chart(native, centered, sizes, footprint, projection, *, horizont
     crop = (int(left), int(right), int(top), int(bottom))
     final = native.modify('render', chart, '--crop=' + ','.join(map(str, crop)))
     if _parameters(final) != (projection, width, height, actual_field):
-        raise ValueError('Hugin 修改了最终画布的投影、尺寸或视场。')
+        raise ValueError(tr('Hugin 修改了最终画布的投影、尺寸或视场。'))
     return _Layout(final, crop, low, high, wrap)
 
 
@@ -857,10 +858,10 @@ def _surround_layout(native, equi, sizes, footprint, paths, progress, rotation=0
     masks = []
     for index, path in enumerate(paths, 1):
         _check_cancelled(native.cancelled)
-        progress(f'检查天空和地景 · {index}/{len(paths)}')
+        progress(tr("检查天空和地景 · {index}/{v1}", index=index, v1=len(paths)))
         probability = segment_probability(path)
         if probability is None:
-            raise ValueError('缺少识别 360° 构图方向所需的天空模型。')
+            raise ValueError(tr('缺少识别 360° 构图方向所需的天空模型。'))
         masks.append(probability)
     width, height = _EQ_SIZE
 
@@ -884,18 +885,18 @@ def _surround_layout(native, equi, sizes, footprint, paths, progress, rotation=0
             seen['interior_sky'][cells[selected]] |= interior & (values >= .8)
         return seen
 
-    progress('定位天空中心并核对环绕地景')
+    progress(tr('定位天空中心并核对环绕地景'))
     geometry = dict(coordinate_frame='Hugin equirectangular', sky_poses=True, poses=True)
     center = estimate_center(None, geometry, None, native.cancelled, evidence=evidence)
     if center['status'] != 'accepted':
-        raise ValueError(f"无法确定 360° 构图方向。{center['reason']}。")
+        raise ValueError(tr("无法确定 360° 构图方向。{v0}。", v0=center['reason']))
     x, y, z = center['up_vector']
     yaw = math.degrees(math.atan2(y, x))
     pitch = math.degrees(math.asin(z))
     yaw_pto = native.modify('surround-yaw', equi, f'--rotate={-yaw:.10f},0,0')
     centered = native.modify('surround-center', yaw_pto, f'--rotate=0,{-pitch:.10f},0')
     if _contained(native, centered, sizes, [(-.5, (height - 1) / 2)]):
-        raise ValueError('原片覆盖构图中心的正对方向，无法用有限立体投影完整显示。')
+        raise ValueError(tr('原片覆盖构图中心的正对方向，无法用有限立体投影完整显示。'))
 
     projection = HUGIN_PROJECTIONS['surround']
     if rotation:
@@ -904,16 +905,16 @@ def _surround_layout(native, equi, sizes, footprint, paths, progress, rotation=0
     midpoint = (_SIDE - 1) / 2
     points = native.transform(probe, footprint)
     if not np.isfinite(points).all() or np.any((points == -1).all(axis=1)):
-        raise ValueError('无法测量环景完整边界。')
+        raise ValueError(tr('无法测量环景完整边界。'))
     extent = np.linalg.norm(points - midpoint, axis=1).max()
     field = _field_from_radius(projection, _field_radius(projection, 150)
                                * extent / (_SIDE / 2 - _MARGIN))
     if not 0 < field < 359:
-        raise ValueError('原片覆盖过于接近立体投影背点，无法完整显示。')
+        raise ValueError(tr('原片覆盖过于接近立体投影背点，无法完整显示。'))
     final = _canvas(native, 'render', centered, projection, field, (_SIDE, _SIDE))
     low, high = _projected_bounds(native, final, footprint)
     if min((low + .5).min(), (_SIDE - .5 - high).min()) < _MARGIN - 1:
-        raise ValueError('360° 构图无法保留完整照片边界。')
+        raise ValueError(tr('360° 构图无法保留完整照片边界。'))
     return _Layout(final, (0, _SIDE, 0, _SIDE), low, high), 'surround'
 
 
@@ -926,7 +927,7 @@ def _position(page, axis):
 
     offset = tag(axis + 'Position', 0) * tag(axis + 'Resolution', 1)
     if abs(offset - round(offset)) > .02:
-        raise ValueError('Nona 返回的图层位置不是完整像素。')
+        raise ValueError(tr('Nona 返回的图层位置不是完整像素。'))
     return round(offset)
 
 
@@ -937,10 +938,10 @@ def _remap_geometry(layers, profile, timings=None):
             page = tiff.pages[0]
             height, width, channels = validate_page(page)
             if channels != 4 or page.dtype != np.uint16:
-                raise ValueError(f'Nona 未生成有效的 16 位 RGBA 图层：{layer.name}。')
+                raise ValueError(tr("Nona 未生成有效的 16 位 RGBA 图层：{v0}。", v0=layer.name))
             tag = page.tags.get(34675)
             if tag is None or not timed_color(timings, matching_blend_profiles, profile, tag.value):
-                raise ValueError(f'Nona 图层没有保留原片的 ICC：{layer.name}。')
+                raise ValueError(tr("Nona 图层没有保留原片的 ICC：{v0}。", v0=layer.name))
             geometry.append((_position(page, 'X'), _position(page, 'Y'), width, height))
     return geometry
 
@@ -958,7 +959,7 @@ def _remap_coverage(native, layers, layout, profile):
                   if origin[0] <= first_x <= last_x <= origin[0] + width
                   and origin[1] <= first_y <= last_y <= origin[1] + height]
     if not candidates:
-        raise ValueError('重投影图层超出画布，无法保证完整覆盖。')
+        raise ValueError(tr('重投影图层超出画布，无法保证完整覆盖。'))
 
     with TemporaryFile(dir=native.folder) as coverage_file:
         shape = (last_y - first_y, last_x - first_x)
@@ -985,7 +986,7 @@ def _remap_coverage(native, layers, layout, profile):
                             h, w = alpha.shape
                             union[oy:oy + h, ox:ox + w] |= alpha
                 if not found:
-                    raise ValueError(f'原片重投影后没有有效像素：{layer.name}。')
+                    raise ValueError(tr("原片重投影后没有有效像素：{v0}。", v0=layer.name))
 
             # Nona versions may express layer offsets in the full chart or relative to its crop.
             shift = np.array((left, top))
@@ -1010,10 +1011,10 @@ def _verify_blend(output, size, profile, coverage, position, cancelled, timings=
     with tifffile.TiffFile(output) as tiff:
         page = tiff.pages[0]
         if validate_page(page) != (height, width, 4) or page.dtype != np.uint16:
-            raise ValueError('融合输出的画布大小或像素格式无效。')
+            raise ValueError(tr('融合输出的画布大小或像素格式无效。'))
         tag = page.tags.get(34675)
         if tag is None or not timed_color(timings, matching_blend_profiles, profile, tag.value):
-            raise ValueError('融合输出未保留原片 ICC。')
+            raise ValueError(tr('融合输出未保留原片 ICC。'))
         with closing(_source_blocks(output, page)) as blocks:
             for row, col, pixels in blocks:
                 _check_cancelled(cancelled)
@@ -1025,7 +1026,7 @@ def _verify_blend(output, size, profile, coverage, position, cancelled, timings=
                     expected[top - row:bottom - row, left - col:right - col] = (
                         coverage[top - y:bottom - y, left - x:right - x])
                 if not np.array_equal(pixels[..., 3] > 0, expected):
-                    raise ValueError('融合后透明度覆盖与原片重投影范围不一致。')
+                    raise ValueError(tr('融合后透明度覆盖与原片重投影范围不一致。'))
 
 
 def _composition_frame(layers, origin, width, height, profile, cancelled, timings=None):
@@ -1057,7 +1058,7 @@ def _layer_progress(progress, pattern, title, count, start, end):
         if matches:
             seen.update(matches)
             progress.at(start + (end-start)*len(seen)/count,
-                        f"{title} · {len(seen)}/{count} 张")
+                        tr("{title} · {v1}/{count} 张", title=title, v1=len(seen), count=count))
     return update
 
 
@@ -1067,10 +1068,10 @@ def _remap_layers(native, layout, count, compression, progress=None):
     native.run('remap', 'nona', '-v', '-r', 'ldr', '-p', 'UINT16', '-m', 'TIFF_m',
                *(['--bigtiff'] if large else ()),
                '-z', compression, '-o', 'layer-', layout.pto,
-               progress=_layer_progress(progress, rb'saving layer-(\d+)\.tif', '重投影原片', count, 3, 32))
+               progress=_layer_progress(progress, rb'saving layer-(\d+)\.tif', tr('重投影原片'), count, 3, 32))
     layers = sorted(native.folder.glob('layer-*.tif'))
     if len(layers) != count:
-        raise ValueError('重投影图层数量与所选原片数量不符。')
+        raise ValueError(tr('重投影图层数量与所选原片数量不符。'))
     _repair_stereo_axis(native, layout, layers)
     return layers
 
@@ -1080,10 +1081,10 @@ def _blend(native, layout, count, profile, progress, *, compression='LZW', previ
     width, height = right - left, bottom - top
     large = needs_bigtiff((width, height), 16)
     from .export_progress import stage
-    stage(progress, 3, f'重投影原片 · {count} 张')
+    stage(progress, 3, tr("重投影原片 · {count} 张", count=count))
     layers = _remap_layers(native, layout, count, compression, progress)
     output = native.folder / 'panorama.tif'
-    stage(progress, 33, '核对原片重投影覆盖')
+    stage(progress, 33, tr('核对原片重投影覆盖'))
     with _remap_coverage(native, layers, layout, profile) as (origin, position, union, bounds, sizes):
         x0, y0 = origin
         on_frame = native.on_composition_frame
@@ -1093,8 +1094,8 @@ def _blend(native, layout, count, profile, progress, *, compression='LZW', previ
             except InterruptedError:
                 raise
             except (OSError, ValueError, MemoryError, RuntimeError):
-                progress('构图快览不可用，继续生成融合预览')
-        stage(progress, 38, '自动选缝与多频段融合')
+                progress(tr('构图快览不可用，继续生成融合预览'))
+        stage(progress, 38, tr('自动选缝与多频段融合'))
         args = ('--verbose=2', '-l', 'auto', '--primary-seam-generator=graph-cut',
                    *(['--parameter=export-bigtiff=true'] if large else ()),
                    f'--compression={compression.lower()}', '-d', '16', '-f', f'{width}x{height}+{x0}+{y0}',
@@ -1102,10 +1103,10 @@ def _blend(native, layout, count, profile, progress, *, compression='LZW', previ
                    '--', *(layer.name for layer in layers))
         if preview_seams is None:
             native.run('blend', 'enblend', *args, progress=_layer_progress(
-                progress, rb'loading next image: layer-(\d+)\.tif', '自动选缝与多频段融合', count, 38, 78))
+                progress, rb'loading next image: layer-(\d+)\.tif', tr('自动选缝与多频段融合'), count, 38, 78))
         else:
             preview_seams.blend(native, args)
-        stage(progress, 80, '核对融合输出的透明覆盖与色彩配置')
+        stage(progress, 80, tr('核对融合输出的透明覆盖与色彩配置'))
         _verify_blend(output, (width, height), profile, union, position, native.cancelled, native.timings)
     if preview_seams is not None:
         preview_seams.collect(native, layout, profile, (width, height, x0, y0),
@@ -1125,11 +1126,11 @@ def rebuild_preview_seams(paths, composition, workdir, progress, cancelled, seam
     tiff, measured, sizes = _blend(native, layout, len(paths), profile,
                                    progress, preview_seams=seams)
     if seams.owners is None:
-        raise ValueError(seams.report.get('error') or '当前预览接缝未能保存。')
+        raise ValueError(seams.report.get('error') or tr('当前预览接缝未能保存。'))
     if _saved_composition(layout, measured, sizes, native.straight_input_bytes) != composition:
-        raise ValueError('原片的重投影范围已变化，无法恢复原构图。')
+        raise ValueError(tr('原片的重投影范围已变化，无法恢复原构图。'))
     if tuple(map(signature, paths)) != seams.sources:
-        raise ValueError('原片在接缝重建期间发生变化。')
+        raise ValueError(tr('原片在接缝重建期间发生变化。'))
     image = workdir / 'preview.png'
     encode_panorama(tiff, image, dict(format='png', bits=8, color='srgb'), cancelled=cancelled)
     _check_cancelled(cancelled)
@@ -1141,7 +1142,7 @@ def _native_size(native, layout):
     optimal = native.modify('native-size', layout.pto, '--canvas=AUTO')
     auto_projection, auto_width, _, auto_hfov = _parameters(optimal)
     if auto_projection != projection or not math.isclose(auto_hfov, hfov, abs_tol=1e-7):
-        raise ValueError('Hugin 无法在当前构图下计算推荐导出尺寸。')
+        raise ValueError(tr('Hugin 无法在当前构图下计算推荐导出尺寸。'))
     left, right, top, bottom = layout.crop
     return tuple(max(2, round(length * auto_width / width))
                  for length in (right - left, bottom - top))
@@ -1160,14 +1161,14 @@ def export_size(native_size, options=None):
     values = normalize(options)
     width, height = native_size
     if min(width, height) < 2:
-        raise ValueError('全景构图的推荐尺寸无效，请重新生成预览。')
+        raise ValueError(tr('全景构图的推荐尺寸无效，请重新生成预览。'))
     target_width = values['width'] or max(2, round(width * values['percent'] / 100))
     return target_width, max(2, round(target_width * height / width))
 
 
 def _composition_parts(composition):
     if not isinstance(composition, bytes):
-        raise ValueError('全景构图数据无效，请重新生成预览。')
+        raise ValueError(tr('全景构图数据无效，请重新生成预览。'))
     lines = composition.splitlines()
     pto_lines = [line for line in lines if line.startswith(b'p ')]
     details = [line[len(_COMPOSITION_INFO):] for line in lines if line.startswith(_COMPOSITION_INFO)]
@@ -1192,7 +1193,7 @@ def _composition_parts(composition):
         if type(info['wrap']) is not bool:
             raise ValueError('wrap')
     except (IndexError, KeyError, TypeError, ValueError) as error:
-        raise ValueError('全景构图数据无效，请重新生成预览。') from error
+        raise ValueError(tr('全景构图数据无效，请重新生成预览。')) from error
     return pto, crop, np.stack((low, high)), layer_sizes, info['wrap']
 
 
@@ -1216,7 +1217,7 @@ def export_requirements(composition, native_size, options=None):
     work_bytes = 16_000_000 + 9 * sum(layer_pixels) + 10 * pixels + composition_input_bytes(raw)
     values = normalize(options)
     if values['format'] == 'jpeg' and max(width, height) > 65500:
-        raise ValueError('JPEG 最长边不能超过 65500 像素，请降低导出尺寸或选择 TIFF。')
+        raise ValueError(tr('JPEG 最长边不能超过 65500 像素，请降低导出尺寸或选择 TIFF。'))
     # Enblend's image index is signed 32-bit even with a 64-bit TIFF container.
     if _uses_partitioned((width, height), wrap):
         # Low-resolution layers and masks coexist with the full remaps. Allow a
@@ -1226,7 +1227,7 @@ def export_requirements(composition, native_size, options=None):
         seam_layers = sum(math.ceil(n * seam_scale**2) for n in layer_pixels)
         work_bytes += 8 * max(layer_pixels) + 10 * seam_layers + (len(layers) + 12) * seam_pixels
     elif pixels >= 2**31:
-        raise ValueError('所选画布超过当前 Enblend 整幅融合的像素上限，请降低导出尺寸。')
+        raise ValueError(tr('所选画布超过当前 Enblend 整幅融合的像素上限，请降低导出尺寸。'))
     destination_bytes = (lzw_tiff_bytes((width, height), values['bits'])
                          if values['format'] == 'tiff' else 4_000_000 + 9 * pixels)
     if spec:
@@ -1279,18 +1280,18 @@ def render_export(paths, composition, native_size, options, workdir, destination
     _check_cancelled(cancelled)
     paths = tuple(Path(path).resolve(strict=True) for path in paths)
     if len(paths) < 2 or len(set(paths)) != len(paths):
-        raise ValueError('请选择至少两张不同的底图原片。')
+        raise ValueError(tr('请选择至少两张不同的底图原片。'))
     workdir = Path(workdir).resolve(strict=True)
     destination = Path(destination).absolute()
     if any(workdir.iterdir()) or destination.exists() or destination.is_symlink():
-        raise ValueError('全景导出需要空的独立工作目录和新的暂存文件。')
+        raise ValueError(tr('全景导出需要空的独立工作目录和新的暂存文件。'))
     if destination.is_relative_to(workdir):
-        raise ValueError('全景导出暂存文件须位于工作目录之外。')
+        raise ValueError(tr('全景导出暂存文件须位于工作目录之外。'))
     work_bytes, destination_bytes = export_requirements(composition, native_size, options)
     same_volume = workdir.stat().st_dev == destination.parent.stat().st_dev
     if (shutil.disk_usage(workdir).free < work_bytes + (destination_bytes if same_volume else 0)
             or not same_volume and shutil.disk_usage(destination.parent).free < destination_bytes):
-        raise ValueError('磁盘没有足够空间完成全景导出，请降低导出尺寸或腾出空间。')
+        raise ValueError(tr('磁盘没有足够空间完成全景导出，请降低导出尺寸或腾出空间。'))
 
     initial = [signature(path) for path in paths]
     _, profile = _input_details(paths, timings=timings)
@@ -1313,15 +1314,15 @@ def render_export(paths, composition, native_size, options, workdir, destination
             tiff = framing.write_framed_tiff(tiff,native.folder/'framed.tif',spec,size,dims,wrap,native)
         _check_cancelled(cancelled)
         if [signature(path) for path in paths] != initial:
-            raise ValueError('原片在导出期间发生变化，请重新生成预览。')
+            raise ValueError(tr('原片在导出期间发生变化，请重新生成预览。'))
         from .export_progress import stage
-        stage(progress, 85, f'编码全景成片 · {size[0]} × {size[1]}')
+        stage(progress, 85, tr("编码全景成片 · {v0} × {v1}", v0=size[0], v1=size[1]))
         color_detail = encode_panorama(tiff, destination, options, cancelled=cancelled, timings=timings)
-        stage(progress, 98, color_detail or "核验全景成片")
+        stage(progress, 98, color_detail or tr("核验全景成片"))
         try:
             _check_cancelled(cancelled)
             if [signature(path) for path in paths] != initial:
-                raise ValueError('原片在导出期间发生变化，请重新生成预览。')
+                raise ValueError(tr('原片在导出期间发生变化，请重新生成预览。'))
         except BaseException:
             destination.unlink(missing_ok=True)
             raise
@@ -1344,19 +1345,19 @@ def render_preview(paths, mode, projection, workdir, progress, cancelled, *, ali
     _check_cancelled(cancelled)
     paths = tuple(Path(path).resolve(strict=True) for path in paths)
     if len(paths) < 2 or len(set(paths)) != len(paths):
-        raise ValueError('请选择至少两张不同的底图原片。')
+        raise ValueError(tr('请选择至少两张不同的底图原片。'))
     if mode not in ('local', 'surround'):
-        raise ValueError('未知的全景底图类型。')
+        raise ValueError(tr('未知的全景底图类型。'))
     if mode == 'surround' and projection not in (None, 'auto', 'surround'):
-        raise ValueError('360° 底图使用天顶居中的立体投影。')
+        raise ValueError(tr('360° 底图使用天顶居中的立体投影。'))
     if mode == 'local' and projection not in (
             None, 'auto', 'rectilinear', 'cylindrical', 'equirectangular',
             'stereographic', 'mercator', 'vertical_mercator'):
-        raise ValueError('局部底图不支持所选投影。')
+        raise ValueError(tr('局部底图不支持所选投影。'))
 
     workdir = Path(workdir).resolve(strict=True)
     if any(workdir.iterdir()):
-        raise ValueError('全景预览需要空的独立工作目录。')
+        raise ValueError(tr('全景预览需要空的独立工作目录。'))
     initial = [signature(path) for path in paths]
     if timings is not None:
         for key in ('read_and_luminance_s', 'pair_matching_s', 'color_conversion_s',
@@ -1385,21 +1386,21 @@ def render_preview(paths, mode, projection, workdir, progress, cancelled, *, ali
                 except InterruptedError:
                     raise
                 except (OSError, ValueError, MemoryError, RuntimeError):
-                    progress('继续按完整相机解生成构图预览')
+                    progress(tr('继续按完整相机解生成构图预览'))
             native.on_geometry = preview_geometry
         solved, used_proxy_matches = _alignment(native, paths, alignment, progress, timings=timings)
-        progress('测量原片覆盖和投影范围')
+        progress(tr('测量原片覆盖和投影范围'))
         layout, selected = _preview_layout(native, solved, sizes, paths, mode, projection, rotation, progress)
         native_size = _native_size(native, layout)
         tiff, bounds, layer_sizes = _blend(native, layout, len(paths), profile, progress,
                                            **({'preview_seams': preview_seams} if preview_seams is not None else {}))
         composition = _saved_composition(layout, bounds, layer_sizes, native.straight_input_bytes)
-        progress('生成色彩管理预览并核对覆盖')
+        progress(tr('生成色彩管理预览并核对覆盖'))
         image = native.folder / 'preview.png'
         encode_panorama(tiff, image, dict(format='png', bits=8, color='srgb'), cancelled=cancelled, timings=timings)
         _check_cancelled(cancelled)
         if [signature(path) for path in paths] != initial:
-            raise ValueError('原片在拼接期间发生变化，请重新生成预览。')
+            raise ValueError(tr('原片在拼接期间发生变化，请重新生成预览。'))
         # The source paths were verified in the staging PTO and remain valid after publication.
         published = []
         try:

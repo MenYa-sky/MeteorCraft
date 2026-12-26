@@ -1,4 +1,5 @@
 """项目持久化及界面预览；原始图像只读。"""
+from .i18n import tr
 import json
 import os
 import time
@@ -105,7 +106,7 @@ def load_project(path):
 def load_project_data(data, directory):
     """Normalize a freshly decoded project using its original input directory."""
     if data.get('schema_version') != 1 or not isinstance(data.get('sources'), list):
-        raise ValueError('不支持的项目格式或版本')
+        raise ValueError(tr('不支持的项目格式或版本'))
     data['reference'] = str((directory / data['reference']).resolve()) if data.get('reference') else ''
     stitch_identity = None
     missing_preview = None
@@ -128,7 +129,7 @@ def load_project_data(data, directory):
     ids = set()
     for item in data['sources']:
         if not isinstance(item.get('id'), str) or item['id'] in ids or any(c in item['id'] for c in '<>:"/\\|?*') or item['id'] in ('', '.', '..'):
-            raise ValueError('素材名称无效或重复')
+            raise ValueError(tr('素材名称无效或重复'))
         ids.add(item['id'])
         item['path'] = str((directory / item['path']).resolve())
         if item.get('original_path'):
@@ -139,17 +140,17 @@ def load_project_data(data, directory):
         # 旧项目维持原效果，包含已将外扩落实到坐标的示例；仅新增素材默认 20。
         item.setdefault('expansion_px', 0)
         if not isinstance(item['expansion_px'], int) or not 0 <= item['expansion_px'] <= 200:
-            raise ValueError('选区外扩必须为 0–200 的整数像素')
+            raise ValueError(tr('选区外扩必须为 0–200 的整数像素'))
         if not 0 <= item['feather_px'] <= 500:
-            raise ValueError('羽化值超出范围')
+            raise ValueError(tr('羽化值超出范围'))
         for polygon in item['polygons']:
             points = np.asarray(polygon, dtype=float)
             if points.ndim != 2 or points.shape[1] != 2 or len(points) < 3 or not np.isfinite(points).all():
-                raise ValueError('选区坐标无效')
+                raise ValueError(tr('选区坐标无效'))
         if item.get('matrix') is not None:
             matrix = np.asarray(item['matrix'], dtype=float)
             if matrix.shape != (3, 3) or not np.isfinite(matrix).all() or abs(np.linalg.det(matrix)) < 1e-12:
-                raise ValueError('对齐矩阵无效')
+                raise ValueError(tr('对齐矩阵无效'))
         if item.get("stitch_migration_error") and item.get("stitch_alignment"):
             item.update(status="待处理", error=item["stitch_migration_error"])
             continue  # Retain source-space review evidence until this frame is repaired.
@@ -158,7 +159,7 @@ def load_project_data(data, directory):
                 saved_pair = item.get("binding")
                 if (missing_preview and isinstance(saved_pair,list) and len(saved_pair)==3
                         and saved_pair[0] == ALGORITHM and saved_pair[2] == missing_preview):
-                    reason = "旧底图预览文件缺失，需要在新版底图上重新定位。"
+                    reason = tr("旧底图预览文件缺失，需要在新版底图上重新定位。")
                     item.update(status="待处理", error=reason, stitch_migration_error=reason)
                     continue
                 valid = stitch_identity is not None and current_alignment(
@@ -169,7 +170,7 @@ def load_project_data(data, directory):
             if valid:
                 continue
             invalidate(item)
-            item.update(status='待处理', error='底图、原片或拼接几何已变化，请重新定位。')
+            item.update(status='待处理', error=tr('底图、原片或拼接几何已变化，请重新定位。'))
         if not reusable(item, data['reference']):
             for key in ('matrix', 'metrics', 'binding', 'canvas_status'):
                 item.pop(key, None)
@@ -249,7 +250,7 @@ def region_status(item, source_size, target_size):
     points = transform_points(np.asarray(item['matrix']), np.concatenate(contours).reshape(-1, 2))
     w, h = target_size
     if not np.isfinite(points).all():
-        raise ValueError('投影超出有效范围')
+        raise ValueError(tr('投影超出有效范围'))
     outside = (points[:, 0] < 0) | (points[:, 0] > w-1) | (points[:, 1] < 0) | (points[:, 1] > h-1)
     # 范围外最终以实际导出 alpha 为准；边界不在画布内并不等于完全不可见。
     if points[:, 0].max() < 0 or points[:, 1].max() < 0 or points[:, 0].min() > w-1 or points[:, 1].min() > h-1:
