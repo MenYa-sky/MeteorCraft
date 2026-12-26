@@ -16,6 +16,9 @@ def create_application():
     """The one QApplication; HiDPI attributes must be set before it exists."""
     global _app
     prepare_qt()
+    if sys.platform == "win32":  # own taskbar identity, else the window is grouped under python.exe's icon
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeteorCraft.MeteorCraft")
     if (app := QApplication.instance()) is None:
         QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
         QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
