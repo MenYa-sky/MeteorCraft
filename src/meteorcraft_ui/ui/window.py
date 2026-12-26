@@ -2,6 +2,7 @@
 
 from meteor_align.i18n import language, tr
 from pathlib import Path
+import sys
 from PyQt5.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
 from PyQt5.QtWidgets import (
@@ -158,9 +159,27 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._share_icon_with_window_class()
         if getattr(self, "_restore_placement", False):
             self._restore_placement = False
             QTimer.singleShot(0, lambda: self._frame.restore(self._geometry_settings))
+
+    def _share_icon_with_window_class(self):
+        # The taskbar showed the generic class icon (python.exe has none) instead of WM_SETICON's.
+        if sys.platform != "win32" or getattr(self, "_class_icon_set", False):
+            return
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.SendMessageW.restype = ctypes.c_void_p
+        user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.SetClassLongPtrW.restype = ctypes.c_void_p
+        user32.SetClassLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        hwnd = int(self.winId())
+        for size, index in ((1, -14), (0, -34)):  # ICON_BIG -> GCLP_HICON, ICON_SMALL -> GCLP_HICONSM
+            if handle := user32.SendMessageW(hwnd, 0x7F, size, 0):
+                user32.SetClassLongPtrW(hwnd, index, handle)
+                self._class_icon_set = True
 
     def event(self, event):
         if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange):
