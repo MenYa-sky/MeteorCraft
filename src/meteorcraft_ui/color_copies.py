@@ -61,7 +61,7 @@ class ColorCopies(QtCore.QObject):
             worker.deleteLater()
             loop.deleteLater()
         if worker.result is None:
-            window.show_error(tr("未能创建工作副本：{v0}", v0=worker.error or '转换未完成，未获得有效结果。'))
+            window.show_error(tr("未能创建工作副本：{v0}", v0=worker.error or tr('转换未完成，未获得有效结果。')))
             return
         result = worker.result
         width, height = result.get("size", (0, 0))

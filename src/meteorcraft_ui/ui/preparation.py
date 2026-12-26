@@ -449,9 +449,10 @@ class PanoramaPreparation(QtCore.QObject):
         self.start.setEnabled(not busy and bool(mode) and count >= 2)
         can_advance = external or can_export
         self.adoption_actions.setVisible(can_advance)
-        advance_to = tr(" Hα 对齐与叠加") if self.has_ha else tr("流星处理")
-        advance_prefix = tr("前往") if external else tr("采用底图并前往")
-        self.adopt_button.setText(advance_prefix + advance_to)
+        self.adopt_button.setText({
+            (False, False): tr("采用底图并前往流星处理"), (False, True): tr("采用底图并前往 Hα 对齐与叠加"),
+            (True, False): tr("前往流星处理"), (True, True): tr("前往 Hα 对齐与叠加"),
+        }[bool(external), bool(self.has_ha)])
         self.adopt_button.setVisible(can_advance)
         self.adopt_button.setEnabled(can_advance and not busy)
         self.skip_ha.setVisible(self.has_ha and can_advance)

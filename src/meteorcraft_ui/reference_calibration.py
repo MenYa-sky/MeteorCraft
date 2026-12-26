@@ -105,7 +105,7 @@ def solve_reference(session, captured, supplied, progress, cancelled):
     if cancelled() or report["status"] == "cancelled":
         raise InterruptedError(tr("共同底图定位已停止。"))
     if report["status"] != "completed" or len(result) != 1:
-        raise ValueError(tr("{v0}\n诊断目录 {artifact}", v0=report.get('reason') or '共同底图定位未通过。', artifact=artifact))
+        raise ValueError(tr("{v0}\n诊断目录 {artifact}", v0=report.get('reason') or tr('共同底图定位未通过。'), artifact=artifact))
     index, candidate, row = result[0]
     if (index != -1 or row.get("id") != "reference" or row.get("status") != "solved"
             or not isinstance(candidate, dict) or candidate.get("image_signature") != record["image_signature"]):

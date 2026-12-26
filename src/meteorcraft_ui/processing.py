@@ -161,7 +161,7 @@ class ProcessingController(QtCore.QObject):
                 try:
                     event = json.loads(line[len(prefix):])
                     self._progress(int(event.get("done", 0)), int(event.get("total", 0)),
-                                   str(event.get("message") or event.get("stage") or event.get("state") or "正在处理…"))
+                                   str(event.get("message") or event.get("stage") or event.get("state") or tr("正在处理…")))
                     continue
                 except (ValueError, TypeError, AttributeError):
                     pass
@@ -246,7 +246,7 @@ class ProcessingController(QtCore.QObject):
             if kind == "export_run" and result.get("state") == "completed":
                 self.window.progress_overlay.finish_progress(True, tr("正式导出已完成"))
             self.controller.tasks.finish(result)
-            self.window.set_processing_state(False, message=result.get("message", "处理结束。")
+            self.window.set_processing_state(False, message=result.get("message", tr("处理结束。"))
                                              if current else tr("正在切换查看预览…"))
         if kind.startswith("export_"):
             self.controller.exports.completed(request, result)
