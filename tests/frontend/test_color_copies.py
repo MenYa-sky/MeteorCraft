@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.color_copies import ColorCopies
 
@@ -37,7 +37,7 @@ class ColorCopiesTest(unittest.TestCase):
             self.assertEqual((source, destination), ("original.tif", "copy.tif"))
             return {"size": [10, 10], "clipped_pixels": 20}
         self.backend.create_srgb_working_copy.side_effect = convert
-        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Ok), \
+        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Ok), \
              patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=("copy.tif", "")), \
              patch.object(QtWidgets.QMessageBox, "information") as information:
             self.copies.create("original.tif")
@@ -47,7 +47,7 @@ class ColorCopiesTest(unittest.TestCase):
 
     def test_existing_destination_error_is_reported_and_unlocks(self):
         self.backend.create_srgb_working_copy.side_effect = FileExistsError("拒绝覆盖")
-        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Ok), \
+        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Ok), \
              patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=("copy.tif", "")), \
              patch.object(QtWidgets.QMessageBox, "information") as information:
             self.copies.create("original.tif")
@@ -57,7 +57,7 @@ class ColorCopiesTest(unittest.TestCase):
 
     def test_empty_exception_does_not_report_success(self):
         self.backend.create_srgb_working_copy.side_effect = RuntimeError()
-        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Ok), \
+        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Ok), \
              patch.object(QtWidgets.QFileDialog, "getSaveFileName", return_value=("copy.tif", "")), \
              patch.object(QtWidgets.QMessageBox, "information") as information:
             self.copies.create("original.tif")

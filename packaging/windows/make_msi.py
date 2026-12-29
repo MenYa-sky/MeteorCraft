@@ -1,4 +1,4 @@
-"""Build a per-user x64 MSI from a verified freeze. Requires CPython 3.10 x64."""
+"""Build a per-user x64 MSI from a verified freeze. Requires CPython 3.12 x64."""
 import ctypes
 import hashlib
 import json

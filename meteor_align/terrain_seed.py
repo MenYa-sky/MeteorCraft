@@ -90,7 +90,9 @@ def terrain_states(project,output,progress,cancelled):
                 except ValueError as error:diagnostics.append(dict(source=items[i]['id'],target=items[j]['id'],stage='denoised',tolerance=tolerance,reason=str(error)))
     save_project(Path(output)/'terrain-candidates.json',dict(version=VERSION,attempts=diagnostics,unconnected=[items[i]['id'] for i in sorted(set(masks)-connected_to(anchors,edges))]))
     if not edges and not searches:return {}
-    graph=dict(intrinsics=intrinsics,edges=edges);save_project(Path(output)/'terrain-graph.json',graph)
+    from .local_prepare import _save_ground_graph
+    graph = dict(intrinsics=intrinsics, edges=edges)
+    _save_ground_graph(Path(output) / 'terrain-graph.json', graph, writer=save_project)
     ground=solve_ground(project,graph,output) if edges else dict(anchor_id=items[next(iter(anchors))]['id'],poses={},intrinsics=intrinsics);save_project(Path(output)/'terrain-poses.json',ground)
     t0=frame_metadata(next(i['path'] for i in items if i['id']==ground['anchor_id']))['time_seconds'];states={}
     for item in items:

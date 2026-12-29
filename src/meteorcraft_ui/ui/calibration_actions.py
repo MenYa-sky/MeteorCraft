@@ -1,5 +1,5 @@
 """Read-only processing report dialog."""
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 
 
 def show_report(parent, title, message):
@@ -11,7 +11,7 @@ def show_report(parent, title, message):
     report.setReadOnly(True)
     layout.addWidget(report)
     buttons = QtWidgets.QDialogButtonBox()
-    buttons.addButton("关闭", QtWidgets.QDialogButtonBox.RejectRole)
+    buttons.addButton("关闭", QtWidgets.QDialogButtonBox.ButtonRole.RejectRole)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
-    dialog.exec_()
+    dialog.exec()

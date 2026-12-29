@@ -7,10 +7,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from unittest.mock import patch
 
-from PyQt5.QtCore import QCoreApplication, QEvent, Qt
-from PyQt5.QtGui import QImage
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt
+from PyQt6.QtGui import QImage
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
@@ -47,7 +47,7 @@ class MeteorUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def test_stepper_boundaries_and_programmatic_navigation_transfer_focus(self):
@@ -55,24 +55,24 @@ class MeteorUiTests(unittest.TestCase):
         window.set_materials({"sources": [source("a"), source("b")]})
         window.activateWindow()
         for button in (page.stepper.next, page.stepper.previous):
-            button.setFocus(Qt.TabFocusReason)
+            button.setFocus(Qt.FocusReason.TabFocusReason)
             self.assertTrue(button.hasFocus())
-            QTest.mouseClick(button, Qt.LeftButton)
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
             self.assertFalse(button.isEnabled())
             self.assertTrue(page.canvas.hasFocus())
             self.assertEqual(page.stepper.filename.text(), f"{page.source_id}.tif")
             self.assertEqual(page.stepper.position.text(), "2 / 2" if page.source_id == "b" else "1 / 2")
-        QTest.keyClick(page.canvas, Qt.Key_F)
+        QTest.keyClick(page.canvas, Qt.Key.Key_F)
         self.assertTrue(page.expanded)
-        QTest.keyClick(page.canvas, Qt.Key_F)
+        QTest.keyClick(page.canvas, Qt.Key.Key_F)
         self.assertFalse(page.expanded)
-        QTest.keyClick(page.canvas, Qt.Key_F)
-        QTest.keyClick(page.canvas, Qt.Key_Escape)
+        QTest.keyClick(page.canvas, Qt.Key.Key_F)
+        QTest.keyClick(page.canvas, Qt.Key.Key_Escape)
         self.assertFalse(page.expanded)
         self.assertTrue(page.inspector.isAncestorOf(page.reference_button))
         for key in ("panorama", "ha", "meteors", "export"):
             previous = window._nav_buttons[window.current_page]
-            previous.setFocus(Qt.TabFocusReason)
+            previous.setFocus(Qt.FocusReason.TabFocusReason)
             self.assertTrue(previous.hasFocus())
             window._navigate(key)
             self.assertFalse(previous.hasFocus())
@@ -81,7 +81,7 @@ class MeteorUiTests(unittest.TestCase):
 
     def test_sky_mask_import_and_retry_without_manual_correction(self):
         from types import SimpleNamespace
-        from PyQt5.QtWidgets import QPushButton
+        from PyQt6.QtWidgets import QPushButton
         from meteorcraft_ui.sky_mask_controller import SkyMasks
         p = self.page
         masks = SimpleNamespace(page=p)
@@ -180,7 +180,7 @@ class MeteorUiTests(unittest.TestCase):
     def test_both_group_canvases_report_missing_adopted_detail(self):
         from types import SimpleNamespace
         from unittest.mock import patch
-        from PyQt5.QtCore import QObject
+        from PyQt6.QtCore import QObject
         from meteorcraft_ui.meteors import MeteorController
         owner = QObject()
         owner.window = self.window
@@ -214,8 +214,8 @@ class MeteorUiTests(unittest.TestCase):
         self.app.processEvents()
 
     def show_image(self, view="source", source_id="photo", candidate_id="c1"):
-        preview = QImage(200, 100, QImage.Format_RGB888)
-        preview.fill(Qt.gray)
+        preview = QImage(200, 100, QImage.Format.Format_RGB888)
+        preview.fill(Qt.GlobalColor.gray)
         self.window.set_meteor_preview(preview, {"source_id": source_id, "candidate_id": candidate_id,
                                                 "view": view, "source_size": [1000, 500]})
         self.app.processEvents()
@@ -308,8 +308,8 @@ class MeteorUiTests(unittest.TestCase):
             action.click()
             self.assertFalse(action.isEnabled())
             record = dict(source_id="first", candidate_id="", view="composite", state="completed")
-            image = QImage(12, 12, QImage.Format_RGB32)
-            image.fill(Qt.gray)
+            image = QImage(12, 12, QImage.Format.Format_RGB32)
+            image.fill(Qt.GlobalColor.gray)
             self.page.set_preview(image, record)
             self.assertEqual(action.text(), "前往检查与导出")
             action.click()
@@ -348,8 +348,8 @@ class MeteorUiTests(unittest.TestCase):
         rows = [dict(id="one", decision="accepted"), dict(id="two", decision="pending")]
         photo["stitch_alignment"] = dict(candidates=rows)
         project = dict(sources=[photo], meteorcraft_ui=dict(selected_reference=dict(flavor="desktop_stitch")))
-        image = QImage(4, 4, QImage.Format_RGB32)
-        image.fill(Qt.gray)
+        image = QImage(4, 4, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.gray)
         record = dict(source_id="last", candidate_id="", view="composite", state="completed")
         with patch("meteorcraft_ui.ui.meteors.reference_for", return_value="base"):
             self.window.set_materials(deepcopy(project))
@@ -462,17 +462,17 @@ class MeteorUiTests(unittest.TestCase):
         outline = canvas.image._outlines[0]
         self.assertAlmostEqual(outline.polygon()[0].x(), 20.1)
         self.assertAlmostEqual(outline.polygon()[0].y(), 10.1)
-        self.assertEqual(outline.pen().style(), Qt.DashLine)
+        self.assertEqual(outline.pen().style(), Qt.PenStyle.DashLine)
         canvas.image.original_pixels()
         self.assertEqual(canvas.scale.text(), "100%")
-        QTest.keyPress(canvas.image, Qt.Key_Space)
+        QTest.keyPress(canvas.image, Qt.Key.Key_Space)
         self.assertFalse(outline.isVisible())
-        QTest.keyRelease(canvas.image, Qt.Key_Space)
+        QTest.keyRelease(canvas.image, Qt.Key.Key_Space)
         self.assertTrue(outline.isVisible())
         count = len(requests)
         self.snapshot(state="applied", decision="accepted", applied=True)
         self.assertEqual(len(requests), count)
-        self.assertEqual(canvas.image._outlines[0].pen().style(), Qt.SolidLine)
+        self.assertEqual(canvas.image._outlines[0].pen().style(), Qt.PenStyle.SolidLine)
         self.page.set_view("composite")
         self.app.processEvents()
         self.assertEqual(requests[-1], ["photo", "c1", "composite"])
@@ -489,8 +489,8 @@ class MeteorUiTests(unittest.TestCase):
         self.page.select("photo", "c1")
         self.page.set_manual_status("photo", {"can_edit": True, "polygons": []})
         self.page.inspector.manual_group.setChecked(True)
-        preview = QImage(200, 100, QImage.Format_RGB888)
-        preview.fill(Qt.gray)
+        preview = QImage(200, 100, QImage.Format.Format_RGB888)
+        preview.fill(Qt.GlobalColor.gray)
         record = {"source_id": "photo", "candidate_id": "c1", "view": "source",
                   "source_size": [1000, 500], "signature": ["photo", 1, 2]}
         self.window.set_meteor_preview(preview, record)
@@ -526,7 +526,8 @@ class MeteorUiTests(unittest.TestCase):
         self.app.processEvents()
         self.assertIn("检测失败", self.page.dialog.tree.topLevelItem(1).text(0))
         self.assertTrue(self.page.compact_action.isEnabled())
-        self.assertTrue(self.page.base_link.isVisible())
+        self.assertFalse(self.page.base_link.isVisible())
+        self.assertFalse(self.page.canvas.go_panorama.isVisible())
         self.assertTrue(self.page.compact_action.isVisible())
         self.assertEqual(self.page.compact_action.text(), "前往全景底图")
         self.assertEqual(self.page.base_link.text(), "前往全景底图")

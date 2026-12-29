@@ -2,9 +2,9 @@
 from pathlib import Path
 import shutil
 
-from PyQt5.QtCore import QLocale, Qt
-from PyQt5.QtGui import QColor, QFont, QIcon, QIntValidator, QPixmap
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QLocale, Qt
+from PyQt6.QtGui import QColor, QFont, QIcon, QIntValidator, QPixmap
+from PyQt6.QtWidgets import (
     QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLayout, QLineEdit, QPushButton, QVBoxLayout,
 )
@@ -25,12 +25,12 @@ class StitchExportDialog(QDialog):
         self._background = QColor(DEFAULTS["background"])
         self._pair_plan = pair_plan
         self.setWindowTitle("正式导出流星双图" if pair_plan else "导出全景图")
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 20)
         layout.setSpacing(16)
-        layout.setSizeConstraint(QLayout.SetFixedSize)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
 
         card = QFrame()
         card.setObjectName("group")
@@ -58,7 +58,7 @@ class StitchExportDialog(QDialog):
         self.width_edit.setAccessibleName("自定义宽度（像素）")
         width_validator = QIntValidator(2, 2_147_483_647, self.width_edit)
         width_locale = QLocale.c()
-        width_locale.setNumberOptions(QLocale.RejectGroupSeparator)
+        width_locale.setNumberOptions(QLocale.NumberOption.RejectGroupSeparator)
         width_validator.setLocale(width_locale)
         self.width_edit.setValidator(width_validator)
         self._add_row("宽度（像素）", self.width_edit)
@@ -105,7 +105,7 @@ class StitchExportDialog(QDialog):
         self.quality = QDoubleSpinBox()
         self.quality.setDecimals(0)
         self.quality.setProperty("role", "panoramaValue")
-        self.quality.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self.quality.setButtonSymbols(QDoubleSpinBox.ButtonSymbols.NoButtons)
         self.quality.setFont(number_font)
         self.quality.setRange(1, 100)
         self.quality.setValue(DEFAULTS["quality"])
@@ -249,7 +249,7 @@ class StitchExportDialog(QDialog):
 
     def _choose_background(self):
         selected = QColorDialog.getColor(
-            self._background, self, "选择 JPEG 背景颜色", QColorDialog.DontUseNativeDialog,
+            self._background, self, "选择 JPEG 背景颜色", QColorDialog.ColorDialogOption.DontUseNativeDialog,
         )
         if selected.isValid():
             self._background = selected

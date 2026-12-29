@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from threading import Event
 
-from PyQt5 import QtCore
+from PyQt6 import QtCore
 
 
 def publish_new_file(staged, destination):

@@ -311,7 +311,8 @@ class MeteorBackend:
             occluded, outside = [], []
             pixels = preview_composite(snapshot, cancelled, occluded=occluded, outside=outside)
             progress(1, 1, "整组合成预览已生成。")
-            return pixels, {**options, "source_size": list(snapshot["meteorcraft_ui"]["selected_reference"]["size"]),
+            from meteor_align.stitch_meteor import display_size
+            return pixels, {**options, "source_size": display_size(snapshot["meteorcraft_ui"]["selected_reference"]),
                             "occluded": occluded, "outside": outside}
         source = next((s for s in snapshot["sources"] if s["id"] == options["source_id"]), None)
         if source is None:

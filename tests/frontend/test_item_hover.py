@@ -4,7 +4,7 @@ import os
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore as C, QtGui as G, QtTest as T, QtWidgets as W, sip
+from PyQt6 import QtCore as C, QtGui as G, QtTest as T, QtWidgets as W, sip
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.frameless import NativeFrame, WindowControls
@@ -45,8 +45,8 @@ class HoverTests(unittest.TestCase):
         app.processEvents()
 
         def point(widget, pos):
-            app.sendEvent(widget, G.QMouseEvent(C.QEvent.MouseMove, C.QPointF(pos),
-                          C.Qt.NoButton, C.Qt.NoButton, C.Qt.NoModifier))
+            app.sendEvent(widget, G.QMouseEvent(C.QEvent.Type.MouseMove, C.QPointF(pos),
+                          C.Qt.MouseButton.NoButton, C.Qt.MouseButton.NoButton, C.Qt.KeyboardModifier.NoModifier))
 
         def check_partial(value):
             T.QTest.qWait(45)
@@ -57,7 +57,7 @@ class HoverTests(unittest.TestCase):
                                  (strip, strip.card_hover, strip.model().index(0, 0))):
             point(view.viewport(), view.visualRect(idx).center())
             check_partial(lambda: hover.value(idx))
-            app.sendEvent(view.viewport(), C.QEvent(C.QEvent.Leave))
+            app.sendEvent(view.viewport(), C.QEvent(C.QEvent.Type.Leave))
             T.QTest.qWait(360)
             self.assertEqual(hover.value(idx), 0)
         gc.collect()
@@ -66,7 +66,7 @@ class HoverTests(unittest.TestCase):
             self.assertGreater(bar.maximum(), 0)
             option = W.QStyleOptionSlider()
             bar.initStyleOption(option)
-            handle = bar.style().subControlRect(W.QStyle.CC_ScrollBar, option, W.QStyle.SC_ScrollBarSlider, bar)
+            handle = bar.style().subControlRect(W.QStyle.ComplexControl.CC_ScrollBar, option, W.QStyle.SubControl.SC_ScrollBarSlider, bar)
             point(bar, handle.center())
             check_partial(lambda: bar._handle_hover.fade.value)
             self.assertEqual(bar.value(), 0)
@@ -83,9 +83,9 @@ class HoverTests(unittest.TestCase):
         idx = view.model().index(1, 0)
         point(view.viewport(), view.visualRect(idx).center())
         check_partial(lambda: view.itemDelegate().hover.value(idx))
-        T.QTest.keyClick(view, C.Qt.Key_Down)
+        T.QTest.keyClick(view, C.Qt.Key.Key_Down)
         self.assertFalse(view.itemDelegate().hover.pointer)
-        T.QTest.keyClick(view, C.Qt.Key_Return)
+        T.QTest.keyClick(view, C.Qt.Key.Key_Return)
         self.assertEqual(combo.currentIndex(), 2)
 
         menu = HoverMenu(panel)

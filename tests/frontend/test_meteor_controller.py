@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import numpy as np
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from meteorcraft_ui.meteors import MeteorController
 from meteorcraft_ui.qt_runtime import prepare_qt

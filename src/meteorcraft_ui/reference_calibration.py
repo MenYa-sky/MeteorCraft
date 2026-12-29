@@ -6,7 +6,7 @@ import os
 import cv2
 import numpy as np
 import tifffile
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 
 from .application import calibration_actions as calibration, reference_actions
 from .application.panorama import signatures_current
@@ -113,7 +113,7 @@ def solve_reference(session, captured, supplied, progress, cancelled):
     if origin.suffix.lower() != ".json" or origin.stat().st_size > 8_000_000:
         raise ValueError("共同底图模型格式无效。")
     origin_signature = backend.signature(origin)
-    verified = preparation.astrometry.inspect_model(origin, path)
+    verified = preparation.astrometry.inspect_model(origin, path, allow_alpha=True)
     if (verified["image_signature"] != record["image_signature"] or verified["payload"] != candidate["payload"]
             or verified["report"]["projection"] != "rectilinear" or verified["report"]["size"] != record["size"]
             or mapping(verified["payload"].get("source_image")).get("path") != path):
@@ -153,7 +153,7 @@ def install(controller):
             dialog = SolverSettingsDialog(settings, controller.window)
             actions.reference_dialog = dialog
             try:
-                supplied = dialog.result_settings() if dialog.exec_() == QtWidgets.QDialog.Accepted else None
+                supplied = dialog.result_settings() if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted else None
             finally:
                 actions.reference_dialog = None
                 dialog.deleteLater()

@@ -709,7 +709,7 @@ class CatalogSolver:
         final=output_stem.with_suffix('.json')
         if candidate.exists() or final.exists():raise FileExistsError('模型输出已存在，请使用新的批次目录')
         save_project(candidate,finite_json(frame.to_json_payload(source_image=dict(path=str(Path(path).resolve())),fit_pairs=pairs)))
-        record=inspect_model(candidate,path)
+        record=inspect_model(candidate,path, allow_alpha=True)
         self.check_cancel()
         if signature(path)!=input_signature:raise ValueError('检查期间输入改变，不发布模型')
         if profile_prediction_source is not None:

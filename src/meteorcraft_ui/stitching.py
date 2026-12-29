@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 from uuid import uuid4
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .application.panorama import PROJECTION_LABELS, panorama_parameters
 from .backend.preparation import panorama_mode
@@ -101,7 +101,7 @@ class StitchWorker(QtCore.QThread):
             self.composition_frame.emit(QtGui.QImage())
             return
         height, width = pixels.shape[:2]
-        image = QtGui.QImage(pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format_RGBA8888)
+        image = QtGui.QImage(pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format.Format_RGBA8888)
         self.composition_frame.emit(image.copy())
 
     def __init__(self, paths, mode, projection, alignment, parent):
@@ -128,6 +128,9 @@ class StitchWorker(QtCore.QThread):
         try:
             from meteor_align.desktop_stitch import _validate_alignment, render_preview, straight_input_bytes
 
+            from meteor_align.native29 import run_preview
+            if run_preview(self):
+                return
             attempt = storage.cache_dir("desktop-stitch") / uuid4().hex
             # Photometry and the initial framing preview can read originals concurrently.
             budget = 100_000_000 + 16_000_000 * len(self.paths) + 2 * straight_input_bytes(self.paths)
@@ -173,7 +176,7 @@ class StitchWorker(QtCore.QThread):
                         self.image = QtGui.QImage(str(result["image"]))
                         if self.image.isNull():
                             raise ValueError("无法读取生成的预览。")
-                        display_space = QtGui.QColorSpace(QtGui.QColorSpace.SRgb)
+                        display_space = QtGui.QColorSpace(QtGui.QColorSpace.NamedColorSpace.SRgb)
                         if self.image.colorSpace().isValid() and self.image.colorSpace() != display_space:
                             self.image = self.image.convertedToColorSpace(display_space)
                         self.source_profile_name = result.get('source_profile_name')
@@ -247,6 +250,7 @@ class StitchController(QtCore.QObject):
         self.controls = None
         self.preview_image = None
         self._pending_mode = None
+        self._pending_preview_click = None
         self.alignment = None
         self.composition = self.native_size = None
         self.source_profile_name = None
@@ -405,11 +409,14 @@ class StitchController(QtCore.QObject):
                 session.store_stitch_preview(record)
                 session.set_panorama_parameters({"framing": {"rotation": angle}})
             self.view_key = (*self.view_key[:3], angle)
+            self.frame_record = record
             self.preview_image, self.preview_tiff = image, tiff
             self.loupe.reset()
             self.preview_seams = seams
             self.composition, self.native_size = framed, native
             self.page.view.replace_framed_image(image)
+            self.page.view._source_size = self.native_size
+            self.page.view._show_zoom()
             self.overview_timer.start()
             self.owner._refresh()
         except (OSError, ValueError, RuntimeError) as error:
@@ -423,7 +430,7 @@ class StitchController(QtCore.QObject):
             return
         viewport = view.viewport().size() - QtCore.QSize(4, 4)
         target = QtCore.QSize(*self.native_size).scaled(viewport * view.devicePixelRatioF(),
-                                                       QtCore.Qt.KeepAspectRatio)
+                                                       QtCore.Qt.AspectRatioMode.KeepAspectRatio)
         width = min(target.width(), self.native_size[0])
         if view._source_image is None or width <= view._source_image.width():
             return
@@ -573,7 +580,8 @@ class StitchController(QtCore.QObject):
                 if sha256(data).hexdigest() != path.stem:
                     raise ValueError("工程预览内容已变化")
                 return data
-            composition = verified(geometry["pto"], ".pto")
+            from meteor_align import native29
+            composition = verified(geometry["pto"], ".mcs" if Path(geometry["pto"][0]).suffix == ".mcs" else ".pto")
             if "mode" not in record:
                 # Historical 360 projects always use the zenith-centred stereographic view.
                 if mode != "surround" or _panorama_fields(_composition_parts(composition)[0])[0] != 4:
@@ -592,6 +600,19 @@ class StitchController(QtCore.QObject):
                     return
                 native = record.get("native_size") or _native_size(_Native(directory, lambda: False),
                     _export_layout(composition, directory / "layout.pto", record["size"]))
+            from meteor_align.desktop_framing import unpack as unpack_native
+            raw, _local = unpack_native(composition)
+            if native29.native(raw):
+                native29.load(raw, _selection(project), None if _local else pixels)
+                if _local:
+                    origin = record.get("local_origin") or record.get("rotation_origin")
+                    if not origin or tuple(native) != tuple(_local["native"]) or list(record["size"]) != _local["target"]["size"]:
+                        raise ValueError("构图缺少匹配的原始画布")
+                    if verified(origin["stitch_geometry"]["pto"], ".mcs") != raw:
+                        raise ValueError("原始构图已变化")
+                    native29.load(raw, _selection(project), verified(origin["image_signature"], ".tif"))
+                if not _local and tuple(native) != tuple(native29.head(raw)["native"]):
+                    raise ValueError("底图原生尺寸不符")
             self.preview_tiff, self.preview_image = pixels, image
             self.composition, self.native_size = composition, tuple(native)
             self.source_profile_name = record.get("source_profile")
@@ -630,7 +651,9 @@ class StitchController(QtCore.QObject):
                         if original["stitch_geometry"]["sources"] != geometry["sources"]:
                             raise ValueError("旋转前后的参与原片不一致。")
                         original_pixels = verified(original["image_signature"], ".tif")
-                        original_pto = verified(original["stitch_geometry"]["pto"], ".pto")
+                        original_pto = verified(original["stitch_geometry"]["pto"], ".mcs" if native29.native(raw) else ".pto")
+                        if native29.native(raw) and original_pto != raw:
+                            raise ValueError("原始构图与预览不一致")
                         original_size = original["native_size"]
                         self.frame_base = (original_pixels, original_pto, original_size, original.get("rotation", 0.),
                                            padding(original_pixels, original), original)
@@ -665,6 +688,8 @@ class StitchController(QtCore.QObject):
                         logging.getLogger(__name__).info("旋转接缝未恢复：%s", error)
                 self.frame_record = dict(record, native_size=list(native))
             self.page.view.set_image(image, scale)
+            self.page.view._source_size = self.native_size
+            self.page.view._show_zoom()
             self.overview_timer.start()
             self.outcome = "检查底图预览", f"已恢复工程预览 · {image.width()} × {image.height()} 像素"
             if self.preview_seams is None and _composition_parts(composition)[-1]:
@@ -687,7 +712,7 @@ class StitchController(QtCore.QObject):
         dialog = StitchExportDialog(self.native_size, self.owner.window, composition=self.composition,
                                     source_profile_name=self.source_profile_name, default_directory=self.owner.session.path.parent)
         try:
-            if dialog.exec_() != QtWidgets.QDialog.Accepted:
+            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
                 return
             options = dialog.options()
             work_parent = dialog.work_parent
@@ -697,7 +722,7 @@ class StitchController(QtCore.QObject):
         suggested = self.owner.session.path.with_name(self.owner.session.path.stem + "-全景" + extension)
         target, _ = QtWidgets.QFileDialog.getSaveFileName(
             self.owner.window, "导出全景图（新文件）", str(suggested),
-            f"{options['format'].upper()} (*{extension})", options=QtWidgets.QFileDialog.DontConfirmOverwrite)
+            f"{options['format'].upper()} (*{extension})", options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
         if target:
             dest = Path(target)
             if not dest.suffix:
@@ -752,7 +777,20 @@ class StitchController(QtCore.QObject):
         worker.deleteLater()
 
     def start(self):
+        if self.owner.busy and self.owner.recovery.capturing:
+            ss = self.owner.session
+            if ss.path and ss.recovery_revision is not None:
+                self._pending_preview_click = (ss.path, ss.recovery_revision, self.view_key)
+            return
         self._start_preview()
+
+    def resume_preview_click(self):
+        requested, self._pending_preview_click = self._pending_preview_click, None
+        if requested is None or self.owner.window.current_page != "panorama":
+            return
+        ss = self.owner.session
+        if requested == (ss.path, ss.recovery_revision, self.view_key) and not self.owner.busy:
+            self._start_preview()
 
     def _start_preview(self, framing=None):
         if self.owner.busy or not self.owner.session.path:
@@ -848,7 +886,7 @@ class StitchController(QtCore.QObject):
             self.preview_image = worker.image
             self.source_profile_name = worker.source_profile_name
             self.preview_tiff = worker.preview_tiff
-            if not worker.reused_alignment:
+            if worker.alignment is not None and not worker.reused_alignment:
                 self.owner.session.store_camera_solution({
                     "solver": worker.solver, "sources": [list(item) for item in self.geometry_key[1]],
                     "sha256": sha256(worker.alignment).hexdigest(),
@@ -858,6 +896,9 @@ class StitchController(QtCore.QObject):
             self.loupe.reset()
             self.preview_seams = getattr(worker, "preview_seams", None)
             self.composition, self.native_size = worker.composition, worker.native_size
+            self.detail.reset()
+            self.page.view._source_size = self.native_size
+            self.page.view._show_zoom()
             try:
                 from .application.reference_actions import generated_image
                 record = generated_image(self.owner.session, (None, self.owner.session.path), worker.preview_tiff,

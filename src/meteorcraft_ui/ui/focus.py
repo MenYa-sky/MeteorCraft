@@ -2,11 +2,11 @@
 import ctypes
 import sys
 
-from PyQt5.QtCore import QEvent, QObject, QPointF, QRectF, Qt
-from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
 
 from .theme import TOKENS
-from PyQt5.QtWidgets import (
+from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QDialog, QMenu, QProxyStyle, QStyle, QStyleFactory, QWidget,
 )
 
@@ -16,24 +16,24 @@ class KeyboardFocusFilter(QObject):
         if not isinstance(widget, QWidget):
             return False
         kind = event.type()
-        if kind in (QEvent.Polish, QEvent.Show):
+        if kind in (QEvent.Type.Polish, QEvent.Type.Show):
             combo_popup = widget.metaObject().className() == "QComboBoxPrivateContainer"
             if combo_popup or isinstance(widget, QMenu):
-                flags = widget.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
+                flags = widget.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
                 if flags != widget.windowFlags():
                     widget.setWindowFlags(flags)
-                widget.setAttribute(Qt.WA_TranslucentBackground)
+                widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             if combo_popup:
                 widget.layout().setContentsMargins(0, 0, 0, 0)
                 view = widget.findChild(QAbstractItemView)
                 if view is not None:
                     view.viewport().setAutoFillBackground(False)
-        if (sys.platform == "win32" and kind in (QEvent.Polish, QEvent.Show, QEvent.ApplicationPaletteChange)
+        if (sys.platform == "win32" and kind in (QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.ApplicationPaletteChange)
                 and isinstance(widget, QDialog) and widget.isWindow()
-                and not widget.windowFlags() & Qt.FramelessWindowHint):
-            if kind == QEvent.Polish:
-                widget.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
-            elif QApplication.platformName() == "windows" and (kind == QEvent.Show or widget.isVisible()):
+                and not widget.windowFlags() & Qt.WindowType.FramelessWindowHint):
+            if kind == QEvent.Type.Polish:
+                widget.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
+            elif QApplication.platformName() == "windows" and (kind == QEvent.Type.Show or widget.isVisible()):
                 try:
                     hwnd = ctypes.c_void_p(int(widget.winId()))
                     theme = QApplication.instance().property("meteorcraftTheme")
@@ -44,13 +44,13 @@ class KeyboardFocusFilter(QObject):
                             break
                 except (OSError, AttributeError):
                     pass  # Older Windows versions can lack dark caption support.
-        if kind == QEvent.FocusIn:
+        if kind == QEvent.Type.FocusIn:
             self.mark(widget, event.reason() in (
-                Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason,
+                Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason,
             ))
-        elif kind == QEvent.FocusOut:
+        elif kind == QEvent.Type.FocusOut:
             self.mark(widget, False)
-        elif kind == QEvent.MouseButtonPress:
+        elif kind == QEvent.Type.MouseButtonPress:
             # A viewport or child editor can receive the click instead of its
             # focused parent; clear the current focus indicator in either case.
             focused = QApplication.focusWidget()
@@ -75,38 +75,38 @@ class KeyboardFocusStyle(QProxyStyle):
 
     def subElementRect(self, element, option, widget=None):
         rect = super().subElementRect(element, option, widget)
-        if (element == QStyle.SE_ItemViewItemCheckIndicator and widget is not None
+        if (element == QStyle.SubElement.SE_ItemViewItemCheckIndicator and widget is not None
                 and widget.objectName() == "materialsTable"):
             rect.moveCenter(option.rect.center())
         return rect
 
     def pixelMetric(self, metric, option=None, widget=None):
-        if metric in (QStyle.PM_IndicatorWidth, QStyle.PM_IndicatorHeight):
+        if metric in (QStyle.PixelMetric.PM_IndicatorWidth, QStyle.PixelMetric.PM_IndicatorHeight):
             return TOKENS["check_size"]
         return super().pixelMetric(metric, option, widget)
 
     def drawPrimitive(self, element, option, painter, widget=None):
-        if (element == QStyle.PE_PanelMenu and widget is not None
+        if (element == QStyle.PrimitiveElement.PE_PanelMenu and widget is not None
                 and widget.metaObject().className() == "QComboBoxPrivateContainer"):
             return
-        if element in (QStyle.PE_IndicatorCheckBox, QStyle.PE_IndicatorItemViewItemCheck):
+        if element in (QStyle.PrimitiveElement.PE_IndicatorCheckBox, QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck):
             size = TOKENS["check_size"]
             box = QRectF(0, 0, size, size)
             box.moveCenter(QRectF(option.rect).center())
             painter.save()
-            painter.setRenderHint(QPainter.Antialiasing)
-            if not option.state & QStyle.State_Enabled:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if not option.state & QStyle.StateFlag.State_Enabled:
                 painter.setOpacity(0.5)
-            checked = option.state & (QStyle.State_On | QStyle.State_NoChange)
-            edge = "check_edge_hover" if option.state & QStyle.State_MouseOver else "check_edge"
+            checked = option.state & (QStyle.StateFlag.State_On | QStyle.StateFlag.State_NoChange)
+            edge = "check_edge_hover" if option.state & QStyle.StateFlag.State_MouseOver else "check_edge"
             painter.setPen(QPen(QColor(TOKENS["accent_outline" if checked else edge]), 1))
             painter.setBrush(QColor(TOKENS["accent" if checked else "recessed"]))
             painter.drawRoundedRect(box.adjusted(.5, .5, -.5, -.5), 4, 4)
             if checked:
                 painter.translate(box.topLeft())
-                painter.setPen(QPen(QColor(TOKENS["on_accent"]), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                painter.setPen(QPen(QColor(TOKENS["on_accent"]), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
                 path = QPainterPath(QPointF(4, 8))
-                if option.state & QStyle.State_On:
+                if option.state & QStyle.StateFlag.State_On:
                     path.lineTo(7, 11)
                     path.lineTo(12, 5)
                 else:
@@ -116,7 +116,7 @@ class KeyboardFocusStyle(QProxyStyle):
             return
         # Native Qt item delegates must obey the same modality as the QSS
         # controls; clicking a table row must not add another focus rectangle.
-        if element == QStyle.PE_FrameFocusRect:
+        if element == QStyle.PrimitiveElement.PE_FrameFocusRect:
             if widget is not None and widget.window().metaObject().className() == "QComboBoxPrivateContainer":
                 return
             focused = QApplication.focusWidget()

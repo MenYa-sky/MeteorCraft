@@ -86,6 +86,10 @@ def plan_export(project, directory):
     if local:
         plan.native_size = tuple(local["native"])
         return plan
+    from . import native29
+    if native29.native(plan.composition):
+        plan.native_size = tuple(native29.head(plan.composition)["native"])
+        return plan
     with TemporaryDirectory(dir=directory, prefix=".meteorcraft-size-") as tmp:
         folder = Path(tmp)
         layout = stitch._export_layout(plan.composition, folder / "preview.pto", plan.chart["size"])
@@ -98,13 +102,9 @@ def scaled_sources(plan, size):
         for path, original, polygons in plan.sources:
             yield path, resized_model(original, size), polygons
         return
-    line, crop, *_ = stitch._composition_parts(plan.composition)
-    _, width, height, _ = stitch._panorama_fields(line)
-    # Reproduce the exact integer canvas and crop used by render_export.
-    canvas, origin = stitch._export_canvas(line, crop, size)
-    factor = canvas[0] / width
-    center = ((np.asarray(plan.chart["center"]) + [crop[0], crop[2]] + .5 -
-               np.array([width, height]) / 2) * factor + np.array(canvas) / 2 - .5 - origin)
+    pitch, offset = target_sky.coordinates(plan.composition, size)
+    factor = 1 / pitch
+    center = (np.asarray(plan.chart["center"]) - offset) * factor
     basis_ratio = factor * plan.chart["size"][0] / size[0]
     for path, original, polygons in plan.sources:
         model = deepcopy(original)

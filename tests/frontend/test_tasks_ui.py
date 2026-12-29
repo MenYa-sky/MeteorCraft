@@ -5,10 +5,10 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent, Qt
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QLabel
-from PyQt5.QtWidgets import QApplication, QLabel, QPushButton
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QApplication, QLabel, QPushButton
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
@@ -33,11 +33,14 @@ class TasksUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def buttons(self, row, column):
         return {button.text(): button for button in self.page.history.cellWidget(row, column).findChildren(QPushButton)}
+
+    def test_unhandled_native_message_continues_to_platform(self):
+        self.assertEqual(self.window.nativeEvent(b"unhandled", None), (False, 0))
 
     def test_workspace_caption_and_bottom_navigation(self):
         w = self.window
@@ -57,7 +60,7 @@ class TasksUiTests(unittest.TestCase):
                 self.assertEqual(settings.y() - w._home_button.geometry().bottom() - 1, 3)
                 for button in (w._home_button, settings):
                     self.assertEqual(button.height(), 40)
-                    self.assertEqual(button.toolButtonStyle() == Qt.ToolButtonIconOnly, width < 940)
+                    self.assertEqual(button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly, width < 940)
                 self.assertEqual(w._save_state.x() - w._name.geometry().right() - 1, 10)
                 self.assertEqual(w._workspace_controls.x() - w._header_actions[0].geometry().right() - 1, 8)
                 for label in (w._name, w._save_state):
@@ -160,10 +163,10 @@ class TasksUiTests(unittest.TestCase):
             focused = self.app.focusWidget()
             if focused is action:
                 break
-            QTest.keyClick(focused, Qt.Key_Tab)
+            QTest.keyClick(focused, Qt.Key.Key_Tab)
         self.assertIs(self.app.focusWidget(), action)
         self.assertTrue(action.property("keyboardFocus"))
-        QTest.keyClick(action, Qt.Key_Space)
+        QTest.keyClick(action, Qt.Key.Key_Space)
         self.buttons(0, 4)["目录"].click()
         self.buttons(1, 2)["查看原因 ›"].click()
         self.assertEqual(list(resume), [["recoverable"]])
@@ -190,9 +193,9 @@ class TasksUiTests(unittest.TestCase):
         self.assertFalse(self.window._inspector.isVisible())
         self.assertEqual(self.window.width(), 720)
         button = self.page.back_button
-        QTest.mouseClick(button, Qt.LeftButton)
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         self.assertFalse(self.window.tasks_visible)
         self.window.show_tasks()
-        self.page.history.setFocus(Qt.OtherFocusReason)
-        button.setFocus(Qt.TabFocusReason)
+        self.page.history.setFocus(Qt.FocusReason.OtherFocusReason)
+        button.setFocus(Qt.FocusReason.TabFocusReason)
         self.assertTrue(button.property("keyboardFocus"))

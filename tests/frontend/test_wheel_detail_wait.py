@@ -2,8 +2,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtTest import QTest
+from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6.QtTest import QTest
 
 from meteorcraft_ui.ui.preparation import PanoramaPreviewView
 from meteorcraft_ui.viewport_detail import ViewportDetail, _Request
@@ -34,8 +34,8 @@ class ControlledWorker(QtCore.QObject):
 
     def finish(self, success=False):
         if success:
-            self.image = QtGui.QImage(8, 8, QtGui.QImage.Format_RGB32)
-            self.image.fill(QtCore.Qt.black)
+            self.image = QtGui.QImage(8, 8, QtGui.QImage.Format.Format_RGB32)
+            self.image.fill(QtCore.Qt.GlobalColor.black)
         self.running = False
         self.finished.emit()
 
@@ -67,6 +67,10 @@ class WheelWaitTests(unittest.TestCase):
         self.view.close()
 
     def test_slow_render_then_cache_and_fast_failure(self):
+        # This test explicitly exercises motion even on Windows with animations disabled.
+        app = self.app
+        self.addCleanup(app.setProperty, "meteorcraftReducedMotion", app.property("meteorcraftReducedMotion"))
+        app.setProperty("meteorcraftReducedMotion", False)
         detail = self.detail
         detail.invalidate()
         QTest.qWait(300)
@@ -77,7 +81,7 @@ class WheelWaitTests(unittest.TestCase):
         self.assertTrue(hint.spinner.isActive())
         self.assertEqual(hint.y(), 16)
         self.assertLessEqual(abs(2*hint.x()+hint.width()-detail.surface.width()), 1)
-        self.assertTrue(hint.testAttribute(QtCore.Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(hint.testAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents))
         detail.worker.finish(success=True)
         self.assertFalse(hint.isVisible())
         self.assertFalse(hint.spinner.isActive())
@@ -118,12 +122,12 @@ class WheelWaitTests(unittest.TestCase):
         detail.invalidate()
         QTest.qWait(600)
         self.assertTrue(detail.wait_hint.isVisible())
-        QTest.mousePress(detail.surface, QtCore.Qt.LeftButton)
+        QTest.mousePress(detail.surface, QtCore.Qt.MouseButton.LeftButton)
         self.assertFalse(detail.wait_hint.isVisible())
         detail.worker.finish()
         QTest.qWait(520)
         self.assertFalse(detail.wait_hint.isVisible())
-        QTest.mouseRelease(detail.surface, QtCore.Qt.LeftButton)
+        QTest.mouseRelease(detail.surface, QtCore.Qt.MouseButton.LeftButton)
         QTest.qWait(600)
         self.assertTrue(detail.wait_hint.isVisible())
         self.view.hide()

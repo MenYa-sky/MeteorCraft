@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent, Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.home_motion import HomeBrand
@@ -18,9 +18,14 @@ from meteorcraft_ui.ui.window import MainWindow
 
 
 class ShellMotionTests(unittest.TestCase):
-    def test_opening_lands_on_resized_home_and_reveals_real_content(self):
+    @classmethod
+    def setUpClass(cls):
+        # Keep one Qt event dispatcher alive across both animation tests.
         prepare_qt()
-        app = QApplication.instance() or QApplication([])
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_opening_lands_on_resized_home_and_reveals_real_content(self):
+        app = self.app
         previous = app.property("meteorcraftReducedMotion")
         self.addCleanup(app.setProperty, "meteorcraftReducedMotion", previous)
         apply_theme(app)
@@ -64,7 +69,11 @@ class ShellMotionTests(unittest.TestCase):
                     self.assertLess(pale, bright - 35)
                     self.assertGreater(lower, upper)
                     brand._animation.resume()
-                    QTest.qWait(60)
+                    # Wait for an actual event-loop tick even on a loaded runner.
+                    for _ in range(25):
+                        if brand._opening is None:
+                            break
+                        QTest.qWait(20)
                     self.assertIsNone(brand._opening)
                     self.assertIsNone(title.graphicsEffect())
                     window.show_project("测试", "opening-test.mcproj", False)
@@ -73,11 +82,10 @@ class ShellMotionTests(unittest.TestCase):
                 finally:
                     window.close()
                     window.deleteLater()
-                    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     def test_first_home_interruptible_navigation_and_static_mode(self):
-        prepare_qt()
-        app = QApplication.instance() or QApplication([])
+        app = self.app
         preference = app.property("meteorcraftReducedMotion")
         app.setProperty("meteorcraftReducedMotion", False)
         apply_theme(app)
@@ -93,17 +101,21 @@ class ShellMotionTests(unittest.TestCase):
                 card = window._home.findChildren(HomeTile)[0]
                 hit_area = card.geometry()
                 QTest.mouseMove(card, card.rect().center())
-                QTest.mousePress(card, Qt.LeftButton)
+                QTest.mousePress(card, Qt.MouseButton.LeftButton)
                 self.assertTrue(card.isDown())
                 self.assertIsNone(brand._opening)
-                QTest.mouseRelease(card, Qt.LeftButton)
+                QTest.mouseRelease(card, Qt.MouseButton.LeftButton)
                 self.assertEqual(card.geometry(), hit_area)
                 window.show_project("测试", "shell-test.mcproj", True)
                 self.assertFalse(brand._layers)
                 marker = window._nav_marker
                 start = marker.y()
                 window._nav_buttons["panorama"].click()
-                QTest.qWait(32)
+                # Capture the first moving frame without assuming a frame fits in 32 ms.
+                for _ in range(25):
+                    if marker.y() != start:
+                        break
+                    QTest.qWait(12)
                 self.assertGreater(marker.y(), start)
                 self.assertGreater(marker.position.velocity, 0)
                 window._nav_buttons["ha"].click()
@@ -151,4 +163,4 @@ class ShellMotionTests(unittest.TestCase):
             finally:
                 window.close()
                 window.deleteLater()
-                QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

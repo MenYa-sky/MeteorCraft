@@ -121,6 +121,100 @@ class ProjectPackageTests(unittest.TestCase):
         self.assertFalse(self.session.project.get("reference"))
         self.assertIsNone(ha.shared_state(self.session.project)["base"])
 
+    def test_relink_saved_inputs_in_batches_keeps_panorama_review_and_ha(self):
+        from base64 import b64encode
+        from hashlib import sha256
+        from meteor_align.project import binding
+        from meteorcraft_ui.stitching import _signature, _saved_alignment, _SOLVER
+
+        self.populate()
+        s = self.session
+        meteor, emission = self.folder / "meteor.tif", self.folder / "ha.tif"
+        meteor.write_bytes(self.pixels)
+        tifffile.imwrite(emission, np.full((6, 8), 30000, np.uint16))
+        for path, purpose in ((meteor, "meteor"), (emission, "ha")):
+            scan = s.scan_materials([path], allow_ha=purpose == "ha")
+            s.apply_material_import(scan, purpose, s.material_token)
+        s.store_camera_solution(dict(solver=_SOLVER, sources=[list(_signature([self.source])[0])],
+                                     pto=b64encode(self.composition).decode(), sha256=sha256(self.composition).hexdigest()))
+        doc = s.project
+        base = doc["meteorcraft_ui"]["selected_reference"]
+        chart, _, deps = stitch_meteor.geometry(base)
+        row = doc["sources"][1]
+        row.pop("image_size", None)  # Older projects only retained camera dimensions.
+        candidates = [dict(id=str(i), decision=d, source=[[1, 2], [5, 4], [3, 5]])
+                      for i, d in enumerate(("accepted", "rejected"))]
+        row.update(binding=binding(meteor, base["image"]), stitch_alignment=dict(
+            chart=chart, camera={"size": [8, 6]}, base_identity=stitch_meteor.base_identity(base, chart, deps),
+            candidates=candidates))
+        state = doc["meteorcraft_ui"]["ha"]
+        state["base"] = {"kind": "project", "signature": ha.project_signature(base)}
+        state["layers"][0].update(status="ready", model={"kind": "identity"}, pairs=[[[1, 2], [1, 2]]])
+        project = self.folder / "已采用.mcproj"
+        project_package.write_package(project, doc, s.files_dir)
+        s.close()
+        dest = self.folder / "新位置"
+        dest.mkdir()
+        old = self.source
+        self.source = old.rename(dest / "新底图原片.tif")
+        self.source_stamp = signature(self.source)
+        self.composition = self.composition.replace(old.as_posix().encode(), self.source.as_posix().encode())
+        others = dest / "其他"
+        others.mkdir()
+        meteor = meteor.rename(others / meteor.name)
+        emission = emission.rename(others / emission.name)
+        s.open(project)
+        self.assertTrue(s.relink_material("原片", self.source))
+        self.assertTrue(s.history_step())
+        self.assertEqual(s.project["sources"][0]["path"], str(old))
+        self.assertTrue(s.history_step(redo=True))
+        s.save()
+        s.close()
+        s.open(project)
+        plan = s.plan_material_relink(None, dest)
+        self.assertEqual(len(plan.moves), 2)
+        self.assertTrue(s.apply_material_relink(plan))
+        s.save()
+        s.close()
+        s.open(project)
+        self.assert_assets()
+        self.assertEqual(_saved_alignment(s.project, _signature([self.source])), self.composition)
+        current = s.project["meteorcraft_ui"]["selected_reference"]
+        chart, _, deps = stitch_meteor.geometry(current)
+        row = s.project["sources"][1]
+        self.assertTrue(stitch_meteor.current_alignment(row, binding(meteor, current["image"]),
+                                                        stitch_meteor.base_identity(current, chart, deps)))
+        self.assertEqual(row["stitch_alignment"]["candidates"], candidates)
+        restored = ha.shared_state(s.project)
+        self.assertEqual(restored["base"]["signature"], ha.project_signature(current))
+        self.assertEqual(restored["layers"][0], {**state["layers"][0], "path": str(emission)})
+
+    def test_changed_timestamp_is_not_a_verified_panorama_move(self):
+        self.populate()
+        dest = self.folder / "移动"
+        dest.mkdir()
+        moved = self.source.rename(dest / self.source.name)
+        changed = self.source_stamp[2] + 10**10
+        os.utime(moved, ns=(changed, changed))
+        plan = self.session.plan_material_relink(None, dest)
+        self.assertFalse(plan.matches)
+        self.assertEqual(len(plan.issues), 1)
+        explicit = self.session.plan_material_relink("原片", moved)
+        self.assertFalse(explicit.moves)
+        self.assertTrue(self.session.apply_material_relink(explicit))
+        self.assertTrue(self.session.project["meteorcraft_ui"]["material_stale"]["base"])
+
+    def test_relink_rejects_mismatched_seam_without_changing_inputs(self):
+        self.populate()
+        record = self.session._active.original["meteorcraft_ui"]["stitch_preview"]
+        wrong = self.seams.serialize(self.composition, b"another preview")
+        path = reference_actions._save_preview_asset(self.session.files_dir / "panoramas", wrong, ".npz")
+        record["preview_ownership"] = signature(path)
+        moved = self.source.rename(self.folder / "新位置.tif")
+        with self.assertRaisesRegex(ProjectError, "接缝"):
+            self.session.relink_material("原片", moved)
+        self.assertEqual(self.session.project["sources"][0]["path"], str(self.source))
+
     def test_move_rename_and_save_as_preserve_all_adopted_assets(self):
         self.populate()
         original_binding = ha.project_signature(ha.adopted_record(self.session.project))

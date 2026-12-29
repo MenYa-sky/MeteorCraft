@@ -1,4 +1,3 @@
-from .image_input import validate_page
 """复用锁定上游的单帧像素↔ICRS模型；不从相对矩阵伪造天球校准。"""
 import json
 import sys
@@ -8,6 +7,7 @@ import cv2
 import numpy as np
 import tifffile
 
+from .image_input import validate_page
 from .core import prepare_region
 from .project import signature
 
@@ -33,7 +33,8 @@ def parse_model(payload):
     return model
 
 
-def inspect_model(json_path, image_path, *, allow_alpha=True):
+def inspect_model(json_path, image_path, *, allow_alpha=False):
+    """Standalone models default to RGB. Reference callers opt into transparent TIFFs."""
     image_signature = signature(image_path)
     payload = json.loads(Path(json_path).read_text(encoding='utf-8-sig'))
     model = parse_model(payload)

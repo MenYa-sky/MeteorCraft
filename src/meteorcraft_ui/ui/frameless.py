@@ -3,10 +3,10 @@ import ctypes
 from ctypes import wintypes as wt
 import sys
 
-from PyQt5 import sip
-from PyQt5.QtCore import QEvent, QPoint, Qt
-from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPainter
-from PyQt5.QtWidgets import QApplication, QAbstractButton, QHBoxLayout, QWidget
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent, QPoint, Qt
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPainter
+from PyQt6.QtWidgets import QApplication, QAbstractButton, QHBoxLayout, QWidget
 
 from .motion import HOVER_SETTLE_MS, SpringValue
 from .press_ripple import ripple_for
@@ -23,8 +23,8 @@ class CaptionButton(QAbstractButton):
         self.pointer_hover = False
         self.hover_fade = SpringValue(self, lambda _: self.update(), settle_ms=HOVER_SETTLE_MS)
         self.setFixedSize(46, TOKENS["header_height"])
-        self.setFocusPolicy(Qt.TabFocus)
-        families = QFontDatabase().families()
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        families = QFontDatabase.families()
         self.family = next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in families), None)
         self.sync()
         window.installEventFilter(self)
@@ -36,13 +36,13 @@ class CaptionButton(QAbstractButton):
         self.update()
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.WindowStateChange, QEvent.ActivationChange) and not sip.isdeleted(self.owner):
+        if event.type() in (QEvent.Type.WindowStateChange, QEvent.Type.ActivationChange) and not sip.isdeleted(self.owner):
             self.sync()
         return False
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() in (QEvent.PaletteChange, QEvent.StyleChange):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
             self.update()
 
     def set_native_hover(self, active):
@@ -83,7 +83,7 @@ class CaptionButton(QAbstractButton):
             font.setPixelSize(10)
             p.setFont(font)
             glyph = {"min": 0xE921, "max": 0xE923 if restored else 0xE922, "close": 0xE8BB}[self.action]
-            p.drawText(self.rect(), Qt.AlignCenter, chr(glyph))
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, chr(glyph))
         else:
             p.save()
             p.translate(self.width() / 2, self.height() / 2)

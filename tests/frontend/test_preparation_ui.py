@@ -5,9 +5,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtTest import QSignalSpy
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QSignalSpy
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.dialogs import SolverSettingsDialog
@@ -91,7 +91,7 @@ class PreparationUiTests(unittest.TestCase):
         self.assertFalse(self.page.inspector.role_choice.isEnabled())
         self.assertFalse(self.page.inspector.usage_choice.isEnabled())
         model = self.page.model
-        self.assertFalse(model.flags(model.index(0, model.PARTICIPATION)) & Qt.ItemIsUserCheckable)
+        self.assertFalse(model.flags(model.index(0, model.PARTICIPATION)) & Qt.ItemFlag.ItemIsUserCheckable)
         self.assertTrue(self.page.table.isEnabled())
         self.window.set_processing_state(False)
         self.assertFalse(self.page.inspector.role_choice.isEnabled())

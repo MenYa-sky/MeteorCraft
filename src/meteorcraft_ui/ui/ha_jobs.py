@@ -5,7 +5,7 @@ from threading import Event
 
 import cv2
 import numpy as np
-from PyQt5.QtCore import QObject, QRunnable, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, QThread, pyqtSignal
 from ..application.ha import project_signature
 from ..backend.ha_output import (_composition_options, _sampling_model, check_source, compose,
                                  export_layers, file_signature, resolve_base)

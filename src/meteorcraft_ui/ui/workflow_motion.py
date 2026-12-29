@@ -1,8 +1,8 @@
 """Local feedback for material drops, table rows and inspector disclosures."""
 
-from PyQt5.QtCore import QEasingCurve, QElapsedTimer, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QVariantAnimation
-from PyQt5.QtGui import QColor, QPainter, QPen, QPolygonF, QRegion
-from PyQt5.QtWidgets import QApplication, QLayout, QTableView, QToolButton, QVBoxLayout, QWidget, QWIDGETSIZE_MAX
+from PyQt6.QtCore import QEasingCurve, QElapsedTimer, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF, QRegion
+from PyQt6.QtWidgets import QApplication, QLayout, QTableView, QToolButton, QVBoxLayout, QWidget, QWIDGETSIZE_MAX
 
 from .motion import SpringValue, highlight, reduced_motion
 from .theme import TOKENS
@@ -16,14 +16,14 @@ class EmptyPreviewExit(QWidget):
         self.empty = empty
         self.seen = False
         self._glyph = None
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._fade = QVariantAnimation(self)
         self._fade.setStartValue(0.)
         self._fade.setEndValue(1.)
         self._fade.setDuration(160)
-        self._fade.setEasingCurve(QEasingCurve.OutCubic)
+        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._fade.valueChanged.connect(lambda value: self.update())
         self._fade.finished.connect(self.hide)
         host.installEventFilter(self)
@@ -54,7 +54,7 @@ class EmptyPreviewExit(QWidget):
         self._text = hint.text()
         self._font = hint.font()
         self._ink = hint.palette().color(hint.foregroundRole())
-        self._alignment = int(hint.alignment()) | Qt.TextWordWrap
+        self._alignment = int(hint.alignment()) | Qt.TextFlag.TextWordWrap
         text_bounds = hint.fontMetrics().boundingRect(self._hint_rect, self._alignment, self._text)
         geometry = self._icon_rect.united(text_bounds.intersected(self._hint_rect)).adjusted(-1, -1, 1, 1)
         self.setGeometry(geometry)
@@ -75,7 +75,7 @@ class EmptyPreviewExit(QWidget):
         super().hideEvent(event)
 
     def eventFilter(self, host, event):
-        if event.type() in (QEvent.Resize, QEvent.Hide):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Hide):
             self.hide()
         return False
 
@@ -84,7 +84,7 @@ class EmptyPreviewExit(QWidget):
             return
         progress = self._fade.currentValue() or 0.
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.setOpacity(1. - progress)
         painter.setFont(self._font)
         painter.setPen(self._ink)
@@ -112,9 +112,9 @@ class DisclosureButton(QToolButton):
         self.body, self.arrow = body, arrow
         self._viewport = QWidget(self.parentWidget())
         layout = QVBoxLayout(self._viewport)
-        layout.setSizeConstraint(QLayout.SetNoConstraint)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.setContentsMargins(0, 8, 0, 0)
-        layout.addWidget(body, 0, Qt.AlignTop)
+        layout.addWidget(body, 0, Qt.AlignmentFlag.AlignTop)
         self._activating = False
         self._animating = False
         self._progress = SpringValue(self, self._display, settle_ms=190)
@@ -132,7 +132,7 @@ class DisclosureButton(QToolButton):
     def _set_open(self, opened):
         focused = QApplication.focusWidget()
         if not opened and focused and self.body.isAncestorOf(focused):
-            self.setFocus(Qt.OtherFocusReason)
+            self.setFocus(Qt.FocusReason.OtherFocusReason)
         self.body.setEnabled(opened)
         if self._activating and self.isVisible() and not reduced_motion():
             if not self._animating:
@@ -196,10 +196,10 @@ class DisclosureArrow(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(self.width() / 2, self.height() / 2)
         painter.rotate(self._angle)
-        painter.setPen(QPen(QColor(TOKENS["text_secondary"]), 1.55, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setPen(QPen(QColor(TOKENS["text_secondary"]), 1.55, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         painter.drawPolyline(QPolygonF([QPointF(-1.75, -3.5), QPointF(1.75, 0), QPointF(-1.75, 3.5)]))
 
 
@@ -209,7 +209,7 @@ def _corners(width, height, inset):
 
 
 def _draw_corners(painter, rect, color, inset):
-    painter.setPen(QPen(color, 2.5, Qt.SolidLine, Qt.RoundCap))
+    painter.setPen(QPen(color, 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
     for x, y, dx, dy in _corners(rect.width(), rect.height(), inset):
         painter.drawLine(x + 12 * dx, y, x, y)
         painter.drawLine(x, y, x, y + 12 * dy)
@@ -220,7 +220,7 @@ class _DropReceipt(QWidget):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._fade = QVariantAnimation(self)
         self._fade.setDuration(160)
         self._fade.setStartValue(0.)
@@ -250,14 +250,14 @@ class _DropReceipt(QWidget):
         color = QColor(TOKENS["accent"])
         color.setAlpha(round(255 * (1. - value)))
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         _draw_corners(painter, self.rect(), color, 2 + round(4 * value))
 
 
 class MaterialDropOverlay(QWidget):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._fill = SpringValue(self, self._paint_fill, 0., settle_ms=160)
         self._receipt = _DropReceipt(parent)
 
@@ -283,11 +283,11 @@ class MaterialDropOverlay(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = QColor(TOKENS["accent"])
         fill = QColor(color)
         fill.setAlpha(round(32 * min(1., max(0., self._fill.value))))
-        painter.setPen(QPen(color, 1.5, Qt.DashLine))
+        painter.setPen(QPen(color, 1.5, Qt.PenStyle.DashLine))
         painter.setBrush(fill)
         painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 8., 8.)
         _draw_corners(painter, self.rect(), color, 2)
@@ -330,7 +330,7 @@ class MaterialTable(QTableView):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        if self._import_row >= 0 and self._pulse.state() == self._pulse.Running:
+        if self._import_row >= 0 and self._pulse.state() == self._pulse.State.Running:
             color = QColor(TOKENS["accent"])
             color.setAlpha(round(56 * self._pulse.currentValue()))
             QPainter(self.viewport()).fillRect(self._row_rect(), color)

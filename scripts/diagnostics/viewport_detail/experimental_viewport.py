@@ -5,7 +5,7 @@ from math import ceil, floor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PyQt5 import QtCore, QtGui, QtWidgets, sip
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 from meteor_align import desktop_stitch as stitch
 from meteor_align.project import signature
 
@@ -26,7 +26,7 @@ class _ZoomLocator(QtWidgets.QWidget):
         super().__init__(view.viewport())
         self.view = view
         self.target = QtCore.QRectF()
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.hide()
 
     def locate(self, target):
@@ -46,7 +46,7 @@ class _ZoomLocator(QtWidgets.QWidget):
         size = QtCore.QSizeF(image.width()*factor, image.height()*factor)
         frame = QtCore.QRectF(QtCore.QPointF(), size)
         frame.moveCenter(QtCore.QRectF(self.rect()).center())
-        painter.setRenderHint(QtGui.QPainter.SmoothPixmapTransform)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform)
         painter.drawImage(frame, image)
         painter.setPen(QtGui.QPen(QtGui.QColor(242, 182, 92), 1))
         painter.drawRect(QtCore.QRectF(frame.left()+self.target.x()*frame.width(),
@@ -99,7 +99,7 @@ class _RenderThread(QtCore.QThread):
                     # QGraphicsItem alpha-over would retain base-image pixels there.
                     return
             h, w = rgba.shape[:2]
-            self.image = QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format_RGBA8888).copy()
+            self.image = QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format.Format_RGBA8888).copy()
         except Exception as error:
             self.error = str(error)
 
@@ -136,7 +136,7 @@ class ExperimentalViewportDetail(QtCore.QObject):
         view.installEventFilter(self)
 
     def eventFilter(self, _watched, event):
-        if event.type() == QtCore.QEvent.Hide:
+        if event.type() == QtCore.QEvent.Type.Hide:
             self.invalidate()
         return False
 
@@ -154,7 +154,7 @@ class ExperimentalViewportDetail(QtCore.QObject):
         self.zoom_base = self.view.scene().addPixmap(QtGui.QPixmap.fromImage(image))
         self.zoom_base.setParentItem(source)
         self.zoom_base.setZValue(.5)
-        self.zoom_base.setTransformationMode(QtCore.Qt.SmoothTransformation)
+        self.zoom_base.setTransformationMode(QtCore.Qt.TransformationMode.SmoothTransformation)
         self.zoom_base.hide()
         self.base_source = self.view._source_image.cacheKey()
         self.base_context = composition, tuple(size), tuple(paths)
@@ -174,7 +174,7 @@ class ExperimentalViewportDetail(QtCore.QObject):
         # Draw exactly one overview, including at partially transparent edges.
         parent = self.zoom_base.parentItem()
         if parent is not None:
-            parent.setFlag(QtWidgets.QGraphicsItem.ItemHasNoContents, visible)
+            parent.setFlag(QtWidgets.QGraphicsItem.GraphicsItemFlag.ItemHasNoContents, visible)
         self.zoom_base.setVisible(visible)
 
     def _show_base(self, request):
@@ -222,7 +222,7 @@ class ExperimentalViewportDetail(QtCore.QObject):
         item.setParentItem(source)
         item.setZValue(1)
         item.setTransform(transform)
-        item.setTransformationMode(QtCore.Qt.SmoothTransformation)
+        item.setTransformationMode(QtCore.Qt.TransformationMode.SmoothTransformation)
         self.overlay = item
         self.displayed_request = request
 

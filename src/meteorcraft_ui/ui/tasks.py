@@ -1,8 +1,8 @@
 """Display the project's controller-verified task history and recovery actions."""
 
-from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtGui import QFont
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
     QAbstractItemView, QHeaderView, QHBoxLayout, QPushButton, QSizePolicy,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
@@ -43,7 +43,7 @@ def _set_badge(widget, state, text=None):
 
 def _cell_value(text, *, numeric=False):
     item = QTableWidgetItem(text or "—")
-    item.setFlags(Qt.ItemIsEnabled)
+    item.setFlags(Qt.ItemFlag.ItemIsEnabled)
     item.setToolTip(text or "")
     if numeric:
         item.setFont(QFont("Consolas"))
@@ -81,7 +81,7 @@ class TasksPage(QWidget):
         footer = QHBoxLayout()
         footer.addWidget(label("只恢复仍有效的检查点。素材、参数或版本改变时需重新建立任务。", "caption", wrap=True), 1)
         self.recover_button = _button("恢复未保存项目…", self.recover_project_requested.emit)
-        footer.addWidget(self.recover_button, 0, Qt.AlignVCenter)
+        footer.addWidget(self.recover_button, 0, Qt.AlignmentFlag.AlignVCenter)
         box.addLayout(footer)
         self.set_tasks(None, [])
 
@@ -91,11 +91,11 @@ class TasksPage(QWidget):
         row.setContentsMargins(14, 10, 14, 10)
         row.setSpacing(10)
         self.current_status = label(role="taskBadge")
-        row.addWidget(self.current_status, 0, Qt.AlignVCenter)
+        row.addWidget(self.current_status, 0, Qt.AlignmentFlag.AlignVCenter)
         self.current_name = label(role="tileTitle")
         row.addWidget(self.current_name)
         self.current_details = label(role="caption", wrap=True)
-        self.current_details.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.current_details.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         row.addWidget(self.current_details, 1)
         self.current_spacer = QWidget()
         row.addWidget(self.current_spacer, 1)
@@ -118,28 +118,28 @@ class TasksPage(QWidget):
         self.history.verticalHeader().setDefaultSectionSize(44)
         self.history.setShowGrid(False)
         self.history.setWordWrap(False)
-        self.history.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.history.setSelectionMode(QAbstractItemView.NoSelection)
+        self.history.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.history.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.history.setTabKeyNavigation(False)
-        self.history.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.history.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.history.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.history.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         header = self.history.horizontalHeader()
-        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setMinimumSectionSize(50)
-        header.setSectionResizeMode(QHeaderView.Stretch)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         for col, width in ((0, 112), (1, 84), (3, 88), (4, 126)):
-            header.setSectionResizeMode(col, QHeaderView.Interactive)
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             self.history.setColumnWidth(col, width)
         box.addWidget(self.history)
         self.empty = label("暂无任务记录", "caption")
-        self.empty.setAlignment(Qt.AlignHCenter)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.empty_space = QWidget()
         empty_layout = QVBoxLayout(self.empty_space)
         empty_layout.addStretch()
         icon = label()
         bind_glyph(icon, "info", 40, "text_tertiary")
-        empty_layout.addWidget(icon, 0, Qt.AlignCenter)
-        empty_layout.addWidget(self.empty, 0, Qt.AlignCenter)
+        empty_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addWidget(self.empty, 0, Qt.AlignmentFlag.AlignCenter)
         empty_layout.addStretch()
         box.addWidget(self.empty_space, 1)
         return panel
@@ -195,7 +195,7 @@ class TasksPage(QWidget):
         self.history.setRowCount(len(rows))
         self.empty.setVisible(not rows)
         self.empty_space.setVisible(not rows)
-        self.history.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding if rows else QSizePolicy.Fixed)
+        self.history.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding if rows else QSizePolicy.Policy.Fixed)
         self.history.setMaximumHeight(16777215 if rows else self.history.horizontalHeader().height() + 4)
         for index, task in enumerate(rows):
             for column, key in ((0, "name"), (1, "phase"), (3, "time")):
@@ -214,14 +214,14 @@ class TasksPage(QWidget):
         _set_badge(badge, state, task.get("status"))
         messages = tuple(dict.fromkeys(filter(None, (task.get("message"), task.get("recovery_reason")))))
         badge.setToolTip("\n".join(messages) or badge.text())
-        status_row.addWidget(badge, 0, Qt.AlignVCenter)
+        status_row.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
         task_id = task.get("id")
         can_show_reason = task.get("can_show_reason", state in ("failed", "blocked", "stale", "unconfirmed"))
         completed_export = state == "completed" and task.get("kind") == "stitch_export"
         if task_id and messages and (can_show_reason or completed_export):
             reason = _button("详情 ›" if completed_export else "查看原因 ›", lambda: self.reason_requested.emit(task_id), "taskLink")
             reason.setAccessibleName(f"查看 {task.get('name', '')} 的" + ("详情" if completed_export else "原因"))
-            status_row.addWidget(reason, 0, Qt.AlignVCenter)
+            status_row.addWidget(reason, 0, Qt.AlignmentFlag.AlignVCenter)
         status_row.addStretch()
         self.history.setCellWidget(index, 2, widget)
 

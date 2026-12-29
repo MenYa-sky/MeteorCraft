@@ -210,6 +210,9 @@ def coordinates(composition, size):
         saved = np.array(local["target"]["size"])
         pitch = saved[0]/size[0]
         return pitch, (saved-1-(np.array(size)-1)*pitch)/2
+    from . import native29
+    if native29.native(composition):
+        return native29.grid(composition, size)
     line, crop, *_ = stitch._composition_parts(composition)
     _, w, h, _ = stitch._panorama_fields(line)
     canvas, origin = stitch._export_canvas(line, crop, size)

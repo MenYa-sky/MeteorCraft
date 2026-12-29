@@ -14,9 +14,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import tifffile
-from PyQt5.QtTest import QTest
-from PyQt5.QtCore import QPointF, Qt
-from PyQt5.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+from PyQt6.QtTest import QTest
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
 
 from meteor_align import ha_image
 from meteorcraft_ui.qt_runtime import prepare_qt
@@ -180,7 +180,7 @@ class HaPageTests(unittest.TestCase):
                           restore=True, export=True, signal=True)
 
     def test_three_purposes_and_ha_inspector_fit_both_workspace_sizes_and_themes(self):
-        from PyQt5.QtWidgets import QScrollArea
+        from PyQt6.QtWidgets import QScrollArea
         from meteorcraft_ui.ui.window import MainWindow
         from meteorcraft_ui.ui.theme import apply_theme
         from meteorcraft_ui.ui.import_dialog import ImportMaterialsDialog
@@ -224,11 +224,11 @@ class HaPageTests(unittest.TestCase):
                 window.activateWindow()
                 self.app.processEvents()
                 page.go_panorama.setFocus()
-                QTest.keyClick(page.go_panorama, Qt.Key_F)
+                QTest.keyClick(page.go_panorama, Qt.Key.Key_F)
                 self.assertTrue(page.expanded)
                 self.assertFalse(window._inspector.isVisible())
                 self.assertFalse(window._sidebar.isVisible())
-                QTest.keyClick(page.go_panorama, Qt.Key_Escape)
+                QTest.keyClick(page.go_panorama, Qt.Key.Key_Escape)
                 self.assertFalse(page.expanded)
                 for stage in ("materials", "panorama", "ha", "meteors", "export"):
                     window._navigate(stage)
@@ -398,13 +398,13 @@ class HaPageTests(unittest.TestCase):
             with (patch.object(ha_image, "preview_views", wraps=ha_image.preview_views) as preview,
                   patch.object(ha_image, "preview_composite", wraps=ha_image.preview_composite) as single):
                 self.page.image.setFocus()
-                QTest.keyPress(self.page.image, Qt.Key_Space)
+                QTest.keyPress(self.page.image, Qt.Key.Key_Space)
                 self.assertFalse(self.page.busy)
                 self.assertTrue(self.page.preview_modes["composite"].isChecked())
                 self.assertTrue(self.page._comparing)
                 self.assertEqual(self.page.image._pixmap.pixmap().cacheKey(), self.page._preview_cache["base"][1].cacheKey())
                 self.assertIsNone(self.page.image._crop_overlay)
-                QTest.keyRelease(self.page.image, Qt.Key_Space)
+                QTest.keyRelease(self.page.image, Qt.Key.Key_Space)
                 self.assertEqual(self.page.image.mapToScene(self.page.image.viewport().rect().center()), view_center)
                 self.assertEqual(self.page._overview[1], "composite")
                 self.assertEqual(self.page.image._pixmap.pixmap().cacheKey(), composite_preview.cacheKey())
@@ -424,11 +424,11 @@ class HaPageTests(unittest.TestCase):
                 single.assert_not_called()
 
             self.page.image.setFocus()
-            QTest.keyClick(self.page.image, Qt.Key_1)
+            QTest.keyClick(self.page.image, Qt.Key.Key_1)
             self.assertEqual(self.page.zoom_bar.scale.text(), "100%")
             self.page.zoom_bar.plus.click()
             self.assertEqual(self.page.zoom_bar.scale.text(), "120%")
-            QTest.keyClick(self.page.image, Qt.Key_0)
+            QTest.keyClick(self.page.image, Qt.Key.Key_0)
             self.assertTrue(self.page.image._fit)
             self.assertEqual(saved[-1]["settings"]["region"], [0, 0, 21, 17])
 
@@ -561,11 +561,11 @@ class HaPageTests(unittest.TestCase):
             self.assertGreater(image.pixelColor(3, 2).red(), image.pixelColor(3, 2).blue())
             self.page.include_photo.click()
             self.assertFalse(self.page._current_layer()["include"])
-            self.assertEqual(strip.item(1).checkState(), Qt.Unchecked)
+            self.assertEqual(strip.item(1).checkState(), Qt.CheckState.Unchecked)
             rect = strip.visualItemRect(strip.item(1))
-            QTest.mouseClick(strip.viewport(), Qt.LeftButton, pos=check_rect(rect).center())
+            QTest.mouseClick(strip.viewport(), Qt.MouseButton.LeftButton, pos=check_rect(rect).center())
             self.assertTrue(self.page.include_photo.isChecked())
-            QTest.mouseClick(strip.viewport(), Qt.LeftButton, pos=strip.visualItemRect(strip.item(0)).center())
+            QTest.mouseClick(strip.viewport(), Qt.MouseButton.LeftButton, pos=strip.visualItemRect(strip.item(0)).center())
             self._wait()
             self.assertEqual(stepper.filename.text(), gray.name)
             self.assertIn(gray.name, self.page.detail_label.text())
@@ -633,7 +633,7 @@ class HaPageTests(unittest.TestCase):
         page = self.page
         pill = page.preview_status
         self.assertTrue(pill.isVisible())
-        self.assertTrue(pill.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(pill.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
         self.assertTrue(pill._spinner.isActive())
         self.assertEqual(pill.message.text(), text)
         self.assertFalse(page.busy)
@@ -692,7 +692,7 @@ class HaPageTests(unittest.TestCase):
             self._wait_until(page.preview_status.isHidden)
             self.assertFalse(page.preview_status._timeout.isActive())
             page.suppress_background.click()
-            QTest.mouseDClick(page.separation_label, Qt.LeftButton)
+            QTest.mouseDClick(page.separation_label, Qt.MouseButton.LeftButton)
             self.assertEqual(page.separation.slider.value(), 50)
             self.assertEqual(page._draft_key(), default)
             page.preview_modes["composite"].click()

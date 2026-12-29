@@ -7,10 +7,10 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QMimeData, QTimer, QUrl, Qt
-from PyQt5.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent, QImage
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QMimeData, QPointF, QTimer, QUrl, Qt
+from PyQt6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent, QImage
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.import_dialog import ImportMaterialsDialog
@@ -98,11 +98,11 @@ class MaterialsUiTests(unittest.TestCase):
                 dialog = QApplication.activeModalWidget()
                 opened.append(type(dialog))
                 if purpose is None:
-                    QTest.keyClick(dialog, Qt.Key_Escape)
+                    QTest.keyClick(dialog, Qt.Key.Key_Escape)
                 else:
-                    QTest.mouseClick(dialog.choices[purpose], Qt.LeftButton)
+                    QTest.mouseClick(dialog.choices[purpose], Qt.MouseButton.LeftButton)
             QTimer.singleShot(0, pick_action)
-            QTest.mouseClick(button, Qt.LeftButton)
+            QTest.mouseClick(button, Qt.MouseButton.LeftButton)
             self.assertEqual(opened, [ImportMaterialsDialog])
 
         pick(empty, None)
@@ -136,7 +136,9 @@ class MaterialsUiTests(unittest.TestCase):
     def send_drag(self, event_type, target, mime):
         # Deliver through the window so Qt finds the actual drop target under the cursor.
         position = target.mapTo(self.window, target.rect().center())
-        event = event_type(position, Qt.CopyAction | Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier)
+        if event_type is QDropEvent:
+            position = QPointF(position)
+        event = event_type(position, Qt.DropAction.CopyAction | Qt.DropAction.MoveAction, mime, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
         self.app.sendEvent(self.window.windowHandle(), event)
         return event
 
@@ -169,12 +171,12 @@ class MaterialsUiTests(unittest.TestCase):
                 self.send_drag(QDragEnterEvent, target, mime)
                 drop = self.send_drag(QDropEvent, target, mime)
                 self.assertTrue(drop.isAccepted())
-                self.assertEqual(drop.dropAction(), Qt.CopyAction)
+                self.assertEqual(drop.dropAction(), Qt.DropAction.CopyAction)
                 self.assertFalse(self.window._drop_overlay.isVisible())
                 dialog = self.app.activeModalWidget()
                 self.assertIsInstance(dialog, ImportMaterialsDialog)
                 self.assertIs(dialog.initial_card, dialog.choices["base"])
-                QTest.mouseClick(dialog.choices[purpose], Qt.LeftButton)
+                QTest.mouseClick(dialog.choices[purpose], Qt.MouseButton.LeftButton)
         expected_paths = [str(path) for path in paths]
         self.assertEqual(list(imports), [[expected_paths, "base"], [expected_paths, "meteor"]])
 
@@ -187,7 +189,7 @@ class MaterialsUiTests(unittest.TestCase):
         self.send_drag(QDropEvent, self.page.empty, mime)
         dialog = self.app.activeModalWidget()
         self.assertIsInstance(dialog, ImportMaterialsDialog)
-        QTest.keyClick(dialog, Qt.Key_Escape)
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
 
         self.assertEqual(list(imports), [])
         self.assertEqual(self.model.rowCount(), 0)
@@ -206,7 +208,7 @@ class MaterialsUiTests(unittest.TestCase):
         self.assertTrue(self.send_drag(QDropEvent, self.page.empty, mime).isAccepted())
         dialog = self.app.activeModalWidget()
         self.assertIsInstance(dialog, ImportMaterialsDialog)
-        QTest.mouseClick(dialog.choices["meteor"], Qt.LeftButton)
+        QTest.mouseClick(dialog.choices["meteor"], Qt.MouseButton.LeftButton)
         self.assertEqual(list(imports), [[[str(first), str(second)], "meteor"]])
 
     def test_drop_while_busy_is_ignored(self):
@@ -273,7 +275,7 @@ class MaterialsUiTests(unittest.TestCase):
         self.page.legacy_button.click()
         self.assertFalse(self.page.import_button.isVisible())
         self.assertEqual(self.model.index(0, self.model.NAME).data(), "Legacy.tiff")
-        self.assertIsNone(self.model.index(0, self.model.PARTICIPATION).data(Qt.CheckStateRole))
+        self.assertIsNone(self.model.index(0, self.model.PARTICIPATION).data(Qt.ItemDataRole.CheckStateRole))
         self.assertEqual(self.page.inspector.values["用途"].text(), "待确认")
         self.assertFalse(self.page.inspector.apply_usage.isEnabled())
 
@@ -352,22 +354,22 @@ class MaterialsUiTests(unittest.TestCase):
         enabled = QSignalSpy(self.window.material_enabled_requested)
         stop = QSignalSpy(self.window.cancel_import_requested)
         self.page.purpose_buttons["meteor"].click()
-        QTimer.singleShot(0, lambda: QTest.keyClick(QApplication.activeModalWidget().choices["meteor"], Qt.Key_Return))
+        QTimer.singleShot(0, lambda: QTest.keyClick(QApplication.activeModalWidget().choices["meteor"], Qt.Key.Key_Return))
         self.page.import_button.click()
         self.assertEqual(list(imports), [["meteor"]])
         index = self.model.index(0, self.model.PARTICIPATION)
-        self.assertEqual(index.data(Qt.CheckStateRole), Qt.Checked)
+        self.assertEqual(index.data(Qt.ItemDataRole.CheckStateRole), Qt.CheckState.Checked)
         self.page.table.setCurrentIndex(index)
         self.page.table.setFocus()
-        QTest.keyClick(self.page.table, Qt.Key_Space)
+        QTest.keyClick(self.page.table, Qt.Key.Key_Space)
         self.assertEqual(list(enabled), [["shared", "meteor", False]])
         self.assertTrue(SOURCES[0]["meteor_enabled"])
 
         self.window.set_import_state(True, 1, 3, "正在导入照片")
         self.assertFalse(self.page.import_button.isEnabled())
         self.assertFalse(self.page.inspector.usage_choice.isEnabled())
-        self.assertFalse(self.model.flags(index) & Qt.ItemIsUserCheckable)
-        self.assertFalse(self.model.setData(index, Qt.Unchecked, Qt.CheckStateRole))
+        self.assertFalse(self.model.flags(index) & Qt.ItemFlag.ItemIsUserCheckable)
+        self.assertFalse(self.model.setData(index, Qt.CheckState.Unchecked, Qt.ItemDataRole.CheckStateRole))
         self.assertTrue(self.window.progress_overlay.total_progress.isVisible())
         self.assertEqual(self.window.progress_overlay.total_progress.value(), 1)
         self.assertEqual(self.window.progress_overlay.total_progress.maximum(), 3)
@@ -392,13 +394,13 @@ class MaterialsUiTests(unittest.TestCase):
         self.assertEqual(list(preview), [["shared"], ["base"]])
         self.assertEqual(self.page.inspector.path.text(), SOURCES[2]["path"])
 
-        image = QImage(24, 32, QImage.Format_RGB32)
-        image.fill(Qt.white)
+        image = QImage(24, 32, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.white)
         self.window.set_material_preview("shared", image)
         self.assertTrue(self.page.inspector.preview._image.isNull())
         self.window.set_material_preview("base", image)
         self.assertEqual(self.page.inspector.preview._image, image)
-        self.assertEqual(self.model.index(0, self.model.THUMBNAIL).data(Qt.DecorationRole).height(), 37)
+        self.assertEqual(self.model.index(0, self.model.THUMBNAIL).data(Qt.ItemDataRole.DecorationRole).height(), 37)
 
         self.page.search.setText("missing")
         self.assertEqual(list(preview)[-1], [""])
@@ -425,8 +427,8 @@ class MaterialsUiTests(unittest.TestCase):
         retry.click()
         self.assertEqual(list(preview), [["shared"], ["shared"]])
         self.assertEqual(self.page.filter_buttons["problem"].text(), "需处理 2")
-        image = QImage(24, 32, QImage.Format_RGB32)
-        image.fill(Qt.white)
+        image = QImage(24, 32, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.white)
         self.window.set_material_preview("shared", image)
         self.assertEqual(self.page.filter_buttons["problem"].text(), "需处理 1")
         self.assertEqual([material.source_id for material in self.model.rows], ["base"])

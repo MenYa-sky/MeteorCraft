@@ -115,7 +115,7 @@ def read_model_candidate(session, captured, source_id, path, cancelled):
         raise ProjectError("请先确认照片为天空或混合。")
     backend = session._backend
     astrometry = backend._verified_imports(("astrometry",))["astrometry"]
-    record = astrometry.inspect_model(path, source["path"])
+    record = astrometry.inspect_model(path, source["path"], allow_alpha=True)
     # Reject non-JSON numbers before presenting or storing the frozen payload.
     json.dumps(record, allow_nan=False)
     if _requires_regional_validation(source):

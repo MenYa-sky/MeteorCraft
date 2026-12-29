@@ -2,9 +2,9 @@
 
 from copy import deepcopy
 
-from PyQt5.QtCore import QEvent, QPointF, QSignalBlocker, Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QKeySequence, QPen
-from PyQt5.QtWidgets import QComboBox, QDialog, QHBoxLayout, QPushButton, QShortcut, QVBoxLayout
+from PyQt6.QtCore import QEvent, QPointF, QSignalBlocker, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QKeySequence, QPen, QShortcut
+from PyQt6.QtWidgets import QComboBox, QDialog, QHBoxLayout, QPushButton, QVBoxLayout
 
 from .theme import TOKENS
 from .widgets import frame, label
@@ -123,7 +123,7 @@ class ManualDialog(QDialog):
                 -4, -4, 8, 8, QPen(QColor(TOKENS["canvas_accent"])), QColor(TOKENS["canvas"]),
             )
             handle.setPos(scene_point(self.image, point))
-            handle.setFlag(handle.ItemIgnoresTransformations)
+            handle.setFlag(handle.GraphicsItemFlag.ItemIgnoresTransformations)
             handle.setZValue(4)
             self._handles.append(handle)
 
@@ -135,19 +135,19 @@ class ManualDialog(QDialog):
 
     def eventFilter(self, watched, event):
         kind = event.type()
-        if kind == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+        if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
             distances = [(self.image.mapFromScene(handle.pos()) - event.pos()).manhattanLength()
                          for handle in self._handles]
             if distances and min(distances) <= 10:
                 self._drag = distances.index(min(distances))
                 return True
-        if self._drag is not None and (kind == QEvent.MouseMove or
-                                      kind == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton):
+        if self._drag is not None and (kind == QEvent.Type.MouseMove or
+                                      kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton):
             point = source_point(self.image, event.pos(), clamp=True)
             if point is not None:
                 self.polygons[self.selection.currentIndex()][self._drag] = point
                 self._refresh_selection()
-            if kind == QEvent.MouseButtonRelease:
+            if kind == QEvent.Type.MouseButtonRelease:
                 self._drag = None
             return True
         return super().eventFilter(watched, event)

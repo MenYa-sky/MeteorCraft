@@ -6,10 +6,10 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent, QPoint, Qt
-from PyQt5.QtGui import QImage
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QCoreApplication, QEvent, QPoint, Qt
+from PyQt6.QtGui import QImage
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.manual import scene_point
@@ -32,8 +32,8 @@ class ManualUiTests(unittest.TestCase):
         self.frame = {"id": "photo", "usage": "meteor", "path": "F:/Images/sky.tif", "polygons": []}
         self.size = [640, 320]
         self.signature = [self.frame["path"], 4000, 1234]
-        self.image = QImage(320, 160, QImage.Format_RGB888)
-        self.image.fill(Qt.gray)
+        self.image = QImage(320, 160, QImage.Format.Format_RGB888)
+        self.image.fill(Qt.GlobalColor.gray)
         self.set_frame([])
         self.page.manual_begin_requested.connect(
             lambda source_id, modify: self.page.start_manual_edit(self.edit(), modify)
@@ -44,7 +44,7 @@ class ManualUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def edit(self):
@@ -77,7 +77,7 @@ class ManualUiTests(unittest.TestCase):
         view = self.page.canvas.image
         points = [[150, 100], [400, 110], [280, 250]]
         for point in points:
-            QTest.mouseClick(view.viewport(), Qt.LeftButton, pos=self.cursor(view, point))
+            QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=self.cursor(view, point))
         self.assertTrue(self.page.inspector.manual_close.isEnabled())
         self.window._nav_buttons["materials"].click()
         self.assertEqual(self.window.current_page, "meteors")
@@ -91,7 +91,7 @@ class ManualUiTests(unittest.TestCase):
         for actual, expected in zip(applied[0][1][0], points):
             self.assertAlmostEqual(actual[0], expected[0], delta=2)
             self.assertAlmostEqual(actual[1], expected[1], delta=2)
-        QTest.keyClick(view, Qt.Key_Escape)
+        QTest.keyClick(view, Qt.Key.Key_Escape)
         self.assertFalse(self.page.manual_draft)
         self.window._nav_buttons["materials"].click()
         self.assertEqual(self.window.current_page, "materials")
@@ -107,9 +107,9 @@ class ManualUiTests(unittest.TestCase):
         self.assertTrue(dialog.isVisible())
         start = self.cursor(dialog.image, existing[0])
         target = start + QPoint(22, 14)
-        QTest.mousePress(dialog.image.viewport(), Qt.LeftButton, pos=start)
+        QTest.mousePress(dialog.image.viewport(), Qt.MouseButton.LeftButton, pos=start)
         QTest.mouseMove(dialog.image.viewport(), target)
-        QTest.mouseRelease(dialog.image.viewport(), Qt.LeftButton, pos=target)
+        QTest.mouseRelease(dialog.image.viewport(), Qt.MouseButton.LeftButton, pos=target)
         self.assertNotEqual(dialog.polygons[0], existing)
         dialog.cancel_button.click()
         self.assertEqual(len(applied), 0)
@@ -146,7 +146,7 @@ class ManualUiTests(unittest.TestCase):
         self.page.inspector.manual_group.click()
         self.assertEqual(self.page.inspector.manual_hint.text(), message)
         self.assertEqual(self.page.inspector.badge.property("tone"), "st_err")
-        self.assertEqual(self.page.canvas.image._outlines[0].pen().style(), Qt.DashLine)
+        self.assertEqual(self.page.canvas.image._outlines[0].pen().style(), Qt.PenStyle.DashLine)
         self.assertIn("待重绘", self.page.dialog._tree_items["photo", "manual:0"].text(0))
         self.assertTrue(self.page.inspector.manual_modify.isEnabled())
         self.assertTrue(self.page.inspector.manual_undo.isEnabled())

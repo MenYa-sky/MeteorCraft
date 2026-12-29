@@ -4,11 +4,11 @@ from functools import partial
 from math import isfinite
 from pathlib import PureWindowsPath
 
-from PyQt5.QtCore import QSignalBlocker, QTimer, Qt, pyqtSignal
-from PyQt5.QtGui import QImage, QBrush, QColor, QKeySequence, QPen, QPolygonF
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QSignalBlocker, QTimer, Qt, pyqtSignal
+from PyQt6.QtGui import QImage, QBrush, QColor, QKeySequence, QShortcut, QPen, QPolygonF
+from PyQt6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QComboBox, QDialog, QGridLayout, QHBoxLayout, QPushButton,
-    QShortcut, QSizePolicy, QSpinBox, QStackedWidget, QTreeWidget, QTreeWidgetItem,
+    QSizePolicy, QSpinBox, QStackedWidget, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -17,7 +17,8 @@ from ..application.session import ProjectError
 from .manual import ManualDialog, manual_outline, scene_point, source_point
 from .materials import _record, _text, detail_group
 from .motion import highlight, reveal
-from .panorama import CanvasZoomBar, PreviewImageView, ResetLabel
+from .panorama import CanvasZoomBar, ResetLabel
+from .zoom28 import PreviewImageView
 from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, PhotoStepper, frame, label, scroll_area, set_action_height
 from .workflow_motion import EmptyPreviewExit, confirm_review
@@ -163,10 +164,10 @@ class _StatusTreeItem(QTreeWidgetItem):
     def __init__(self, parent, text, key, tone):
         self._tone = tone
         super().__init__(parent, [text])
-        self.setData(0, Qt.UserRole, key)
+        self.setData(0, Qt.ItemDataRole.UserRole, key)
 
     def data(self, column, role):
-        if column == 0 and role == Qt.ForegroundRole:
+        if column == 0 and role == Qt.ItemDataRole.ForegroundRole:
             return QBrush(QColor(TOKENS[self._tone]))
         return super().data(column, role)
 
@@ -184,14 +185,14 @@ class MeteorImageView(PreviewImageView):
         self.compare_toggled.connect(self._hide_outlines)
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             self._source_press = event.pos()
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
         press, self._source_press = self._source_press, None
         super().mouseReleaseEvent(event)
-        if event.button() == Qt.LeftButton and press is not None and (press - event.pos()).manhattanLength() < 5:
+        if event.button() == Qt.MouseButton.LeftButton and press is not None and (press - event.pos()).manhattanLength() < 5:
             point = source_point(self, event.pos())
             if point is not None:
                 self.source_clicked.emit(point)
@@ -219,7 +220,7 @@ class MeteorImageView(PreviewImageView):
             )
             pen = QPen(QColor(TOKENS[color]))
             confirmed = candidate.get("applied") or (candidate.get("stitch") and candidate.get("status") == "accepted")
-            pen.setStyle(Qt.SolidLine if confirmed else Qt.DashLine)
+            pen.setStyle(Qt.PenStyle.SolidLine if confirmed else Qt.PenStyle.DashLine)
             pen.setCosmetic(True)
             pen.setWidth(2 if selected_item else 1)
             item = self.scene().addPolygon(points, pen)
@@ -240,7 +241,7 @@ class MeteorImageView(PreviewImageView):
             self._outlines.append(edge)
         for point in locations:
             marker = self.scene().addEllipse(-3, -3, 6, 6, pen, QColor(TOKENS["canvas"]))
-            marker.setFlag(marker.ItemIgnoresTransformations)
+            marker.setFlag(marker.GraphicsItemFlag.ItemIgnoresTransformations)
             marker.setPos(point)
             marker.setZValue(4)
             self._outlines.append(marker)
@@ -257,14 +258,14 @@ class MeteorCanvas(CanvasStage):
 
     def __init__(self):
         super().__init__()
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         outer = self.body
 
         self.image = MeteorImageView()
         self.image.setAccessibleName("流星影像检查画布")
         self.image.setToolTip("拖动平移，滚轮缩放。原图上按住空格查看无标记影像。")
         self.stack = QStackedWidget()
-        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.stack.addWidget(self.image)
         empty = CanvasEmptyState("meteors")
         self.placeholder = empty.hint
@@ -288,7 +289,7 @@ class MeteorCanvas(CanvasStage):
         notes = QHBoxLayout()
         self.detail_notice = label("", "caption")
         self.detail_notice.setMinimumWidth(0)
-        self.detail_notice.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.detail_notice.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         notes.addWidget(self.detail_notice, 1)
         self.legend = label("实线＝已采用／手工　虚线＝候选", "caption")
         notes.addWidget(self.legend)
@@ -297,7 +298,7 @@ class MeteorCanvas(CanvasStage):
             ("0", self.fit.click), ("1", self.pixels.click),
         ):
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(action)
         self.set_preview(None, (), VIEWS["source"], "开始自动标记与对齐后，可在此查看照片与选区。")
 
@@ -377,7 +378,7 @@ class MeteorInspector(QWidget):
             caption.setWordWrap(True)
             field = QSpinBox()
             field.setObjectName("meteorValue")
-            field.setButtonSymbols(QSpinBox.NoButtons)
+            field.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             field.setRange(0, maximum)
             field.setKeyboardTracking(False)
             field.setAccessibleName(title)
@@ -529,9 +530,9 @@ class MeteorPipelineDialog(QDialog):
         self.tree.setObjectName("meteorTree")
         self.tree.setAccessibleName("照片与亮轨迹候选")
         self.tree.setHeaderHidden(True)
-        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.tree.setTextElideMode(Qt.ElideMiddle)
-        self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setUniformRowHeights(True)
         self.tree.setIndentation(13)
         self.tree.setMouseTracking(True)
@@ -548,13 +549,13 @@ class MeteorPipelineDialog(QDialog):
         body.addWidget(self.list_panel)
 
         middle = QWidget()
-        middle.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        middle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         center = _layout(middle, spacing=4)
         self.modes, self.view_buttons = owner.view_controls()
         center.addWidget(self.modes)
         self.canvas = MeteorCanvas()
         shortcut = QShortcut(QKeySequence("F"), self)
-        shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         shortcut.activated.connect(self.toggle_canvas)
         self.canvas.retry_requested.connect(owner.retry_preview)
         center.addWidget(self.canvas, 1)
@@ -568,7 +569,7 @@ class MeteorPipelineDialog(QDialog):
 
         footer = QHBoxLayout()
         self.status = label(role="caption")
-        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footer.addWidget(self.status, 1)
         self.stop = _button("停止任务", owner.cancel_requested.emit)
         self.stop.hide()
@@ -585,7 +586,7 @@ class MeteorPipelineDialog(QDialog):
 
     def _selected(self, item, previous):
         if item is not None:
-            self.parent().select(*item.data(0, Qt.UserRole))
+            self.parent().select(*item.data(0, Qt.ItemDataRole.UserRole))
 
     def update_tree(self, sources, frames, manual_counts, stale_manual_source, selected):
         tree_data = tuple((key, source.get("path"), frames.get(key), manual_counts.get(key, 0),
@@ -593,7 +594,7 @@ class MeteorPipelineDialog(QDialog):
                           for key, source in sources.items())
         with QSignalBlocker(self.tree):
             if tree_data != self._tree_data:
-                expanded = {item.data(0, Qt.UserRole)[0] for item in self._tree_items.values()
+                expanded = {item.data(0, Qt.ItemDataRole.UserRole)[0] for item in self._tree_items.values()
                             if item.parent() is None and item.isExpanded()}
                 previous_frames = {key for key, *_ in self._tree_data or ()}
                 self._tree_data = tree_data
@@ -638,7 +639,7 @@ class MeteorPipelineDialog(QDialog):
         self._expanded = not self._expanded
         self.list_panel.setVisible(not self._expanded)
         self.context.setVisible(not self._expanded)
-        self.canvas.image.setFocus(Qt.OtherFocusReason)
+        self.canvas.image.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _layout_widths(self, width):
         self.list_panel.setFixedWidth(min(230, max(156, round(width * 0.19))))
@@ -649,7 +650,7 @@ class MeteorPipelineDialog(QDialog):
         self._layout_widths(event.size().width())
 
     def keyPressEvent(self, event):
-        if self._expanded and event.key() == Qt.Key_Escape:
+        if self._expanded and event.key() == Qt.Key.Key_Escape:
             self.toggle_canvas()
             event.accept()
             return
@@ -769,9 +770,9 @@ class MeteorPage(QWidget):
 
         self.stepper = PhotoStepper(self.step_photo)
         self.canvas.body.insertWidget(0, self.stepper)
-        self.canvas.setFocusPolicy(Qt.ClickFocus)
+        self.canvas.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         shortcut = QShortcut(QKeySequence("F"), self)
-        shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         shortcut.activated.connect(self.toggle_canvas)
         self.canvas.retry_requested.connect(self.retry_preview)
         self.canvas.image.source_clicked.connect(self.add_manual_point)
@@ -1318,7 +1319,7 @@ class MeteorPage(QWidget):
         self.expanded = not self.expanded
         self.expand_requested.emit(self.expanded)
         target = self.canvas.image if self.canvas.image.isVisible() else self.canvas
-        target.setFocus(Qt.OtherFocusReason)
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def go_to_panorama(self):
         if not (self.busy or self.working or self.block_manual_draft()):
@@ -1374,7 +1375,7 @@ class MeteorPage(QWidget):
             if 0 <= index < len(ids):
                 if ((index == 0 and self.stepper.previous.hasFocus()) or
                         (index == len(ids) - 1 and self.stepper.next.hasFocus())):
-                    self.canvas.setFocus(Qt.OtherFocusReason)
+                    self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
                 self.select(ids[index])
                 if self.source_id == ids[index] and delta:
                     highlight(self.stepper.filename)
@@ -1481,11 +1482,13 @@ class MeteorPage(QWidget):
         banner = (PANORAMA_HINT if needs_base else
                   "底图或流星素材已变化，请重新标记与对齐。")
         self.banner_text.setText(banner if stale or needs_base else "")
-        self.base_link.setVisible(needs_base)
+        primary_link = compact and text == PANORAMA_LINK
+        self.base_link.setVisible(needs_base and not primary_link)
         can_navigate = not (self.busy or self.working or self.manual_draft)
         self.base_link.setEnabled(can_navigate)
         for canvas in (self.canvas, self.dialog.canvas):
             canvas.go_panorama.setEnabled(can_navigate)
+            canvas.go_panorama.setVisible(not has_base and (canvas is not self.canvas or not primary_link))
         self.banner.setVisible(stale or (needs_base and bool(self.sources)))
 
     def _schedule_preview(self):
@@ -1620,6 +1623,5 @@ class MeteorPage(QWidget):
                 canvas.image.set_draft(self.manual_draft)
             canvas.retry.setVisible(state in PREVIEW_TERMINALS)
             canvas.retry.setEnabled(not self.busy and not self.working)
-            canvas.go_panorama.setVisible(needs_base)
             canvas.legend.setVisible(bool(canvas.image._outlines) and canvas.width() >= 378)
         self.inspector.refresh_manual(self)

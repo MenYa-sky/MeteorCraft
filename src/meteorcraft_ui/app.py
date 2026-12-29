@@ -5,7 +5,8 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from .qt_runtime import prepare_qt
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .application.ha import adopted_record, shared_state
 from .application.session import ProjectError, ProjectSession
@@ -16,7 +17,7 @@ from .ui.motion import highlight
 from .ui.theme import apply_theme
 from .ui.appearance import saved_theme
 from .ui.window import MainWindow
-from .qt_runtime import prepare_qt
+
 from .processing import ProcessingController
 from .meteors import MeteorController
 from .exports import ExportController
@@ -43,11 +44,13 @@ class ProjectController(QtCore.QObject):
         self._import_report = None
         window.new_requested.connect(self.new_project)
         window.open_requested.connect(self.choose_project)
-        window.save_requested.connect(self.save)
+        self._pending_snapshot_save = None
+        window.save_requested.connect(self._request_manual_save)
         window.save_as_requested.connect(self.choose_save_as)
         window.history_requested.connect(self.history_step)
         window.remove_materials_requested.connect(self.remove_material_selection)
         window.relink_material_requested.connect(self.relink_material_selection)
+        window._materials.relink_folder_action.triggered.connect(self.relink_material_folder)
         window.home_requested.connect(self.return_home)
         window.page_requested.connect(self.page_changed)
         window._ha.adoption_requested.connect(self._apply_ha)
@@ -69,7 +72,7 @@ class ProjectController(QtCore.QObject):
         self.relative_tools = install_relative_tools(self)
         self.window._materials.manage_menu.addAction("查看上次导入报告…", self.show_last_import_report)
         empty = self.window._materials.empty
-        empty.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        empty.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
         empty.customContextMenuRequested.connect(lambda point: self._import_report_menu(empty, point))
         empty.setToolTip("右键查看上次导入报告。")
         self.meteors = MeteorController(self)
@@ -79,7 +82,7 @@ class ProjectController(QtCore.QObject):
         self.settings = SettingsController(self)
         self.recovery = RecoveryController(self)
         table = self.window._materials.table
-        table.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+        table.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(self._material_menu)
         self._thumbnail_timer = QtCore.QTimer(self)
         self._thumbnail_timer.setSingleShot(True)
@@ -87,10 +90,12 @@ class ProjectController(QtCore.QObject):
         self._thumbnail_timer.timeout.connect(self._start_visible_thumbnail)
         self.window._materials.visible_thumbnail_requested.connect(self._thumbnail_timer.start)
         self.recovery.finished.connect(self._thumbnail_timer.start)
+        self.recovery.finished.connect(self._finish_manual_save)
+        self.recovery.finished.connect(self.stitching.resume_preview_click)
         self._recovery_to_retire = None
         # Finish the first ignored closeEvent before asking to close again.
         # Re-entering QWidget.close() inside closeEvent is suppressed by Qt.
-        window.close_requested.connect(self.request_close, QtCore.Qt.QueuedConnection)
+        window.close_requested.connect(self.request_close, QtCore.Qt.ConnectionType.QueuedConnection)
         window.show_home()
 
     @property
@@ -209,7 +214,7 @@ class ProjectController(QtCore.QObject):
         self._recovery_to_retire = None
         if not self.session.dirty:
             return True
-        choice = UnsavedChangesDialog(self.window).exec_()
+        choice = UnsavedChangesDialog(self.window).exec()
         if choice == UnsavedChangesDialog.SAVE:
             return self.save()
         if choice == UnsavedChangesDialog.DISCARD:
@@ -343,7 +348,7 @@ class ProjectController(QtCore.QObject):
         layout.addWidget(details)
         close = QtWidgets.QPushButton("关闭")
         close.clicked.connect(dialog.close)
-        layout.addWidget(close, 0, QtCore.Qt.AlignRight)
+        layout.addWidget(close, 0, QtCore.Qt.AlignmentFlag.AlignRight)
         self._import_report = dialog
         dialog.show()
 
@@ -445,9 +450,9 @@ class ProjectController(QtCore.QObject):
             self.window, "移出所选素材",
             f"从{scope}中移出所选 {len(source_ids)} 张照片？\n\n{listing}\n\n"
             "共用素材仍保留另一用途及选区，只有当前用途的素材会移出工程。磁盘原片保持不变。",
-            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No, QtWidgets.QMessageBox.StandardButton.No,
         )
-        if answer != QtWidgets.QMessageBox.Yes or self.busy:
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes or self.busy:
             return
         try:
             self.session.remove_from_material_purpose(source_ids, purpose)
@@ -461,24 +466,60 @@ class ProjectController(QtCore.QObject):
         if self.busy or self.session.path is None or len(ids) != 1:
             return
         material = next(item for item in page.model.rows if item.source_id == ids[0])
+        token = self.session.material_token
         target, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self.window, "选择移动后的原照片", str(Path(material.path).parent),
+            self.window, f"选择 {material.name}，并查找同目录缺失素材", str(Path(material.path).parent),
             "TIFF 照片 (*.tif *.tiff)",
         )
-        if not target:
+        self._scan_relinks(material.source_id, target, token)
+
+    def relink_material_folder(self):
+        if self.busy or not self.session.path:
             return
-        answer = QtWidgets.QMessageBox.question(
-            self.window, "确认重关联照片",
-            f"{material.name}\n\n请确认选中了同一张原照片，未改变裁剪、方向或像素尺寸。"
-            "尺寸相同不能证明照片相同。流星选区、外扩和羽化会保留，重新定位后请核对落点。"
-            "Hα 图层会保留手工点位，需重新配准并采用。此前受影响的处理结果将失效。",
-            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No,
+        token = self.session.material_token
+        folder = QtWidgets.QFileDialog.getExistingDirectory(
+            self.window, "查找全工程缺失素材（含子文件夹）", str(self.session.path.parent),
         )
-        if answer != QtWidgets.QMessageBox.Yes or self.busy:
+        self._scan_relinks(None, folder, token)
+
+    def _scan_relinks(self, source_id, target, token):
+        if not target or self.busy or token is not self.session.material_token:
+            return
+        if self.recovery._start(lambda: self.session.plan_material_relink(source_id, target),
+                                self._confirm_relinks, loading=True):
+            self.window.set_loading(True, "正在查找并核对缺失素材…")
+
+    def _confirm_relinks(self, plan, error):
+        if error:
+            self.window.show_error(error)
+            return
+        if not plan.matches:
+            if plan.issues:
+                self._show_import_issues(plan.issues, "未匹配的素材", "没有可自动关联的照片，请核对路径或单独选择原照片。")
+            else:
+                self.window.show_error("没有需要重关联的素材。")
+            return
+        box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Icon.Question, "确认重关联照片",
+                                   f"可重关联 {len(plan.matches)} 张，未匹配 {len(plan.issues)} 张。",
+                                   QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No, self.window)
+        box.setDefaultButton(QtWidgets.QMessageBox.StandardButton.No)
+        message = "请在详细信息中核对新旧路径，确认照片内容、方向和裁剪一致。"
+        if plan.moves:
+            message += f"\n{len(plan.moves)} 张与工程记录相符，将复用匹配的底图和配准结果。"
+        if len(plan.matches) > len(plan.moves):
+            message += "\n其余照片保留原片选区和 Hα 手工点位，受影响的结果需重新定位或配准。"
+        box.setInformativeText(message)
+        details = [f"{old}\n→ {updates['path']}" for old, updates, _ in plan.matches.values()]
+        details.extend(f"{row['path']}\n未匹配 · {row['reason']}" for row in plan.issues)
+        box.setDetailedText("\n\n".join(details))
+        if box.exec() != QtWidgets.QMessageBox.StandardButton.Yes or self.busy:
             return
         try:
-            if self.session.relink_material(material.source_id, target):
+            if self.session.apply_material_relink(plan):
                 self._refresh()
+                if plan.issues:
+                    self._show_import_issues(plan.issues, "未匹配的素材",
+                                             f"已重关联 {len(plan.matches)} 张。以下 {len(plan.issues)} 张保留原路径。")
         except ProjectError as error:
             self.window.show_error(str(error))
 
@@ -493,7 +534,7 @@ class ProjectController(QtCore.QObject):
         suggested = source.with_name(source.stem + "-副本.mcproj")
         target, _ = QtWidgets.QFileDialog.getSaveFileName(
             self.window, "另存项目", str(suggested), "MeteorCraft 工程 (*.mcproj)",
-            options=QtWidgets.QFileDialog.DontConfirmOverwrite,
+            options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite,
         )
         if not target:
             return
@@ -523,14 +564,20 @@ class ProjectController(QtCore.QObject):
         menu = HoverMenu(page)
         menu.addAction(page.remove_materials_action)
         material = page.model.rows[index.row()]
-        if len(page.selected_material_ids()) == 1 and not Path(material.path).is_file():
-            menu.addAction(page.relink_material_action)
-        menu.exec_(page.table.viewport().mapToGlobal(point))
+        if not Path(material.path).is_file():
+            if len(page.selected_material_ids()) == 1:
+                relink = HoverMenu(page.relink_material_action.text(), menu)
+                relink.addAction("选择文件并关联同目录素材…", self.relink_material_selection)
+                relink.addAction(page.relink_folder_action)
+                menu.addMenu(relink)
+            else:
+                menu.addAction(page.relink_folder_action)
+        menu.exec(page.table.viewport().mapToGlobal(point))
 
     def _import_report_menu(self, widget, point):
         menu = HoverMenu(widget)
         menu.addAction("查看上次导入报告…", self.show_last_import_report)
-        menu.exec_(widget.mapToGlobal(point))
+        menu.exec(widget.mapToGlobal(point))
 
     def show_last_import_report(self):
         project = self.session.project or {}
@@ -565,7 +612,7 @@ class ProjectController(QtCore.QObject):
             self.recovery.retire(token)
 
         dialog.create_requested.connect(create)
-        dialog.exec_()
+        dialog.exec()
 
     @QtCore.pyqtSlot()
     def choose_project(self) -> None:
@@ -584,7 +631,7 @@ class ProjectController(QtCore.QObject):
         previous = self.session.material_token
         self.busy = True
         self.window.set_loading(True)
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         try:
             self.session.open(path)
             self._first_save = None
@@ -601,6 +648,27 @@ class ProjectController(QtCore.QObject):
         return True
 
     @QtCore.pyqtSlot()
+    def _request_manual_save(self):
+        # Only defer an explicit Save click during a snapshot. Never defer a
+        # synchronous save requested by the close/open confirmation dialog.
+        if self.busy and self.recovery.capturing:
+            revision = self.session.recovery_revision
+            if revision is not None and self.session.path is not None:
+                self._pending_snapshot_save = (self.session.path, revision)
+                return
+        self.save()
+
+    def _finish_manual_save(self):
+        expected, self._pending_snapshot_save = self._pending_snapshot_save, None
+        if expected is None:
+            return
+        if (self.session.path, self.session.recovery_revision) != expected:
+            if self.session.path == expected[0] and self.session.dirty:
+                self.window.show_error("工程在快照期间有新变更，请重新保存。")
+            return
+        self.save()
+
+    @QtCore.pyqtSlot()
     def save(self) -> bool:
         if self.window._meteors.block_manual_draft():
             return False
@@ -614,7 +682,7 @@ class ProjectController(QtCore.QObject):
             if self._first_save == self.session.path:
                 target, _ = QtWidgets.QFileDialog.getSaveFileName(
                     self.window, "保存项目", str(self.session.path), "MeteorCraft 工程 (*.mcproj)",
-                    options=QtWidgets.QFileDialog.DontConfirmOverwrite)
+                    options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite)
                 if not target:
                     return False
                 from .application.project_package import package_path
@@ -678,8 +746,6 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
 
     Thread(target=recover_workspaces, name="panorama-workspace-recovery", daemon=True).start()
     prepare_qt()
-    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
-    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
     app = QtWidgets.QApplication([sys.argv[0]])
     app.setApplicationName("MeteorCraft")
     from . import __version__
@@ -690,7 +756,17 @@ def run(session: ProjectSession, project: Path | None = None) -> int:
     window = MainWindow()
     controller = ProjectController(session, window)
     app.aboutToQuit.connect(session.close)
+    if app.platformName() == "windows":
+        # Let Windows UI Automation finish pending close notifications while
+        # Qt's COM apartment is still servicing messages. Never block closeEvent.
+        app.setQuitOnLastWindowClosed(False)
+        app.lastWindowClosed.connect(lambda: QtCore.QTimer.singleShot(100, QtCore.QCoreApplication.quit))
     window.show()
     if project is not None:
         QtCore.QTimer.singleShot(0, lambda: controller.open_project(project))
-    return app.exec_()
+    try:
+        return app.exec()
+    finally:
+        # Release the widget tree while the application and its platform plugin still exist.
+        window.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.application.session import ProjectSession

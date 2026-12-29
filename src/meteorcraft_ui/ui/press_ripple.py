@@ -1,33 +1,33 @@
 """Local press highlights for buttons, including the native Windows caption."""
 from math import hypot
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QPointF, QRectF, Qt, QVariantAnimation
-from PyQt5.QtGui import QColor, QPainter, QPainterPath, QRadialGradient
-from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from .motion import reduced_motion
 from .theme import TOKENS
 
-ACTIVATION_KEYS = (Qt.Key_Space, Qt.Key_Select, Qt.Key_Enter, Qt.Key_Return)
+ACTIVATION_KEYS = (Qt.Key.Key_Space, Qt.Key.Key_Select, Qt.Key.Key_Enter, Qt.Key.Key_Return)
 
 
 class _PressRipple(QWidget):
     def __init__(self, button):
-        card = button.findChild(QWidget, "homeTileSurface", Qt.FindDirectChildrenOnly)
+        card = button.findChild(QWidget, "homeTileSurface", Qt.FindChildOption.FindDirectChildrenOnly)
         surface = card if card is not None else button
         super().__init__(surface)
         self.button = button
         self.corner = button.property("rippleRadius")
         if self.corner is None:
             self.corner = TOKENS["radius_panel" if card is not None else "radius_control"]
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.keyboard_armed = False
         self.static = False
         self.origin = QPointF()
-        self.brighten = self._animation(110, QEasingCurve.OutCubic)
-        self.fade = self._animation(165, QEasingCurve.InOutSine)
+        self.brighten = self._animation(110, QEasingCurve.Type.OutCubic)
+        self.fade = self._animation(165, QEasingCurve.Type.InOutSine)
         self.brighten.finished.connect(self._press_settled)
         self.fade.finished.connect(self.hide)
         button.pressed.connect(self._key_press)
@@ -69,7 +69,7 @@ class _PressRipple(QWidget):
             return
         if self.static:
             self.hide()
-        elif self.fade.state() != self.fade.Running:
+        elif self.fade.state() != self.fade.State.Running:
             self.fade.start()
 
     def _press_settled(self):
@@ -79,13 +79,13 @@ class _PressRipple(QWidget):
 
     def eventFilter(self, button, event):
         kind = event.type()
-        if kind in (QEvent.Hide, QEvent.WindowDeactivate) or (kind == QEvent.EnabledChange and not button.isEnabled()):
+        if kind in (QEvent.Type.Hide, QEvent.Type.WindowDeactivate) or (kind == QEvent.Type.EnabledChange and not button.isEnabled()):
             self.keyboard_armed = False
             self.hide()
-        elif kind == QEvent.Resize and not self.isHidden():
+        elif kind == QEvent.Type.Resize and not self.isHidden():
             self.setGeometry(self.parentWidget().rect())
-        elif ((kind == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton)
-              or (kind == QEvent.KeyRelease and not event.isAutoRepeat() and event.key() in ACTIVATION_KEYS)):
+        elif ((kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton)
+              or (kind == QEvent.Type.KeyRelease and not event.isAutoRepeat() and event.key() in ACTIVATION_KEYS)):
             self.release()
         return False
 
@@ -100,7 +100,7 @@ class _PressRipple(QWidget):
         if bounds.isEmpty():
             return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(bounds, self.corner, self.corner)
         painter.setClipPath(path)

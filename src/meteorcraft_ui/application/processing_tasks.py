@@ -1,7 +1,7 @@
 """Background work with cooperative cancellation; GUI owns result publication."""
 from threading import Event
 
-from PyQt5.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QThread, pyqtSignal
 
 from .. import diagnostics
 

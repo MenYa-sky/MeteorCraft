@@ -150,7 +150,7 @@ class CalibrationActionsTests(unittest.TestCase):
         self.assertEqual(restored["role_confirmed_by"], "user")
 
     def test_material_pages_have_no_calibration_or_sky_hint_entry(self):
-        from PyQt5.QtWidgets import QApplication, QPushButton
+        from PyQt6.QtWidgets import QApplication, QPushButton
         from meteorcraft_ui.ui.window import MainWindow
         app = QApplication.instance() or QApplication([])
         window = MainWindow()

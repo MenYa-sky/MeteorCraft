@@ -2,7 +2,7 @@
 import os
 import unittest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PyQt5 import QtCore, QtWidgets, QtTest
+from PyQt6 import QtCore, QtWidgets, QtTest
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
 from meteorcraft_ui.ui.widgets import HomeTile
@@ -46,21 +46,21 @@ class FocusTests(unittest.TestCase):
             return color.red() > 200 and 120 < color.green() < 210 and color.blue() < 130
 
         for widget in controls:
-            widget.setFocus(QtCore.Qt.OtherFocusReason)
+            widget.setFocus(QtCore.Qt.FocusReason.OtherFocusReason)
             app.processEvents()
             self.assertFalse(widget.property('keyboardFocus'))
             self.assertFalse(amber_edge(widget), type(widget).__name__)
             widget.clearFocus()
-            widget.setFocus(QtCore.Qt.TabFocusReason)
+            widget.setFocus(QtCore.Qt.FocusReason.TabFocusReason)
             app.processEvents()
             self.assertTrue(widget.property('keyboardFocus'))
             self.assertTrue(amber_edge(widget), type(widget).__name__)
             target = widget.viewport() if widget in (table, report) else widget
-            QtTest.QTest.mousePress(target, QtCore.Qt.LeftButton)
+            QtTest.QTest.mousePress(target, QtCore.Qt.MouseButton.LeftButton)
             app.processEvents()
             self.assertFalse(widget.property('keyboardFocus'))
             self.assertFalse(amber_edge(widget), type(widget).__name__)
-            QtTest.QTest.mouseRelease(target, QtCore.Qt.LeftButton)
+            QtTest.QTest.mouseRelease(target, QtCore.Qt.MouseButton.LeftButton)
             combo.hidePopup()
         panel.close()
 
@@ -77,20 +77,20 @@ class FocusTests(unittest.TestCase):
         self.assertTrue(all(tile._arrow.isVisible() for tile in tiles))
         self.assertTrue(all(tile._card.size() == QtCore.QSize(312, 136) for tile in tiles))
         self.assertEqual([tile._card.property('primary') for tile in tiles], [True, False])
-        QtTest.QTest.keyClick(window._home, QtCore.Qt.Key_Tab)
+        QtTest.QTest.keyClick(window._home, QtCore.Qt.Key.Key_Tab)
         app.processEvents()
         self.assertTrue(tiles[0]._card.property('focused'))
-        QtTest.QTest.mouseClick(window._home, QtCore.Qt.LeftButton, pos=QtCore.QPoint(2, 2))
+        QtTest.QTest.mouseClick(window._home, QtCore.Qt.MouseButton.LeftButton, pos=QtCore.QPoint(2, 2))
         app.processEvents()
         self.assertTrue(all(not tile._card.property('focused') for tile in tiles))
         window.show_project('工程', 'focus-test.mcproj', False)
         button = window._nav_buttons['panorama']
-        QtTest.QTest.mouseClick(button, QtCore.Qt.LeftButton)
+        QtTest.QTest.mouseClick(button, QtCore.Qt.MouseButton.LeftButton)
         app.processEvents()
         self.assertTrue(button.isChecked())
         self.assertFalse(button.property('keyboardFocus'))
         button.clearFocus()
-        button.setFocus(QtCore.Qt.TabFocusReason)
+        button.setFocus(QtCore.Qt.FocusReason.TabFocusReason)
         app.processEvents()
         self.assertTrue(button.property('keyboardFocus'))
         window.show_home()
@@ -100,4 +100,4 @@ class FocusTests(unittest.TestCase):
         window.close()
         # Dispose this widget tree before unittest releases its QApplication.
         window.deleteLater()
-        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)

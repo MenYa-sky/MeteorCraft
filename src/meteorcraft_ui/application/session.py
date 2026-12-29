@@ -18,7 +18,7 @@ from ..backend.preparation import MODES, ROLES, inputs_current, mapping, panoram
 from ..backend.project import ProjectBackend
 from .ha import input_paths as ha_input_paths
 from .export import DEFAULT_SETTINGS, EXPORT_KINDS, EXPORT_VIEWS, PROJECTIONS, group_delivery, input_snapshot, output_items, update_settings
-from .material_actions import replace_material_path
+from .material_actions import plan_relinks, relinked_review
 from .manual import EditGuard, SIGNATURE_FIELD as MANUAL_SIGNATURE, check_selection_signature, stitched_candidates, validate_polygon
 from .meteors import (
     DECISIONS, METEOR_KINDS, base_record, check_saved_meteors, clear_applied, preview_options,
@@ -381,7 +381,7 @@ class ProjectSession:
                             for document in (active.original, active.loaded):
                                 if refresh_reimport(document, item, stamp):
                                     document["sources"][index].update(image_size=[item["width"], item["height"]],
-                                                                       bit_depth=item["bit_depth"])
+                                                                       bit_depth=item["bit_depth"], file_size=stamp[0])
                                     changed = True
                             if changed:
                                 active.meteor_token = object()
@@ -409,6 +409,8 @@ class ProjectSession:
                     "group_id": "ungrouped", "status": "待对齐", "content_role": "unclassified",
                     "image_size": [item["width"], item["height"]], "bit_depth": item["bit_depth"],
                 }
+                if "file_size" in item:
+                    new["file_size"] = item["file_size"]
                 by_path[path_key] = len(loaded_sources)
                 used_ids.add(source_id.casefold())
                 original_sources.append(new)
@@ -476,73 +478,119 @@ class ProjectSession:
                 remove(document, ids, purpose)
             self._apply_material_action(active, original, loaded, {purpose}, ids)
 
-    @tracked
     def relink_material(self, source_id: str, path: Path | str) -> bool:
+        plan = self.plan_material_relink(source_id, path)
+        return self.apply_material_relink(plan)
+
+    def plan_material_relink(self, source_id, path):
+        """Snapshot project inputs before scanning the selected location off the UI thread."""
         with self._mutex:
-            active, index, source = self._find_material(source_id)
+            active = self._active
+            if active is None:
+                raise ProjectError("请先打开工程。")
+            if source_id is not None:
+                self._find_material(source_id)
+            revision = (active.material_token, active.recovery_fence, active.recovery_fence.revision)
+            sources = copy.deepcopy(active.loaded["sources"])
+            saved = copy.deepcopy(active.original)
+        try:
+            target = Path(path).resolve(strict=True)
+            if target.is_dir():
+                source_id = None
+            elif source_id is None:
+                raise ValueError("请选择原片所在的文件夹。")
+            from .material_relocation import verified_moves
+            plan = plan_relinks(self._backend, sources, saved["sources"], target, source_id, revision)
+            plan.moves = verified_moves(saved, plan)
+            return plan
+        except (OSError, ValueError, TypeError) as error:
+            raise ProjectError(str(error)) from error
+
+    @tracked
+    def apply_material_relink(self, plan):
+        """Publish every confirmed replacement together, with one undo record."""
+        with self._mutex:
+            active = self._active
+            if not active or plan.revision != (active.material_token, active.recovery_fence, active.recovery_fence.revision):
+                raise ProjectError("工程已变化，请重新选择原片。")
+            if not plan.matches:
+                return False
             try:
-                path = Path(path).resolve(strict=True)
-                previous = source["path"]
-                if path == Path(previous):
-                    return False
-                updates, signature = replace_material_path(self._backend, source, path, active.loaded["sources"])
-            except (OSError, ValueError, TypeError) as error:
+                for source_id, (old, updates, signature) in plan.matches.items():
+                    if (source_id != plan.explicit_id or str(old) in plan.moves) and old.is_file():
+                        raise ValueError("原路径的照片已恢复，请重新查找。")
+                    if self._backend.signature(updates["path"]) != signature:
+                        raise ValueError("核对期间照片已变化，请重试。")
+            except (OSError, ValueError) as error:
                 raise ProjectError(str(error)) from error
-            if source.get("usage") == "ha":
-                loaded = list(active.loaded["sources"])
-                original = list(active.original["sources"])
-                loaded[index] = {**source, **updates}
-                original[index] = {**original[index], **updates}
-                self._replace_material_sources(active, original, loaded, set())
-                active.meteor_token = object()
-                active.export_token = object()
-                active.export_inspection = active.export_delivery = None
-                return True
+            if plan.moves:
+                from .material_relocation import relocate
+                try:
+                    original = relocate(active.original, plan.moves, active.files_dir)
+                    loaded = self._load_document(original, active.path)
+                except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
+                    raise ProjectError(f"无法安全恢复底图，未更改工程。{error}") from error
+            else:
+                original, loaded = copy.deepcopy(active.original), copy.deepcopy(active.loaded)
+            pending = {key for key, (old, _, _) in plan.matches.items() if str(old) not in plan.moves}
             groups = self._backend._verified_imports(("groups",))["groups"]
-            # Loading a project with a missing file may already have removed the
-            # alignment from the runtime document. Retain only source-space edits.
-            from .material_actions import relinked_review
-            review = relinked_review(active.original["sources"][index], signature)
-            original, loaded = copy.deepcopy(active.original), copy.deepcopy(active.loaded)
+            purposes = set()
+            replacements = {}
+            reviews = {}
+            for item, saved in zip(loaded["sources"], active.original["sources"]):
+                key = item["id"]
+                if key not in pending:
+                    continue
+                if item.get("usage") == "ha":
+                    purposes.add("ha")
+                    continue
+                previous, updates, signature = plan.matches[key]
+                replacements[previous] = updates["path"]
+                # Runtime loading can discard alignment when an input is missing.
+                reviews[key] = relinked_review(saved, signature)
+                purposes.update(p for p in _MATERIAL_PURPOSES if self._backend.belongs(item, p))
+
             for document in (original, loaded):
-                anchor_groups = {row["id"] for row in document.get("groups", []) if row.get("anchor_id") == source_id}
-                same_reference = bool(document.get("reference")) and (
-                    active.path.parent / document["reference"]
-                ).resolve() == Path(previous)
-                if same_reference:
-                    document["reference"] = str(path)
+                anchor_groups = {row["id"] for row in document.get("groups", [])
+                                 if row.get("anchor_id") in reviews}
+                reference = document.get("reference")
+                new_reference = reference and replacements.get((active.path.parent / reference).resolve())
+                if new_reference:
+                    document["reference"] = new_reference
                     document.pop("reference_astrometry", None)
+                    purposes.update(_MATERIAL_PURPOSES)
                 for item in document["sources"]:
-                    current = item["id"] == source_id
-                    if current or same_reference or item.get("group_id", "ungrouped") in anchor_groups:
+                    key = item["id"]
+                    if key in reviews or new_reference or item.get("group_id", "ungrouped") in anchor_groups:
                         groups.invalidate(item)
-                    if not current:
+                    if key not in pending:
                         continue
-                    item.update(updates)
+                    previous, updates, signature = plan.matches[key]
+                    # History replays these two documents independently.
+                    item.update(copy.deepcopy(updates))
+                    if item.get("usage") == "ha":
+                        continue
                     item.pop("stitch_migration_error", None)
-                    if review:
-                        item["relinked_review"] = copy.deepcopy(review)
-                    if item.get("original_path") and (active.path.parent / item["original_path"]).resolve() == Path(previous):
-                        item["original_path"] = str(path)
-                    for key in ("astrometry", "last_catalog_solve", "manual_points", "classification_suggestion",
-                                "last_export"):
-                        item.pop(key, None)
+                    if reviews[key]:
+                        item["relinked_review"] = copy.deepcopy(reviews[key])
+                    if item.get("original_path") and (active.path.parent / item["original_path"]).resolve() == previous:
+                        item["original_path"] = updates["path"]
+                    for field_name in ("astrometry", "last_catalog_solve", "manual_points",
+                                       "classification_suggestion", "last_export"):
+                        item.pop(field_name, None)
                     if item.get("polygons") or MANUAL_SIGNATURE in item:
-                        item[MANUAL_SIGNATURE] = signature
+                        item[MANUAL_SIGNATURE] = list(signature)
                     if region := mapping(item.get("calibration_sky_region")):
                         try:
                             points = validate_polygon(region.get("polygon_px"), updates["image_size"])
                         except ValueError as error:
                             raise ProjectError(f"人工天空选区无法保留：{error}") from error
-                        item["calibration_sky_region"] = {**region, "polygon_px": points, "source_signature": signature}
+                        item["calibration_sky_region"] = {**region, "polygon_px": points, "source_signature": list(signature)}
                     item["status"] = "已重关联，需检查选区并重新定位"
-            purposes = {purpose for purpose in _MATERIAL_PURPOSES if self._backend.belongs(source, purpose)}
-            if original.get("reference") != active.original.get("reference"):
-                purposes.update(_MATERIAL_PURPOSES)
-            self._apply_material_action(active, original, loaded, purposes, {source_id})
+            self._apply_material_action(active, original, loaded, purposes, set(plan.matches), moves=plan.moves)
             return True
 
-    def _apply_material_action(self, active, original, loaded, purposes, invalidated_ids):
+    def _apply_material_action(self, active, original, loaded, purposes, invalidated_ids, *, moves=None):
         def update(document):
             document = _write_material_stale(document, purposes)
             review = review_for(document)
@@ -551,13 +599,17 @@ class ProjectSession:
                 return with_review(document, review)
             return document
         from .ha import sync_material_layers
+        before = active.loaded["sources"]
+        if moves:
+            # File moves have already rebound the Hα layers, including manual pairs.
+            before = [{**row, "path": moves[row["path"]][0]} if row["path"] in moves else row for row in before]
         for document in (original, loaded):
-            sync_material_layers(document, active.loaded["sources"], loaded["sources"])
+            sync_material_layers(document, before, loaded["sources"])
         replacement = update(original), update(loaded)
         active.original, active.loaded = replacement
         for source_id in invalidated_ids:
             active.manual_tokens.pop(source_id, None)
-        if purposes.intersection(_MATERIAL_PURPOSES):
+        if moves or purposes.intersection(_MATERIAL_PURPOSES) or "ha" in purposes:
             active.meteor_token = object()
             active.export_token = object()
             active.export_inspection = active.export_delivery = None

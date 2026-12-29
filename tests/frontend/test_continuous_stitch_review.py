@@ -11,7 +11,7 @@ import numpy as np
 import tifffile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtWidgets as W
+from PyQt6 import QtWidgets as W
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.relative_tools import StitchReviewDialog
 
@@ -61,10 +61,10 @@ class ContinuousReviewTests(unittest.TestCase):
         d.primary.click()
         self.assertEqual(d.target, ("A", "1"))
         d.editor.decide("rejected")
-        for answer in (W.QMessageBox.Cancel, W.QMessageBox.Discard):
-            with patch.object(W.QMessageBox, "exec_", return_value=answer):
+        for answer in (W.QMessageBox.StandardButton.Cancel, W.QMessageBox.StandardButton.Discard):
+            with patch.object(W.QMessageBox, "exec", return_value=answer):
                 d.previous.click()
-            if answer == W.QMessageBox.Cancel:
+            if answer == W.QMessageBox.StandardButton.Cancel:
                 self.assertEqual(d.target, ("A", "1"))
                 self.assertEqual(d.editor.rows[0]["decision"], "rejected")
         self.assertEqual(self.commit.call_count, 1)
@@ -82,7 +82,7 @@ class ContinuousReviewTests(unittest.TestCase):
         self.assertIn("仍待确认", d.message.text())
         d.editor.decide("accepted")
         d.primary.click()
-        self.assertEqual(d.result(), W.QDialog.Accepted)
+        self.assertEqual(d.result(), W.QDialog.DialogCode.Accepted)
         self.assertTrue(d.group_complete)
 
     def test_failed_commit_stays_on_current_edit_and_can_retry(self):

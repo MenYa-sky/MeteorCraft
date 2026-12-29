@@ -3,6 +3,7 @@
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -33,6 +34,12 @@ class _Base:
     images: tuple
     masks: tuple
 
+    @cached_property
+    def mapper(self):
+        # Each side can use a different camera format. Cache for this migration only.
+        from .native29 import mapping
+        return mapping(self.pto, [Path(row[0]) for row in self.deps[1:]], None)
+
     @classmethod
     def read(cls, record):
         if record.get("flavor") != "desktop_stitch":
@@ -43,6 +50,11 @@ class _Base:
         chart, pto, deps = meteor.geometry(record)
         data = pto.read_bytes()
         line, crop, _, _, wrap = _composition_parts(data)
+        from . import desktop_framing, native29
+        raw,_ = desktop_framing.unpack(data)
+        if native29.native(raw):
+            # Reject apparent equivalence from the identical projection label alone.
+            return cls(record,chart,pto,deps,line,crop,wrap,(native29.digest(raw),),())
         lines = data.splitlines()
         images = tuple(_camera_fields(row) for row in lines if row.startswith(b"i "))
         masks = tuple(row for row in lines if row.startswith(b"k ") or b" disabled" in row)
@@ -112,7 +124,7 @@ def _inside(points, size):
 
 
 def _project(native, base, rows):
-    pixels = native.transform(base.pto, rows)
+    pixels = (base.mapper or native).transform(base.pto, rows)
     invalid = (pixels == -1).all(axis=1)
     pixels -= base.origin
     pixels[invalid] = np.nan

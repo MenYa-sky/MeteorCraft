@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from PyQt5.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QSignalBlocker, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QMessageBox, QPushButton,
-    QShortcut, QSizePolicy, QStackedWidget, QStyle, QStyleOptionButton, QStylePainter, QVBoxLayout, QWidget,
+    QSizePolicy, QStackedWidget, QStyle, QStyleOptionButton, QStylePainter, QVBoxLayout, QWidget,
 )
 
 from ..application.export import HA_OUTPUTS
@@ -75,7 +75,7 @@ class _InspectorCheckBox(QCheckBox):
     def __init__(self, first, second):
         super().__init__(first + second)
         self._wrapped_text = first + "\n" + second
-        policy = QSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        policy = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
 
@@ -90,7 +90,7 @@ class _InspectorCheckBox(QCheckBox):
         self.initStyleOption(option)
         if self.width() < self.sizeHint().width():
             option.text = self._wrapped_text
-        QStylePainter(self).drawControl(QStyle.CE_CheckBox, option)
+        QStylePainter(self).drawControl(QStyle.ControlElement.CE_CheckBox, option)
 
     def hitButton(self, pos):
         if self.width() < self.sizeHint().width():
@@ -103,7 +103,7 @@ def _value_row(layout, name, text="", numeric=False):
     row.addWidget(label(name, "caption"))
     value = label(text, "numeric" if numeric else None, wrap=True)
     value.setMinimumWidth(0)
-    value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     row.addWidget(value, 1)
     layout.addLayout(row)
     return value
@@ -123,7 +123,7 @@ class OutputRow(QWidget):
         row.addWidget(self.badge)
         self.index = index
         self.filename = _button("", self._open, "exportLink")
-        self.filename.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.filename.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.filename.setMaximumWidth(190)
         row.addWidget(self.filename, 1)
         self._open_directory = open_directory
@@ -152,7 +152,7 @@ class OutputRow(QWidget):
         path = self.filename.toolTip()
         if path:
             name = self.filename.fontMetrics().elidedText(
-                Path(path).name, Qt.ElideMiddle, max(24, self.width() // 4 - 12),
+                Path(path).name, Qt.TextElideMode.ElideMiddle, max(24, self.width() // 4 - 12),
             )
             self.filename.setText(name)
 
@@ -213,15 +213,15 @@ class ExportPage(QWidget):
         canvas.body.addWidget(self.canvas_stack, 1)
         self.canvas_tag = label(role="badge")
         self.canvas_tag.setParent(self.image.viewport())
-        self.canvas_tag.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.canvas_tag.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.canvas_tag.move(12, 12)
         self.preview_notice = label(role="caption", wrap=True)
-        self.preview_notice.setAlignment(Qt.AlignCenter)
+        self.preview_notice.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_notice.setProperty("canvasCaption", True)
-        self.preview_notice.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.preview_notice.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         viewport_layout = QVBoxLayout(self.image.viewport())
         viewport_layout.setContentsMargins(0, 0, 0, 0)
-        viewport_layout.addWidget(self.preview_notice, 0, Qt.AlignBottom)
+        viewport_layout.addWidget(self.preview_notice, 0, Qt.AlignmentFlag.AlignBottom)
         box.addWidget(canvas, 1)
 
         self.outputs = frame("panel")
@@ -240,7 +240,7 @@ class ExportPage(QWidget):
             ("F", self.toggle_canvas), ("0", self.image.fit_image), ("1", self.image.original_pixels),
         ):
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(action)
             self._shortcuts.append(shortcut)
 
@@ -258,15 +258,15 @@ class ExportPage(QWidget):
         box.addWidget(self._build_specifications())
         box.addStretch()
         settings_scroll = scroll_area(content)
-        settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        settings_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.hint = label(role="caption", wrap=True)
-        self.hint.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         outer.addWidget(self.hint)
         self.action = _button("", self.run_requested.emit, "primary")
         set_action_height(self.action)
         outer.addWidget(self.action)
         self.open_output = _button("打开输出目录", self.open_delivery, "exportLink")
-        outer.addWidget(self.open_output, 0, Qt.AlignLeft)
+        outer.addWidget(self.open_output, 0, Qt.AlignmentFlag.AlignLeft)
         outer.addWidget(settings_scroll, 1)
 
     def _build_range_checks(self):
@@ -277,20 +277,20 @@ class ExportPage(QWidget):
         self.boundary_count = _value_row(box, "触及边界")
         self.issues = QComboBox()
         self.issues.setAccessibleName("范围检查问题")
-        self.issues.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.issues.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.issues.currentIndexChanged.connect(self._show_issue)
         box.addWidget(self.issues)
         self.issue_detail = label(role="caption", wrap=True)
         box.addWidget(self.issue_detail)
         self.locate_issue = _button("定位问题", self._locate_issue)
-        box.addWidget(self.locate_issue, 0, Qt.AlignLeft)
+        box.addWidget(self.locate_issue, 0, Qt.AlignmentFlag.AlignLeft)
         self.confirm_clipped = _button("确认保留画布内部分", self._confirm_clipping)
-        box.addWidget(self.confirm_clipped, 0, Qt.AlignLeft)
+        box.addWidget(self.confirm_clipped, 0, Qt.AlignmentFlag.AlignLeft)
         self.range_nav = {}
         for target, text in NAVIGATION.items():
             button = _button(text, lambda checked, target=target: self.navigation_requested.emit(target))
             self.range_nav[target] = button
-            box.addWidget(button, 0, Qt.AlignLeft)
+            box.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         self.background = _InspectorCheckBox("匹配流星背景", "（保留位置）")
         self.background.setToolTip("背景匹配只调整正式流星输出的色值，保留流星位置。")
         self.background.clicked.connect(lambda value: self.settings_requested.emit({"background": value}))
@@ -321,7 +321,7 @@ class ExportPage(QWidget):
         self.scale.activated.connect(self._change_scale)
         specs.addWidget(self.scale)
         self.width_edit = QLineEdit()
-        from PyQt5.QtGui import QIntValidator
+        from PyQt6.QtGui import QIntValidator
         self.width_edit.setValidator(QIntValidator(2, 2147483647, self.width_edit))
         self.width_edit.setPlaceholderText("宽度（像素）")
         self.width_edit.editingFinished.connect(self._change_width)
@@ -352,7 +352,7 @@ class ExportPage(QWidget):
         self.directory.setAccessibleName("输出位置")
         self.directory.setPlaceholderText("请选择输出位置")
         self.directory.setReadOnly(True)
-        self.directory.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.directory.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         directory_row.addWidget(self.directory, 1)
         self.choose_directory = _button("选择…", self.choose_directory_requested.emit)
         directory_row.addWidget(self.choose_directory)
@@ -461,7 +461,7 @@ class ExportPage(QWidget):
             if row.filename.isVisible() and row.filename.isEnabled():
                 mark = _ShimmerProgressBar()
                 mark.setParent(row)
-                mark.setAttribute(Qt.WA_TransparentForMouseEvents)
+                mark.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                 mark.resize(18, 12)
                 mark.move(row.number.x(), row.height() - mark.height())
                 mark.show()
@@ -502,7 +502,7 @@ class ExportPage(QWidget):
         self._update_output_visibility()
         if self.expanded:
             target = self.image if self.image.isVisible() else self
-            target.setFocus(Qt.OtherFocusReason)
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     @property
     def delivery_directory(self):
@@ -719,8 +719,8 @@ class ExportPage(QWidget):
             return
         issues = [issue["message"] for issue in inspection["issues"] if issue.get("code") == "clipped"]
         message = "正式输出会保留下列选区在画布内的像素。\n\n" + "\n".join(issues)
-        if QMessageBox.question(self, "确认部分裁切", message, QMessageBox.Yes | QMessageBox.Cancel,
-                                QMessageBox.Cancel) == QMessageBox.Yes:
+        if QMessageBox.question(self, "确认部分裁切", message, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                                QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes:
             self.settings_requested.emit({"clipped_confirmation": token})
 
     def _issue(self):

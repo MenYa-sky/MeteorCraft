@@ -74,7 +74,7 @@ def _inspect_tiff(path: Path, validate_page: Callable, allow_ha=False) -> dict:
         ):
             raise ValueError("TIFF 像素数据的目录范围无效或文件已截断。")
         return {
-            "path": str(path), "width": width, "height": height, "bit_depth": page.bitspersample,
+            "path": str(path), "width": width, "height": height, "bit_depth": page.bitspersample, "file_size": size,
         }
 
 

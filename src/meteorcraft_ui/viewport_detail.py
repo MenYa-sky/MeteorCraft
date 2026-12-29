@@ -7,10 +7,10 @@ from pathlib import Path
 from uuid import uuid4
 from tempfile import TemporaryDirectory
 
-from PyQt5 import QtCore, QtGui, QtWidgets, sip
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 from meteor_align import storage
 
-from .ui.motion import reduced_motion
+from meteorcraft_ui.ui.motion import reduced_motion
 
 
 @dataclass(frozen=True)
@@ -34,6 +34,13 @@ def detail_to_item(composition, size, bounds):
         pitch = w / size[0]
         return QtGui.QTransform(bounds.width()/w*pitch, 0, 0, bounds.height()/h*pitch,
                                 bounds.left(), bounds.center().y()-bounds.height()/h*pitch*size[1]/2)
+    from meteor_align import native29
+    if native29.native(composition):
+        pitch, _ = native29.grid(composition,size)
+        w, h = native29.head(composition)['geometry'][4:6]
+        sx, sy = bounds.width()/w*pitch, bounds.height()/h*pitch
+        return QtGui.QTransform(sx,0,0,sy,bounds.center().x()-size[0]*sx/2,
+                                bounds.center().y()-size[1]*sy/2)
     pto, crop, _, _, _ = stitch._composition_parts(composition)
     _, w, h, _ = stitch._panorama_fields(pto)
     (cw, ch), (x, y) = stitch._export_canvas(pto, crop, size)
@@ -47,10 +54,41 @@ def detail_to_item(composition, size, bounds):
     return QtGui.QTransform(sx * pitch, 0, 0, sy * pitch, tx, ty)
 
 
-class _RenderThread(QtCore.QThread):
+class _RenderThread(QtCore.QObject):
+    """Run Python work on a Python-owned thread; signal results to the UI."""
+    finished = QtCore.pyqtSignal()
+
+    def start(self):
+        import threading
+        self._thread = threading.Thread(target=self._invoke, name="DetailRender")
+        self._thread.start()
+
+    def _invoke(self):
+        try:
+            self.run()
+        finally:
+            self.finished.emit()
+
+    def requestInterruption(self):
+        self._interrupt.set()
+
+    def isInterruptionRequested(self):
+        return self._interrupt.is_set()
+
+    def isRunning(self):
+        return self._thread is not None and self._thread.is_alive()
+
+    def wait(self, msecs=None):
+        if self._thread is not None:
+            self._thread.join(None if msecs is None else msecs / 1000.)
+        return not self.isRunning()
+
 
     def __init__(self, request, generation, renderer, budget, parent):
         super().__init__(parent)
+        import threading
+        self._thread = None
+        self._interrupt = threading.Event()
         self.request, self.generation, self.renderer = request, generation, renderer
         self.budget = budget
         self.project_path = None
@@ -65,7 +103,7 @@ class _RenderThread(QtCore.QThread):
     def run(self):
         try:
             # Keep first-use OpenCL initialization off this latency-sensitive
-            # preview path. This one-shot QThread owns its execution context.
+            # preview path. Each worker owns a separate execution context.
             import cv2
             cv2.ocl.setUseOpenCL(False)
             if self.renderer is None and self.renderer_factory is not None:
@@ -111,7 +149,7 @@ class _RenderThread(QtCore.QThread):
             if not self.inputs_current():
                 raise ValueError("预览素材已变化。")
             h, w = rgba.shape[:2]
-            self.image = QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format_RGBA8888).copy()
+            self.image = QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format.Format_RGBA8888).copy()
         except Exception as error:
             self.error = str(error)
 
@@ -124,19 +162,38 @@ class _DetailPixmap(QtWidgets.QGraphicsPixmapItem):
         self.view = view
 
     def paint(self, painter, option, widget=None):
-        painter.save()
-        painter.setClipRect(self.boundingRect(), QtCore.Qt.IntersectClip)
-        if self.view._viewport_checker:
-            painter.resetTransform()
-            painter.fillRect(self.view.viewport().rect(), self.view._checker)
-        else:
-            # The meteor canvas anchors its transparency checker in scene coordinates.
-            to_scene, valid = self.sceneTransform().inverted()
+        clip = self.boundingRect()
+        to_device = painter.deviceTransform()
+        if to_device.type().value <= QtGui.QTransform.TransformationType.TxScale.value:
+            to_item, valid = to_device.inverted()
             if valid:
-                painter.setWorldTransform(to_scene, True)
-                painter.fillRect(self.sceneBoundingRect(), self.view._checker)
-        painter.restore()
-        super().paint(painter, option, widget)
+                rect = to_device.mapRect(clip)
+                left, top = ceil(rect.left()), ceil(rect.top())
+                right, bottom = floor(rect.right()), floor(rect.bottom())
+                if right <= left or bottom <= top:
+                    return
+                clip = to_item.mapRect(
+                    QtCore.QRectF(left, top, right - left, bottom - top)
+                )
+
+        painter.save()
+        try:
+            painter.setClipRect(clip, QtCore.Qt.ClipOperation.IntersectClip)
+            painter.save()
+            try:
+                if self.view._viewport_checker:
+                    painter.resetTransform()
+                    painter.fillRect(self.view.viewport().rect(), self.view._checker)
+                else:
+                    to_scene, valid = self.sceneTransform().inverted()
+                    if valid:
+                        painter.setWorldTransform(to_scene, True)
+                        painter.fillRect(self.sceneBoundingRect(), self.view._checker)
+            finally:
+                painter.restore()
+            super().paint(painter, option, widget)
+        finally:
+            painter.restore()
 
 
 class _DetailWaitHint(QtWidgets.QWidget):
@@ -144,8 +201,8 @@ class _DetailWaitHint(QtWidgets.QWidget):
 
     def __init__(self, surface):
         super().__init__(surface)
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
-        self.setFocusPolicy(QtCore.Qt.NoFocus)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self.setAccessibleName(self.text)
         self.clock = QtCore.QElapsedTimer()
         self.spinner = QtCore.QTimer(self)
@@ -173,18 +230,18 @@ class _DetailWaitHint(QtWidgets.QWidget):
 
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing)
-        painter.setPen(QtCore.Qt.NoPen)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
         painter.setBrush(QtGui.QColor(26, 26, 26, 220))
         painter.drawRoundedRect(QtCore.QRectF(self.rect()), 8, 8)
         ring = QtCore.QRectF(self.ring_bounds.adjusted(2, 2, -2, -2))
-        painter.setBrush(QtCore.Qt.NoBrush)
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
         painter.setPen(QtGui.QPen(QtGui.QColor(108, 108, 108), 1.6))
         painter.drawEllipse(ring)
-        painter.setPen(QtGui.QPen(QtGui.QColor(242, 180, 96), 1.8, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
+        painter.setPen(QtGui.QPen(QtGui.QColor(242, 180, 96), 1.8, QtCore.Qt.PenStyle.SolidLine, QtCore.Qt.PenCapStyle.RoundCap))
         painter.drawArc(ring, -int(self.clock.elapsed() % 1100 * 5760 / 1100), 105 * 16)
         painter.setPen(QtGui.QColor(242, 242, 242))
-        painter.drawText(self.rect().adjusted(33, 0, -8, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, self.text)
+        painter.drawText(self.rect().adjusted(33, 0, -8, 0), QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft, self.text)
 
 
 class ViewportDetail(QtCore.QObject):
@@ -201,6 +258,8 @@ class ViewportDetail(QtCore.QObject):
         self.renderer_factory = None
         self.cached_inputs_current = lambda: True
         self.surface = view.viewport()
+        if hasattr(view, "original_requested"):
+            view.original_requested.connect(self.arm)
         self.closed = False
         self.armed = False
         self.dragging = False
@@ -219,7 +278,7 @@ class ViewportDetail(QtCore.QObject):
         self.wait_hint = _DetailWaitHint(self.surface)
         self.wait_delay = QtCore.QTimer(self)
         self.wait_delay.setSingleShot(True)
-        self.wait_delay.setTimerType(QtCore.Qt.PreciseTimer)
+        self.wait_delay.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
         self.wait_delay.setInterval(500)
         self.wait_delay.timeout.connect(self._show_wait_hint)
         self.surface.installEventFilter(self)
@@ -231,19 +290,22 @@ class ViewportDetail(QtCore.QObject):
     def eventFilter(self, watched, event):
         if self.closed or sip.isdeleted(self.view):
             return False
-        if event.type() == QtCore.QEvent.Wheel and watched is self.surface:
-            self.armed = self.enabled
+        if event.type() == QtCore.QEvent.Type.Wheel and watched is self.surface:
+            self.arm()
             self._clear_wait_hint()
             if self.armed and (self.timer.isActive() or self.worker is not None or self.pending):
                 self.wait_delay.start()
         elif watched is self.surface and event.type() in (
-                QtCore.QEvent.MouseButtonPress, QtCore.QEvent.MouseButtonRelease):
-            if event.button() == QtCore.Qt.LeftButton and self.armed:
-                self.dragging = event.type() == QtCore.QEvent.MouseButtonPress
+                QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.MouseButtonRelease):
+            if event.button() == QtCore.Qt.MouseButton.LeftButton and self.armed:
+                self.dragging = event.type() == QtCore.QEvent.Type.MouseButtonPress
                 self.invalidate()
-        elif event.type() == QtCore.QEvent.Hide and watched is self.view:
+        elif event.type() == QtCore.QEvent.Type.Hide and watched is self.view:
             self.reset()
         return False
+
+    def arm(self):
+        self.armed = self.enabled and not self.closed
 
     def reset(self):
         self.armed = False
@@ -274,7 +336,7 @@ class ViewportDetail(QtCore.QObject):
         item = _DetailPixmap(pixmap, source, self.view)
         item.setZValue(1)
         item.setTransform(transform)
-        item.setTransformationMode(QtCore.Qt.SmoothTransformation)
+        item.setTransformationMode(QtCore.Qt.TransformationMode.SmoothTransformation)
         self.overlay = item
         self.displayed_request = request
 
@@ -330,7 +392,11 @@ class ViewportDetail(QtCore.QObject):
             self.worker.requestInterruption()
         request = self.snapshot()
         if request is None:
+            had_detail = self.displayed_request is not None or self.armed
             self._remove_overlay()
+            if had_detail and not self.closed and self.view._fit:
+                self.status_hint.emit("")
+                self.detail_error.emit("")
             return
         if self._restore_visible(request):
             self.detail_error.emit("")
@@ -354,13 +420,21 @@ class ViewportDetail(QtCore.QObject):
             return None
         # Choose the existing render level only once base-image pixels are enlarged.
         screen_scale = view.viewport().width()*view.devicePixelRatioF()/viewport.width()
-        if screen_scale <= 1 or screen_scale < self.minimum_scale or min(width, height) < 2 or not paths:
+        if min(width, height) < 2 or not paths:
             return None
-        # Pick a display level independently of the formal export dimensions.
-        # Discrete levels retain useful pixels across neighboring wheel steps.
-        target = max(bounds.width(), bounds.height()) * 2**max(1, round(log2(screen_scale)))
-        factor = min(1., target / max(width, height))
-        width, height = max(2, round(width*factor)), max(2, round(height*factor))
+        # Match the displayed zoom after DPI conversion. A native stop must never
+        # round *down* to the previous binary preview level, even on portrait grids.
+        sy = view.viewport().height() * view.devicePixelRatioF() / viewport.height()
+        native_scale = max(screen_scale * bounds.width() / width, sy * bounds.height() / height)
+        if max(screen_scale, sy) <= 1:
+            return None
+        if native_scale < .995 - 1e-9:
+            if screen_scale < self.minimum_scale:
+                return None
+            # Keep the existing discrete levels and cache keys at lower zoom.
+            target = max(bounds.width(), bounds.height()) * 2**max(1, round(log2(screen_scale)))
+            factor = min(1., target / max(width, height))
+            width, height = max(2, round(width*factor)), max(2, round(height*factor))
         context = composition, (width, height), tuple(paths)
         try:
             transform = detail_to_item(composition, (width, height), bounds)
@@ -382,6 +456,7 @@ class ViewportDetail(QtCore.QObject):
         return _Request(key, context, (x, y, r, b))
 
     def _request_current(self):
+        if self.closed:return
         if self.worker is not None:
             self.pending = True
             return
@@ -404,7 +479,22 @@ class ViewportDetail(QtCore.QObject):
         self.worker.start()
 
     def _finished(self):
-        worker, self.worker = self.worker, None
+        worker = self.worker
+        if worker is None:
+            return
+        if hasattr(worker,"wait"):
+            worker.wait()
+        self.worker = None
+        try:
+            if not self.closed:
+                self._consume(worker)
+        finally:
+            worker.deleteLater()
+            if self.pending and not self.closed:
+                self.pending = False
+                self._request_current()
+
+    def _consume(self,worker):
         if worker.request.context == self.renderer_context and worker.renderer_factory == self.renderer_factory:
             self.renderer = worker.renderer
         stale = (worker.generation != self.generation or worker.isInterruptionRequested()
@@ -437,10 +527,6 @@ class ViewportDetail(QtCore.QObject):
             self.observe('failed', worker)
         if worker.generation == self.generation:
             self._clear_wait_hint()
-        worker.deleteLater()
-        if self.pending:
-            self.pending = False
-            self._request_current()
 
     def stop(self):
         if self.closed:

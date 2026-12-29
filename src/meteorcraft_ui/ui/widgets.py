@@ -4,10 +4,10 @@ from math import ceil
 from pathlib import Path
 
 import numpy as np
-from PyQt5.QtCore import QByteArray, QEvent, QPointF, QRect, Qt
-from PyQt5.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
-from PyQt5.QtSvg import QSvgRenderer
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QByteArray, QEvent, QPointF, QRect, Qt
+from PyQt6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtWidgets import (
     QAbstractButton, QApplication, QFrame, QHBoxLayout,
     QLabel, QPushButton, QScrollArea, QSizePolicy, QStyle, QStyleOption, QStyleOptionToolButton, QToolButton,
     QVBoxLayout, QWidget,
@@ -47,7 +47,7 @@ class WrappedLabel(QLabel):
         margins = self.contentsMargins()
         width = max(1, self.width() - margins.left() - margins.right())
         bounds = self.fontMetrics().boundingRect(
-            QRect(0, 0, width, 100000), Qt.TextWordWrap, self.text(),
+            QRect(0, 0, width, 100000), Qt.TextFlag.TextWordWrap, self.text(),
         )
         self.setFixedHeight(bounds.height() + margins.top() + margins.bottom() + 2)
 
@@ -62,7 +62,7 @@ class WrappedLabel(QLabel):
 
 def label(text="", role=None, wrap=False):
     widget = WrappedLabel(text) if wrap else QLabel(text)
-    widget.setTextFormat(Qt.PlainText)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
     widget.setWordWrap(wrap)
     if role:
         widget.setProperty("role", role)
@@ -102,7 +102,7 @@ class PhotoStepper(QWidget):
         self.next = QPushButton("下一张")
         self.next.clicked.connect(lambda: step(1))
         self.filename = label(role="caption")
-        self.filename.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.filename.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.status = label(role="caption")
         for control in (self.previous, self.position, self.next):
             row.addWidget(control)
@@ -125,7 +125,7 @@ class PhotoStepper(QWidget):
 
     def _fit_filename(self):
         self.filename.setText(self.filename.fontMetrics().elidedText(
-            self.filename.toolTip(), Qt.ElideMiddle, self.filename.width()))
+            self.filename.toolTip(), Qt.TextElideMode.ElideMiddle, self.filename.width()))
 
 
 class CanvasEmptyState(QFrame):
@@ -138,22 +138,22 @@ class CanvasEmptyState(QFrame):
         box.addStretch(1)
         self.icon = label()
         bind_glyph(self.icon, glyph, 40, "text_tertiary")
-        box.addWidget(self.icon, 0, Qt.AlignHCenter)
+        box.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignHCenter)
         self.hint = label(message, "muted", wrap=True)
-        self.hint.setAlignment(Qt.AlignCenter)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(self.hint)
         box.addStretch(1)
 
     def add_action(self, button):
         button.setProperty("role", "subtle")
         box = self.layout()
-        box.insertWidget(box.count() - 1, button, 0, Qt.AlignHCenter)
+        box.insertWidget(box.count() - 1, button, 0, Qt.AlignmentFlag.AlignHCenter)
 
 
 def scroll_area(widget):
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
-    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     scroll.setWidget(widget)
     widget.setAutoFillBackground(False)
     scroll.viewport().setAutoFillBackground(False)
@@ -174,7 +174,7 @@ def glyph_pixmap(key, size, token="text_secondary", stroke_width=1.5):
     ratio = QApplication.instance().devicePixelRatio()
     pixels = round(size * ratio)
     pixmap = QPixmap(pixels, pixels)
-    pixmap.fill(Qt.transparent)
+    pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     renderer.render(painter)
     painter.end()
@@ -198,7 +198,7 @@ def _refresh_glyph(widget):
     else:
         icon = QIcon(pixmap)
         if disabled_token:
-            icon.addPixmap(glyph_pixmap(key, size, disabled_token, stroke_width), QIcon.Disabled)
+            icon.addPixmap(glyph_pixmap(key, size, disabled_token, stroke_width), QIcon.Mode.Disabled)
         widget.setIcon(icon)
 
 
@@ -221,7 +221,7 @@ class HomeBackdrop(QWidget):
         super().__init__(parent)
         self._backdrop_key = None
         self._backdrop = QPixmap()
-        self.setAttribute(Qt.WA_OpaquePaintEvent)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
 
     @staticmethod
     def _render_backdrop(width, height, ratio, glow, base):
@@ -237,7 +237,7 @@ class HomeBackdrop(QWidget):
         channels = {}
         for shift, start, end in zip((16, 8, 0), QColor(glow).getRgb(), QColor(base).getRgb()):
             channels[start, end] = channels.get((start, end), 0) | (1 << shift)
-        image = QImage(pixel_width, pixel_height, QImage.Format_RGB32)
+        image = QImage(pixel_width, pixel_height, QImage.Format.Format_RGB32)
         buffer = image.bits()
         buffer.setsize(image.sizeInBytes())
         pixels = np.frombuffer(buffer, dtype=np.uint32).reshape(pixel_height, pixel_width)
@@ -270,7 +270,7 @@ class HomeBackdrop(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() in (QEvent.PaletteChange, QEvent.StyleChange):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange):
             self.update()
 
 
@@ -287,11 +287,11 @@ class _TileSurface(QFrame):
         ratio = self.devicePixelRatioF()
         surface = QPixmap(round(self.width() * ratio), round(self.height() * ratio))
         surface.setDevicePixelRatio(ratio)
-        surface.fill(Qt.transparent)
+        surface.fill(Qt.GlobalColor.transparent)
         option = QStyleOption()
         option.initFrom(self)
         painter = QPainter(surface)
-        self.style().drawPrimitive(QStyle.PE_Widget, option, painter, self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter, self)
         painter.end()
         self._previous = surface
 
@@ -316,8 +316,8 @@ class HomeTile(QAbstractButton):
         super().__init__()
         self._lift_on_focus = lift_on_focus
         self.setFixedSize(width, height)
-        self.setFocusPolicy(Qt.StrongFocus)
-        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(title)
         self.setAccessibleDescription(description)
         self.setText(title)
@@ -327,7 +327,7 @@ class HomeTile(QAbstractButton):
         self._card.setProperty("primary", primary)
         self._card.setProperty("active", False)
         self._card.setProperty("focused", False)
-        self._card.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._card.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._card.setGeometry(0, 3, width, height - 3)
         card_layout = QVBoxLayout(self._card)
         side = 22 if width >= 312 else 20
@@ -338,14 +338,14 @@ class HomeTile(QAbstractButton):
         icon.setProperty("role", "homeGlyph")
         icon.setProperty("primary", primary)
         icon.setFixedSize(36, 36)
-        icon.setAlignment(Qt.AlignCenter)
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         bind_glyph(icon, key, self.glyph_size, "on_accent" if primary else "text_primary", 2.2 if primary else 1.8)
         icon_row.addWidget(icon)
         icon_row.addStretch()
         self._arrow = label("→", "homeArrow")
         self._arrow.setProperty("primary", primary)
         self._arrow.setFixedWidth(20)
-        self._arrow.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._arrow.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self._arrow.setContentsMargins(0, 0, 3, 0)
         icon_row.addWidget(self._arrow)
         card_layout.addLayout(icon_row)
@@ -373,7 +373,7 @@ class HomeTile(QAbstractButton):
         self._refresh()
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.click()
             return
         super().keyPressEvent(event)
@@ -419,12 +419,12 @@ class HomeTile(QAbstractButton):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() in (QEvent.PaletteChange, QEvent.StyleChange) and hasattr(self, "_lift"):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.StyleChange) and hasattr(self, "_lift"):
             self._card._previous = None
             self._paint_lift(self._lift.value)
 
     def event(self, event):
-        if event.type() == QEvent.DynamicPropertyChange and event.propertyName() == b"keyboardFocus":
+        if event.type() == QEvent.Type.DynamicPropertyChange and event.propertyName() == b"keyboardFocus":
             if hasattr(self, "_lift"):
                 self._refresh()
         return super().event(event)
@@ -436,8 +436,8 @@ class ProjectTitle(QLabel):
     def __init__(self):
         super().__init__()
         self.setProperty("role", "tileTitle")
-        self.setTextFormat(Qt.PlainText)
-        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(0)
 
     def minimumSizeHint(self):
@@ -449,8 +449,8 @@ class ProjectTitle(QLabel):
         rect = self.contentsRect()
         painter = QPainter(self)
         painter.setPen(QColor(TOKENS["text_primary"]))
-        painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
-                         self.fontMetrics().elidedText(self.text(), Qt.ElideRight, rect.width()))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine,
+                         self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, rect.width()))
 
 
 class NavigationButton(QToolButton):
@@ -484,7 +484,7 @@ class NavigationButton(QToolButton):
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
-        self._keyboard_focus(event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason))
+        self._keyboard_focus(event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason))
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
@@ -501,23 +501,23 @@ class NavigationButton(QToolButton):
             option.icon = QIcon()
             option.text = ""
             painter = QPainter(self)
-            option.state &= ~QStyle.State_MouseOver
-            self.style().drawComplexControl(QStyle.CC_ToolButton, option, painter, self)
+            option.state &= ~QStyle.StateFlag.State_MouseOver
+            self.style().drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option, painter, self)
             if self._hover.value > 0 and not self.isChecked():
-                option.state |= QStyle.State_MouseOver
+                option.state |= QStyle.StateFlag.State_MouseOver
                 painter.setOpacity(self._hover.value)
-                self.style().drawComplexControl(QStyle.CC_ToolButton, option, painter, self)
+                self.style().drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option, painter, self)
                 painter.setOpacity(1.0)
             if self._press.value > 0:
-                painter.setRenderHint(QPainter.Antialiasing)
-                painter.setPen(Qt.NoPen)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(TOKENS["button_press"]))
                 painter.setOpacity(self._press.value)
                 radius = TOKENS["radius_control"]
                 painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), radius, radius)
                 painter.setOpacity(1.0)
             size = self.iconSize().width()
-            icon_only = self.toolButtonStyle() == Qt.ToolButtonIconOnly
+            icon_only = self.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
             x = (self.width() - size) // 2 if icon_only else 12
             self.icon().paint(painter, QRect(x, (self.height() - size) // 2, size, size))
             if not icon_only:
@@ -526,7 +526,7 @@ class NavigationButton(QToolButton):
                 channels = zip(secondary.getRgb()[:3], primary.getRgb()[:3])
                 painter.setPen(QColor(*(round(a + (b - a) * amount) for a, b in channels)))
                 painter.drawText(self.rect().adjusted(12 + size + 10, 0, -12, 0),
-                                 Qt.AlignVCenter | Qt.AlignLeft, self.text())
+                                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
             painter.end()
         else:
             super().paintEvent(event)
@@ -557,8 +557,8 @@ class SaveStatus(QLabel):
         radius = 3 * self._dot.value
         if radius > 0.05:
             painter = QPainter(self)
-            painter.setRenderHint(QPainter.Antialiasing)
-            painter.setPen(Qt.NoPen)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(TOKENS["accent_text"]))
             painter.drawEllipse(QPointF(5, self.height() / 2), radius, radius)
 
@@ -600,10 +600,10 @@ class InspectorGroup(QFrame):
 
         heading = QToolButton()
         heading.setProperty("role", "group")
-        heading.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        heading.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         heading.setCheckable(True)
         heading.setChecked(True)
-        heading.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        heading.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         heading.setAccessibleName(title)
         heading.setMinimumHeight(32)
         heading_row = QHBoxLayout(heading)
@@ -611,7 +611,7 @@ class InspectorGroup(QFrame):
         title_label = label(title)
         arrow = label("⌄")
         for child in (title_label, arrow):
-            child.setAttribute(Qt.WA_TransparentForMouseEvents)
+            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         heading_row.addWidget(title_label)
         heading_row.addStretch()
         heading_row.addWidget(arrow)

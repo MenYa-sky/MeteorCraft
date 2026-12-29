@@ -1,11 +1,11 @@
 """The MeteorCraft home screen and project workspace."""
 
 from pathlib import Path
-from PyQt5.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QIcon, QKeySequence, QShortcut
+from PyQt6.QtWidgets import (
     QBoxLayout, QButtonGroup, QGraphicsDropShadowEffect, QGraphicsView, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QPushButton, QShortcut, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import diagnostics
@@ -118,14 +118,14 @@ class MainWindow(QMainWindow):
         self._screens.addWidget(self._workspace)
 
         self._shortcuts = {
-            "new": QShortcut(QKeySequence(QKeySequence.New), self),
-            "open": QShortcut(QKeySequence(QKeySequence.Open), self),
+            "new": QShortcut(QKeySequence(QKeySequence.StandardKey.New), self),
+            "open": QShortcut(QKeySequence(QKeySequence.StandardKey.Open), self),
             "save_as": QShortcut(QKeySequence("Ctrl+Shift+S"), self),
             "undo": QShortcut(QKeySequence("Ctrl+Z"), self),
             "redo": QShortcut(QKeySequence("Ctrl+Y"), self),
             "redo_alt": QShortcut(QKeySequence("Ctrl+Shift+Z"), self),
-            "save": QShortcut(QKeySequence(QKeySequence.Save), self),
-            "discard_manual": QShortcut(QKeySequence(Qt.Key_Escape), self),
+            "save": QShortcut(QKeySequence(QKeySequence.StandardKey.Save), self),
+            "discard_manual": QShortcut(QKeySequence(Qt.Key.Key_Escape), self),
         }
         self._shortcuts["new"].activated.connect(self.new_requested.emit)
         self._shortcuts["open"].activated.connect(self.open_requested.emit)
@@ -139,8 +139,8 @@ class MainWindow(QMainWindow):
         loading_layout = QVBoxLayout(self._loading)
         loading_layout.addStretch()
         self._loading_message = label("正在读取项目…", "heading")
-        loading_layout.addWidget(self._loading_message, 0, Qt.AlignCenter)
-        loading_layout.addWidget(label("请稍候", "muted"), 0, Qt.AlignCenter)
+        loading_layout.addWidget(self._loading_message, 0, Qt.AlignmentFlag.AlignCenter)
+        loading_layout.addWidget(label("请稍候", "muted"), 0, Qt.AlignmentFlag.AlignCenter)
         loading_layout.addStretch()
         self._loading.hide()
         self._native_caption = self._frame.install()
@@ -151,7 +151,7 @@ class MainWindow(QMainWindow):
             from ..bootstrap import installed_runtime
             if installed_runtime():
                 from meteor_align.storage import settings_home
-                self._geometry_settings = QSettings(str(settings_home() / "window.ini"), QSettings.IniFormat)
+                self._geometry_settings = QSettings(str(settings_home() / "window.ini"), QSettings.Format.IniFormat)
         self._restore_placement = bool(self._geometry_settings)
         self.show_home()
 
@@ -162,7 +162,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: self._frame.restore(self._geometry_settings))
 
     def event(self, event):
-        if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
             color = QColor(TOKENS["float_shadow"])
             for shadow in (getattr(self, "_banner_shadow", None), getattr(self, "_home_shadow", None)):
                 if shadow is not None:
@@ -172,7 +172,9 @@ class MainWindow(QMainWindow):
     def nativeEvent(self, kind, message):
         frame = getattr(self, "_frame", None)
         result = frame.event(kind, message) if frame else None
-        return result if result is not None else super().nativeEvent(kind, message)
+        # PyQt6 can dereference a null native result during Windows handle
+        # creation. False leaves unhandled messages to Qt's platform plugin.
+        return result if result is not None else (False, 0)
 
     def set_loading(self, loading, message="正在读取项目…"):
         self._loading_message.setText(message)
@@ -219,7 +221,7 @@ class MainWindow(QMainWindow):
             self._stage_pages.setCurrentWidget(self._tasks)
             self._update_responsive_layout()
             self._nav_marker.select("settings", animate=True)
-            self._tasks.back_button.setFocus(Qt.OtherFocusReason)
+            self._tasks.back_button.setFocus(Qt.FocusReason.OtherFocusReason)
         self.tasks_requested.emit()
 
     def set_tasks(self, current, rows, busy=False, recovery_available=None):
@@ -252,7 +254,7 @@ class MainWindow(QMainWindow):
         self._banner.hide()
         self._screens.setCurrentWidget(self._home)
         self._home_bar.setGeometry(0, 0, self._home.width(), TOKENS["header_height"])
-        self._home.setFocus(Qt.OtherFocusReason)
+        self._home.setFocus(Qt.FocusReason.OtherFocusReason)
         self.set_history_state(False, False)
         self._shortcuts["new"].setEnabled(True)
         self._shortcuts["open"].setEnabled(True)
@@ -376,8 +378,8 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         caption = label("松开以导入照片并选择用途")
         caption.setObjectName("materialsDropCaption")
-        caption.setAlignment(Qt.AlignCenter)
-        layout.addWidget(caption, 0, Qt.AlignHCenter)
+        caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(caption, 0, Qt.AlignmentFlag.AlignHCenter)
         overlay.hide()
         return overlay
 
@@ -388,12 +390,12 @@ class MainWindow(QMainWindow):
                 and not self._tasks_open and self._current_page != "settings")
 
     def _local_drop_paths(self, event):
-        if not self._can_drop_materials() or not (event.possibleActions() & Qt.CopyAction):
+        if not self._can_drop_materials() or not (event.possibleActions() & Qt.DropAction.CopyAction):
             return []
         return [Path(path) for url in event.mimeData().urls() if url.isLocalFile() and (path := url.toLocalFile())]
 
     def eventFilter(self, watched, event):
-        if (event.type() == QEvent.DragEnter and isinstance(watched, QLineEdit)
+        if (event.type() == QEvent.Type.DragEnter and isinstance(watched, QLineEdit)
                 and any(url.isLocalFile() for url in event.mimeData().urls())):
             event.ignore()
             return True
@@ -411,7 +413,7 @@ class MainWindow(QMainWindow):
         self._drop_overlay.setVisible(highlight)
         if paths:
             # Accept local drags so unsupported files can show a notice on drop.
-            event.setDropAction(Qt.CopyAction)
+            event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
         else:
             event.ignore()
@@ -432,7 +434,7 @@ class MainWindow(QMainWindow):
             self.show_error("仅支持导入 .tif / .tiff 照片。")
             return
 
-        event.setDropAction(Qt.CopyAction)
+        event.setDropAction(Qt.DropAction.CopyAction)
         event.accept()
         self._drop_overlay.confirm_drop()
         default_purpose = {"ha": "ha", "meteors": "meteor"}.get(self._current_page, "base")
@@ -517,18 +519,18 @@ class MainWindow(QMainWindow):
         self._error_stripe = ErrorStripe()
         row.addWidget(self._error_stripe)
         self._banner_text = label(role="error", wrap=True)
-        self._banner_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self._banner_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         row.addWidget(self._banner_text, 1)
         dismiss = QPushButton("关闭提示")
         dismiss.setProperty("role", "subtle")
         dismiss.clicked.connect(container.hide)
-        row.addWidget(dismiss, 0, Qt.AlignVCenter)
+        row.addWidget(dismiss, 0, Qt.AlignmentFlag.AlignVCenter)
         container.hide()
         return container
 
     def _build_home(self):
         home = HomeBackdrop()
-        home.setFocusPolicy(Qt.ClickFocus)
+        home.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         layout = QVBoxLayout(home)
         layout.setContentsMargins(24, 32, 24, 32)
         layout.setSpacing(0)
@@ -541,16 +543,16 @@ class MainWindow(QMainWindow):
         shadow.setColor(QColor(TOKENS["float_shadow"]))
         icon.setGraphicsEffect(shadow)
         self._home_shadow = shadow
-        layout.addWidget(icon, 0, Qt.AlignHCenter)
+        layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addSpacing(14)
         title = label("MeteorCraft", "display")
         title_font = title.font()
-        title_font.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
+        title_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
         title.setFont(title_font)
-        layout.addWidget(title, 0, Qt.AlignHCenter)
+        layout.addWidget(title, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addSpacing(6)
         subtitle = label("星空全景拼接与流星合成", "muted")
-        layout.addWidget(subtitle, 0, Qt.AlignHCenter)
+        layout.addWidget(subtitle, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addSpacing(31)
 
         actions = QHBoxLayout()
@@ -567,7 +569,7 @@ class MainWindow(QMainWindow):
 
         layout.addSpacing(24)
         foot = label("支持 8／16 位 RGB TIFF · 原片只读", "homeFoot")
-        layout.addWidget(foot, 0, Qt.AlignHCenter)
+        layout.addWidget(foot, 0, Qt.AlignmentFlag.AlignHCenter)
         icon.bind_content(title, subtitle, new, open_project, foot)
         layout.addStretch(1)
         self._home_bar = QWidget(home)
@@ -619,7 +621,7 @@ class MainWindow(QMainWindow):
         body.setSpacing(16)
         content.addLayout(body, 1)
         self._stage_pages = QStackedWidget()
-        self._stage_pages.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self._stage_pages.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._settings = SettingsPage()
         self._materials = MaterialsPage()
         self._materials.import_requested.connect(self.import_materials_requested.emit)
@@ -708,9 +710,9 @@ class MainWindow(QMainWindow):
             button.setToolTip(title)
             bind_glyph(button, key, 20)
             button.setIconSize(QSize(20, 20))
-            button.setFocusPolicy(Qt.StrongFocus)
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.setFixedHeight(TOKENS["toolbar_height"])
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             layout.addWidget(button)
             return button
 
@@ -730,8 +732,8 @@ class MainWindow(QMainWindow):
         badge_row.setContentsMargins(0, 0, 12, 0)
         badge_row.addStretch()
         self._material_count = label("0", "materialCount")
-        self._material_count.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self._material_count.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._material_count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._material_count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         badge_row.addWidget(self._material_count)
         self._summary = QPushButton(materials)
         self._summary.setToolTip("查看工程素材")
@@ -754,7 +756,7 @@ class MainWindow(QMainWindow):
         self._meteors.discard_manual_draft()
 
     def _history_shortcut(self, redo):
-        from PyQt5.QtWidgets import QApplication, QAbstractSpinBox, QPlainTextEdit, QTextEdit
+        from PyQt6.QtWidgets import QApplication, QAbstractSpinBox, QPlainTextEdit, QTextEdit
         if not isinstance(QApplication.focusWidget(), (QAbstractSpinBox, QLineEdit, QPlainTextEdit, QTextEdit)):
             self.history_requested.emit(redo)
 
@@ -769,8 +771,8 @@ class MainWindow(QMainWindow):
         self._name = ProjectTitle()
         title_row.addWidget(self._name)
         self._save_state = SaveStatus()
-        self._save_state.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self._save_state.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Preferred)
+        self._save_state.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._save_state.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         title_row.addWidget(self._save_state)
         row.addLayout(title_row)
         row.addStretch(1)
@@ -807,7 +809,7 @@ class MainWindow(QMainWindow):
             button.setProperty("role", "headerAction")
             button.setFixedHeight(TOKENS["control_md"])
         self._workspace_controls = WindowControls(self)
-        row.addWidget(self._workspace_controls, 0, Qt.AlignTop)
+        row.addWidget(self._workspace_controls, 0, Qt.AlignmentFlag.AlignTop)
         self._frame.bars.append((header, self._workspace_controls, self._name))
         return header
 
@@ -816,7 +818,7 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(inspector)
         outer.setContentsMargins(14, 14, 14, 14)
         self._inspector_pages = QStackedWidget()
-        self._inspector_pages.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self._inspector_pages.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._inspector_titles = {}
         for page in (self._materials.inspector, self._panorama.context, self._ha.inspector,
                      self._meteors.inspector, self._export.inspector):
@@ -878,7 +880,7 @@ class MainWindow(QMainWindow):
         self._nav_marker.select(key, animate=animate and changing_page)
         nav = self._nav_buttons[key]
         if changing_page and (not nav.hasFocus() or key == "ha" and not nav.property("keyboardFocus")):
-            stages[key].setFocus(Qt.OtherFocusReason)
+            stages[key].setFocus(Qt.FocusReason.OtherFocusReason)
         if entering_settings:
             self.settings_requested.emit()
 
@@ -924,7 +926,7 @@ class MainWindow(QMainWindow):
         self._sidebar.setFixedWidth(sidebar_width)
         self._brand_text.setVisible(not compact)
         for button in (*self._nav_buttons.values(), self._home_button):
-            button.setToolButtonStyle(Qt.ToolButtonIconOnly if compact else Qt.ToolButtonTextBesideIcon)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self._material_count.setVisible(not compact)
         has_inspector = self._current_page in ("materials", "panorama", "ha", "meteors", "export")
         self._drawer_button.setVisible(drawer and not self._tasks_open and has_inspector)
@@ -935,7 +937,7 @@ class MainWindow(QMainWindow):
                           and (not drawer or self._drawer_open))
         self._inspector.setVisible(show_inspector)
         self._panorama.canvas_tools.setDirection(
-            QBoxLayout.TopToBottom if drawer and show_inspector else QBoxLayout.LeftToRight)
+            QBoxLayout.Direction.TopToBottom if drawer and show_inspector else QBoxLayout.Direction.LeftToRight)
         self._meteors.set_inspector_visible(show_inspector)
         self._stage_pages.setVisible(expanded or not only_inspector)
         for button in (self.undo_button, self.redo_button):

@@ -1,6 +1,6 @@
 """Sequence material classification, review and catalogue positioning."""
 
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 
 from .backend.preparation import material_role
 from .ui.classification_review import ClassificationReview
@@ -90,7 +90,7 @@ class PreparationFlow:
         try:
             dialog = ClassificationReview(self.session, self._token, sources, self.window)
             try:
-                dialog.exec_()
+                dialog.exec()
             finally:
                 dialog.deleteLater()
         finally:
@@ -104,7 +104,7 @@ class PreparationFlow:
         try:
             dialog = SolverSettingsDialog(settings, self.window)
             try:
-                return dialog.result_settings() if dialog.exec_() == QtWidgets.QDialog.Accepted else None
+                return dialog.result_settings() if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted else None
             finally:
                 dialog.deleteLater()
         finally:

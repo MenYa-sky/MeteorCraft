@@ -1,6 +1,6 @@
 """Confirm the unresolved photos in one pass with a read-only preview."""
 
-from PyQt5 import QtWidgets
+from PyQt6 import QtWidgets
 
 from ..application.material_tasks import MaterialPreviewThread
 from .materials import Material, MaterialPreview, ROLES

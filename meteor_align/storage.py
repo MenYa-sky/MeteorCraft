@@ -610,6 +610,21 @@ def reserve_cache(attempt, required):
         _finish_task(slot)
 
 
+def project_preview_workspace(stack, project_path, budget):
+    """Keep private job files off the shared cache and check the actual scratch volume."""
+    parent = Path(project_path).resolve().parent
+    if parent.is_relative_to(cache_root().resolve()):
+        parent = settings_home()
+        if parent.is_relative_to(cache_root().resolve()):
+            raise CacheSpaceError("预览工作区不能位于共享缓存中。")
+    if shutil.disk_usage(parent).free < budget + 256 * MIB:
+        raise CacheSpaceError("工程所在磁盘空间不足，无法创建预览工作区。")
+    try:
+        return Path(stack.enter_context(TemporaryDirectory(prefix=".meteor-preview-", dir=parent)))
+    except PermissionError as error:
+        raise CacheSpaceError("预览工作目录不可写，请检查工程所在目录的权限。") from error
+
+
 def reserve_preview_work(stack, attempt, budget, project_path):
     """Prefer budgeted cache space. A private preview job can also run beside its project."""
     try:
@@ -621,16 +636,7 @@ def reserve_preview_work(stack, attempt, budget, project_path):
                 raise
         if not project_path:
             raise
-        parent = Path(project_path).resolve().parent
-        if parent.is_relative_to(cache_root().resolve()):
-            # Never write unaccounted temporary data back into the shared cache.
-            parent = settings_home()
-            if parent.is_relative_to(cache_root().resolve()):
-                raise
-        if shutil.disk_usage(parent).free < budget + 256 * MIB:
-            raise CacheSpaceError("工程所在磁盘空间不足，无法创建预览工作区。") from error
-        temp = stack.enter_context(TemporaryDirectory(prefix=".meteor-preview-", dir=parent))
-        return Path(temp) / "job"
+        return project_preview_workspace(stack, project_path, budget) / "job"
 
 
 def save_cache_index(path, record):

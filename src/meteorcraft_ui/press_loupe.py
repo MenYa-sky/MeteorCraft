@@ -2,7 +2,7 @@
 from collections import OrderedDict
 from math import floor
 
-from PyQt5 import QtCore, QtGui, QtWidgets, sip
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 
 from meteorcraft_ui.viewport_detail import _RenderThread, _Request, detail_to_item
 
@@ -42,7 +42,7 @@ class _Lens(QtWidgets.QWidget):
         self.source = QtCore.QRectF()
         self.details = None
         self.loading = True
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.hide()
 
     def paintEvent(self, event):
@@ -50,16 +50,16 @@ class _Lens(QtWidgets.QWidget):
         rect = QtCore.QRectF(self.rect())
         circle = QtGui.QPainterPath()
         circle.addEllipse(rect)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(circle)
         painter.fillRect(rect, QtGui.QColor(18, 18, 18))
         painter.drawImage(rect, self.image, self.source)
         painter.setPen(QtGui.QPen(QtGui.QColor(210, 210, 210), 1))
         painter.drawEllipse(rect.adjusted(.5, .5, -.5, -.5))
         if self.loading:
-            painter.setPen(QtCore.Qt.white)
+            painter.setPen(QtCore.Qt.GlobalColor.white)
             painter.fillRect(rect.adjusted(0, rect.height()/2-12, 0, -rect.height()/2+12), QtGui.QColor(24,24,24,210))
-            painter.drawText(rect, QtCore.Qt.AlignCenter, "正在读取原片")
+            painter.drawText(rect, QtCore.Qt.AlignmentFlag.AlignCenter, "正在读取原片")
         painter.end()
         if self.details is not None:
             details, self.details = self.details, None
@@ -103,19 +103,19 @@ class PressLoupe(QtCore.QObject):
         if self.closed:
             return False
         kind = event.type()
-        if kind in (QtCore.QEvent.Hide, QtCore.QEvent.FocusOut, QtCore.QEvent.Wheel, QtCore.QEvent.UngrabMouse):
+        if kind in (QtCore.QEvent.Type.Hide, QtCore.QEvent.Type.FocusOut, QtCore.QEvent.Type.Wheel, QtCore.QEvent.Type.UngrabMouse):
             self.release()
         if obj is self.surface:
-            if kind == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
+            if kind == QtCore.QEvent.Type.MouseButtonPress and event.button() == QtCore.Qt.MouseButton.LeftButton:
                 self.release()
                 if self.get_context():
                     self.held = True
                     self.anchor = event.pos()
                     self.hold_timer.start()
-            elif kind == QtCore.QEvent.MouseMove and self.held:
+            elif kind == QtCore.QEvent.Type.MouseMove and self.held:
                 if (event.pos()-self.anchor).manhattanLength() >= QtWidgets.QApplication.startDragDistance():
                     self.release()
-            elif kind == QtCore.QEvent.MouseButtonRelease and event.button() == QtCore.Qt.LeftButton:
+            elif kind == QtCore.QEvent.Type.MouseButtonRelease and event.button() == QtCore.Qt.MouseButton.LeftButton:
                 self.release()
         # Let the existing graphics view receive the entire pan / wheel gesture.
         return False
@@ -240,7 +240,7 @@ class PressLoupe(QtCore.QObject):
             native = worker.image.copy(x-left, y-top, right-x, bottom-y)
             physical = round(native.width() * self.native_scale)
             image = native.scaled(physical, physical,
-                                  QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation)
+                                  QtCore.Qt.AspectRatioMode.IgnoreAspectRatio, QtCore.Qt.TransformationMode.SmoothTransformation)
             self.cache[self.circle] = image
             while len(self.cache) > 16:
                 self.cache.popitem(last=False)

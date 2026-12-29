@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
@@ -18,6 +19,9 @@ RECIPE = Path(__file__).resolve().parent
 SOURCE = RECIPE.parent / "payload" if RECIPE.name == "recipe" else REPO
 VERSION = re.search(r'^__version__ = "([0-9]+\.[0-9]+\.[0-9]+)"$',
                     (SOURCE / "src/meteorcraft_ui/__init__.py").read_text("utf8"), re.M)[1]
+RUNTIME_VERSION = (3, 12, 13)
+RUNTIME_BUILD = "20260325"
+PYTHON_DLL = f"python{sys.version_info.major}{sys.version_info.minor}"
 HUGIN_SHA = "045e304ad231cd6db6836f4395940ca65ab67f0d5d9d6bbee936ff0782a611f6"
 
 
@@ -55,7 +59,7 @@ def digest(path):
 
 
 def distribution_closure():
-    pending = ["numpy", "scipy", "opencv-python-headless", "PyQt5", "Pillow", "tifffile",
+    pending = ["numpy", "scipy", "opencv-python-headless", "PyQt6", "Pillow", "tifffile",
                "imagecodecs", "sep", "astroalign", "onnxruntime-directml", "rawpy"]
     found = {}
     lock = (REPO / "requirements-lock.txt").read_text("utf8").splitlines()
@@ -89,24 +93,24 @@ def wanted_dependency(path):
         return False
     if parts[0] == "onnxruntime" and len(parts) > 1 and parts[1] in {"datasets", "transformers", "quantization", "tools"}:
         return False
-    if parts[0] == "PyQt5":
+    if parts[0] == "PyQt6":
         if len(parts) == 2:
-            return path.name in {"__init__.py", "sip.cp310-win_amd64.pyd", "sip.pyd",
+            return path.name in {"__init__.py", "sip" + sysconfig.get_config_var("EXT_SUFFIX"), "sip.pyd",
                                  "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd", "QtSvg.pyd"}
-        if parts[1:3] == ("Qt5", "bin"):
-            return path.name in {"Qt5Core.dll", "Qt5Gui.dll", "Qt5Widgets.dll", "Qt5Svg.dll",
-                                 "Qt5Network.dll", "d3dcompiler_47.dll", "libEGL.dll", "libGLESv2.dll",
+        if parts[1:3] == ("Qt6", "bin"):
+            return path.name in {"Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Svg.dll",
+                                 "Qt6Network.dll", "d3dcompiler_47.dll",
                                  "opengl32sw.dll"}
-        return parts[1:3] == ("Qt5", "plugins") and parts[3] in {"imageformats", "iconengines", "platforms", "styles"}
+        return parts[1:3] == ("Qt6", "plugins") and parts[3] in {"imageformats", "iconengines", "platforms", "styles"}
     return True
 
 
 def render_windows_icon(svg, ico):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PIL import Image
-    from PyQt5.QtCore import Qt
-    from PyQt5.QtGui import QGuiApplication, QImage, QPainter
-    from PyQt5.QtSvg import QSvgRenderer
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QGuiApplication, QImage, QPainter
+    from PyQt6.QtSvg import QSvgRenderer
 
     qt = QGuiApplication([])
     renderer = QSvgRenderer(str(svg))
@@ -116,11 +120,11 @@ def render_windows_icon(svg, ico):
     sizes = [(side, side) for side in (16, 24, 32, 48, 64, 128, 256)]
     frames = []
     for width, height in sizes:
-        image = QImage(width * 4, height * 4, QImage.Format_RGBA8888)
-        image.fill(Qt.transparent)
+        image = QImage(width * 4, height * 4, QImage.Format.Format_RGBA8888)
+        image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         try:
-            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             renderer.render(painter)
         finally:
             painter.end()
@@ -131,6 +135,27 @@ def render_windows_icon(svg, ico):
     frames[-1].save(ico, format="ICO", sizes=sizes, append_images=frames[:-1])
     if not ico.stat().st_size:
         raise ValueError(f"Empty Windows icon: {ico}")
+
+
+def application_files(root):
+    """Collect desktop sources and only the reviewed native Windows libraries."""
+    for pkg in ("meteor_align", "src/meteorcraft_ui"):
+        for source in (root / pkg).rglob("*"):
+            if source.is_file() and source.suffix in {".py", ".svg"}:
+                yield source
+    engine = root / "meteor_align/sky_engine"
+    manifest = engine / "windows-x64.json"
+    libraries = json.loads(manifest.read_text("utf8"))
+    if not libraries or not isinstance(libraries, dict):
+        raise ValueError("Missing native stitch library inventory")
+    yield manifest
+    for name, expected in libraries.items():
+        source = engine / name
+        if (not re.fullmatch(r"[a-zA-Z0-9_]+\.dll", name)
+                or not source.resolve().is_relative_to(root.resolve())
+                or source.is_symlink() or not source.is_file() or digest(source) != expected):
+            raise ValueError(f"Missing or modified native stitch library: {name}")
+        yield source
 
 
 def freeze(destination):
@@ -153,10 +178,10 @@ def freeze(destination):
     for name in ("freeze.py", "make_msi.py", "make_setup.py", "Launcher.cs", "Setup.cs", "README.md"):
         copy(RECIPE / name, destination / "recipe" / name)
     assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
-    for pkg in ("meteor_align", "src/meteorcraft_ui"):
-        for source in (REPO / pkg).rglob("*"):
-            if source.is_file() and source.suffix in {".py", ".svg"}:
-                copy(source, app / source.relative_to(REPO))
+    prepare = destination / "recipe/prepare_stitch_runtime.py"
+    copy(REPO / "scripts/prepare_stitch_runtime.py", prepare)
+    for source in application_files(REPO):
+        copy(source, app / source.relative_to(REPO))
     for name in ("assist_local_intake", "check_meteor_coverage", "meteorcraft_meteor_job", "meteorcraft_export_job"):
         copy(REPO / "scripts" / (name + ".py"), app / "scripts" / (name + ".py"))
     for source in (REPO / "licenses").glob("*.txt"):
@@ -171,10 +196,13 @@ def freeze(destination):
         copy(source, app / item["path"])
 
     base = Path(sys.base_prefix)
-    if sys.version_info[:3] != (3, 10, 20) or (base / "BUILD").read_text().strip() != "20260325":
-        raise ValueError("Expected the project CPython 3.10.20 x64 runtime (Astral 20260325)")
+    if (sys.implementation.name != "cpython" or sysconfig.get_platform() != "win-amd64"
+            or sys.version_info[:3] != RUNTIME_VERSION or not (base / "BUILD").is_file()
+            or (base / "BUILD").read_text().strip() != RUNTIME_BUILD):
+        version = ".".join(map(str, RUNTIME_VERSION))
+        raise ValueError(f"Expected the project CPython {version} x64 runtime (Astral {RUNTIME_BUILD})")
     runtime = app / "runtime"
-    for name in ("python.exe", "pythonw.exe", "python3.dll", "python310.dll", "LICENSE.txt", "BUILD"):
+    for name in ("python.exe", "pythonw.exe", "python3.dll", f"{PYTHON_DLL}.dll", "LICENSE.txt", "BUILD"):
         copy(base / name, runtime / name)
     for folder in ("Lib", "DLLs"):
         for source in (base / folder).rglob("*"):
@@ -184,7 +212,7 @@ def freeze(destination):
             if source.suffix in {".pyc", ".pyo", ".pdb"} or source.name.startswith(("_test","_tkinter","tcl86","tk86")):
                 continue
             copy(source, runtime.joinpath(*parts))
-    (runtime / "python310._pth").write_text("Lib\nDLLs\n.\nLib/site-packages\n..\n../src\n", "ascii")
+    (runtime / f"{PYTHON_DLL}._pth").write_text("Lib\nDLLs\n.\nLib/site-packages\n..\n../src\n", "ascii")
     deps = distribution_closure()
     for name, dist in deps.items():
         for relative in dist.files or ():
@@ -222,18 +250,25 @@ def freeze(destination):
     subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/reference:System.Windows.Forms.dll",
                     "/win32icon:" + str(ico), "/out:" + str(app / "MeteorCraft.exe"),
                     str(destination / "recipe/Launcher.cs"), str(assembly_info)], check=True)
+    # Compile only verified dependencies. Never ship the development machine's caches.
+    subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
+                    "import runpy,sys; runpy.run_path(sys.argv[1])['prepare_payload']()", str(prepare.resolve())],
+                   cwd=app, check=True)
     subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
                     "from meteorcraft_ui.app import ProjectController; import meteor_align.project, "
                     "meteor_align.desktop_stitch, meteor_align.auto_target_sky, meteor_align.stitch_meteor, "
                     "meteor_align.ha_panorama, meteor_align.ha_recipe, meteor_align.ha_adoption, "
-                    "meteorcraft_ui.application.edit_history, rawpy"],
+                    "meteorcraft_ui.application.edit_history, rawpy; "
+                    "from meteor_align.sky_engine import main6, render10, job13, read6; "
+                    "job13.install_reader(read6)"],
                    cwd=app, check=True)
     subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
                     "import imagecodecs as codecs\n"
                     "assert codecs.cms_profile('srgb')\n"
                     "assert codecs.lzw_decode(codecs.lzw_encode(b'MeteorCraft')) == b'MeteorCraft'"],
                    cwd=app, check=True)
-    manifest = {"version": VERSION, "base_commit": subprocess.check_output(["git","rev-parse","HEAD"], cwd=REPO,text=True).strip(),
+    manifest = {"version": VERSION, "python": sys.version.split()[0], "python_build": RUNTIME_BUILD,
+                "base_commit": subprocess.check_output(["git","rev-parse","HEAD"], cwd=REPO,text=True).strip(),
                 "wheels": {name: dist.version for name,dist in sorted(deps.items())}, "hugin_msi_sha256": HUGIN_SHA,
                 "files": {p.relative_to(destination).as_posix(): digest(p) for p in sorted(destination.rglob("*")) if p.is_file()}}
     manifest_file = destination / "manifest.json"

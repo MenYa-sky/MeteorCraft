@@ -587,6 +587,127 @@ def _green_plane(path):
 
 
 
+def _connection_masks(item):
+    """Calibration exclusions are never evidence of ground."""
+    from .sky_region import make_sky_region
+    from .sky_segment import segment_probability
+
+    role = item['content_role']
+    if role == 'mixed':
+        probability = segment_probability(item['path'])
+        if probability is None or probability.shape != (320, 320) or not np.isfinite(probability).all():
+            raise ValueError('缺少有效天空分区')
+        sky, ground = probability >= .8, probability <= .15
+    else:
+        sky = ground = np.ones((320, 320), dtype=bool)
+    if role != 'sky':
+        yield 'ground', ground
+    if role != 'ground':
+        manual = item.get('calibration_sky_region')
+        if manual or (role == 'sky' and restricted_sky(item)):
+            selected, _ = make_sky_region(item['path'], manual)
+            sky = sky & (selected != 0)
+        yield 'sky', sky
+
+
+def prepare(project, out, audit, progress, cancelled):
+    """Audit relative connections independently of the desktop stitching path.
+
+    The report describes connectivity, not a publishable camera solution.
+    A failed ground fit must not suppress the sky diagnostics (or vice versa).
+    """
+    from .spherical_bundle import solve
+
+    items = [row for row in project['sources'] if row.get('enabled', True)]
+    ids = [row['id'] for row in items]
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError('缺少照片或照片编号重复')
+    roles = {row['id']: row['content_role'] for row in items}
+    if set(roles.values()) - {'ground', 'mixed', 'sky'}:
+        raise ValueError('先确认素材分类')
+    intrinsics = audit['intrinsics']
+    points, terrain = {}, {}
+    failures = []
+
+    def check_cancelled():
+        if cancelled():
+            raise InterruptedError('相对拼接已取消')
+
+    size = None
+    for item in items:
+        check_cancelled()
+        sid = item['id']
+        progress(f'核对相对连接：{sid}')
+        plane = _green_plane(item['path'])
+        if size and size != plane.shape[::-1]:
+            raise ValueError('相对拼接需要同尺寸素材')
+        size = plane.shape[::-1]
+        domain = roles[sid]
+        try:
+            for domain, mask in _connection_masks(item):
+                check_cancelled()
+                if domain == 'ground':
+                    try:
+                        terrain[sid] = ground_features(plane, mask, min(size[0], 1600), True)
+                    except ValueError as exc:
+                        failures.append(dict(id=sid, domain=domain, reason=str(exc)))
+                else:
+                    stars = processed_star_points(plane, mask.astype('uint8'), max_stars=4000)
+                    if len(stars) < 24:
+                        raise ValueError('天空区域可用星点不足')
+                    points[sid] = stars
+        except ValueError as exc:
+            failures.append(dict(id=sid, domain=domain, reason=str(exc)))
+
+    check_cancelled()
+    ground_ids = [sid for sid in ids if roles[sid] != 'sky']
+    ground_error = None
+    ground_poses, lens = {}, None
+    if ground_ids:
+        try:
+            fit, evidence = solve(terrain, intrinsics, size, cancelled, progress)
+        except ValueError as exc:
+            ground_error = str(exc)
+        else:
+            if fit is None:
+                ground_error = evidence.get('reason') or '地景整体求解未通过独立核验'
+            else:
+                ground_poses, intrinsics, radial = fit
+                lens = dict(kind='radial_inverse_v1', center=intrinsics[1:], span=max(size), k=radial)
+    stars = {sid: _constellation_features(xy, size, intrinsics, lens) for sid, xy in points.items()}
+    edges = []
+    for left, right in itertools.combinations(stars, 2):
+        check_cancelled()
+        a, b = stars[left], stars[right]
+        try:
+            edge = _edge(a, b, intrinsics, (a[0], b[0]), lens)
+        except ValueError as exc:
+            failures.append(dict(source=left, target=right, domain='sky', reason=str(exc)))
+        else:
+            edges.append(dict(edge, source=left, target=right))
+    # An isolated anchor alone is not evidence of an overlap.
+    degree = {sid: 0 for sid in stars}
+    for edge in edges:
+        degree[edge['source']] += 1
+        degree[edge['target']] += 1
+    sky_poses, checks = {}, []
+    if edges:
+        anchor = max(stars, key=lambda sid: (sid in ground_poses, degree[sid]))
+        sky_poses, tree = _propagate(edges, anchor)
+        checks = _graph_checks(edges, sky_poses, tree)
+    sky_pending = [sid for sid in ids if roles[sid] != 'ground' and sid not in sky_poses]
+    ground_pending = [sid for sid in ground_ids if sid not in ground_poses]
+    connected = not ground_ids or bool(sky_poses.keys() & ground_poses.keys())
+    report = dict(ground_bundle_error=ground_error, sky_pending=sky_pending,
+                  ground_pending=ground_pending, shared_frame=connected, failures=failures, checks=checks)
+    check_cancelled()
+    path = Path(out) / 'relative-connections.json'
+    save_project(path, report)
+    if ground_error or sky_pending or ground_pending or not connected or not all(row['passed'] for row in checks):
+        raise ValueError('相对重叠未通过核验，详见 relative-connections.json')
+    return path
+
+
 def geometry_hash(geometry):
     encoded = json.dumps(geometry, sort_keys=True, ensure_ascii=False).encode()
     return sha256(encoded).hexdigest()

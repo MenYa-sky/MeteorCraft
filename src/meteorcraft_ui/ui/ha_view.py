@@ -1,13 +1,14 @@
 """Hα image inspection and manual pixel correspondences."""
 
 import numpy as np
-from PyQt5.QtCore import QPointF, Qt
-from PyQt5.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QTransform
-from PyQt5.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QPushButton, QVBoxLayout
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QTransform
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QPushButton, QVBoxLayout
 
 from .ha_jobs import HaJob
 from .motion import highlight
-from .panorama import ImageView, PreviewImageView
+from .panorama import ImageView
+from .zoom28 import PreviewImageView
 from .theme import TOKENS
 from .widgets import label
 
@@ -15,8 +16,8 @@ from .widgets import label
 def qimage(array):
     array = np.ascontiguousarray(array, dtype=np.uint8)
     height, width = array.shape[:2]
-    format_ = (QImage.Format_Grayscale8 if array.ndim == 2 else
-               QImage.Format_RGBA8888 if array.shape[2] == 4 else QImage.Format_RGB888)
+    format_ = (QImage.Format.Format_Grayscale8 if array.ndim == 2 else
+               QImage.Format.Format_RGBA8888 if array.shape[2] == 4 else QImage.Format.Format_RGB888)
     return QImage(array.data, width, height, array.strides[0], format_).copy()
 
 
@@ -79,8 +80,8 @@ class HaCanvas(PreviewImageView):
         transform = QTransform.fromScale(bounds.width(), bounds.height())
         colors = ("canvas_run", "canvas_outline", "canvas_error")
         painter.save()
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(Qt.NoBrush)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         edge = QPen(QColor(TOKENS["canvas"]), 3)
         edge.setCosmetic(True)
         for index, path in enumerate(self._coverage_paths):
@@ -198,12 +199,12 @@ class ManualPairsDialog(QDialog):
         self.source, self.target = self._views["ha"], self._views["base"]
         self.source.point_selected.connect(self._source_point)
         self.target.point_selected.connect(self._target_point)
-        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        self.apply = buttons.button(QDialogButtonBox.Ok)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.apply = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.apply.setText("用对应点重试")
         self.apply.setProperty("role", "primary")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
-        self.undo = buttons.addButton("撤销上一点", QDialogButtonBox.ActionRole)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        self.undo = buttons.addButton("撤销上一点", QDialogButtonBox.ButtonRole.ActionRole)
         self.undo.clicked.connect(self._undo)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)

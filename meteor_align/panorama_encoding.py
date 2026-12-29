@@ -119,8 +119,50 @@ def _encode_block(pixels, target, source_icc, target_icc, background, converter=
     target[..., :3] = rgb if target.dtype == np.uint16 else _TO_UINT8[rgb]
 
 
+def _mapped_lzw(source, page, rows, encode, cancelled):
+    """Read contiguous native RGBA strips once, compress in parallel, write in order."""
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+    from .performance import workers
+
+    height, width, _ = page.shape
+    stride = width * 8
+    count = workers(max(32 * 1024**2, stride * rows * 4), limit=4)
+    pending = deque()
+    # Each job owns its bytes, independent of the file and of the next read.
+    # Do not retain a mapping of the entire full-size image in the working set.
+    with open(source, "rb") as stream, ThreadPoolExecutor(max_workers=count) as pool:
+        stream.seek(page.dataoffsets[0])
+        try:
+            for y in range(0, height, rows):
+                if cancelled and cancelled():
+                    raise InterruptedError("全景编码已取消")
+                size = min(rows, height - y) * stride
+                block = stream.read(size)
+                if len(block) != size:
+                    raise ValueError("全景编码读取的条带不完整")
+                pending.append(pool.submit(encode, block))
+                if len(pending) == count:
+                    yield pending.popleft().result()
+            while pending:
+                if cancelled and cancelled():
+                    raise InterruptedError("全景编码已取消")
+                yield pending.popleft().result()
+        finally:
+            for job in pending:
+                job.cancel()
+
+
 def _lzw_segments(source, page, rows, tile, dtype, source_icc, target_icc, cancelled, converter):
     lzw_encode = require_codec("LZW").lzw_encode
+    # Bypass the pixel copy only for the renderer's straight, native-endian
+    # 16-bit output. Tiled, compressed, converted and associated data use the
+    # normal per-block normalization and colour pipeline.
+    if (not tile and page.is_memmappable and np.dtype(page.parent.byteorder + 'u2').isnative
+            and page.shape[2] == 4 and page.dtype == dtype == np.uint16 and source_icc == target_icc
+            and not associated_alpha(page) and page.shape[0] > rows * 3):
+        yield from _mapped_lzw(source, page, rows, lzw_encode, cancelled)
+        return
     blocks = _source_blocks(source, page, rows=rows)
     try:
         for _, _, pixels in blocks:

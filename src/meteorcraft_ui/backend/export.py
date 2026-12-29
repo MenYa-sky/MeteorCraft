@@ -154,7 +154,8 @@ class ExportBackend:
                             any(c.get("decision")=="accepted" for c in (row.get("stitch_alignment") or {}).get("candidates",())))
             else:
                 raise ValueError("工程底图暂不支持范围检查视图。")
-            view = dict(route="B", view=mode, source_size=list(record["size"]))
+            from meteor_align.stitch_meteor import display_size
+            view = dict(route="B", view=mode, source_size=display_size(record))
             return _result(kind, "completed", "整组合成预览已生成。", **view, record=view,
                            pixels=pixels, _verified_dependencies=deps)
         options = normalize({key: settings[key] for key in ("percent", "width", "bits")})

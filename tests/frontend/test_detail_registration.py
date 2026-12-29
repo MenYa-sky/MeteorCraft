@@ -4,7 +4,7 @@ import sys
 import unittest
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from meteor_align.desktop_stitch import _export_canvas
@@ -19,13 +19,13 @@ def gaussian(size, center, sigma):
     rgba = np.empty((h, w, 4), np.uint8)
     rgba[..., :3] = intensity[..., None]
     rgba[..., 3] = 255
-    return QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format_RGBA8888).copy()
+    return QtGui.QImage(rgba.data, w, h, rgba.strides[0], QtGui.QImage.Format.Format_RGBA8888).copy()
 
 
 def centroid(view):
     pixmap = view.viewport().grab()
-    image = pixmap.toImage().convertToFormat(QtGui.QImage.Format_RGBA8888)
-    data = np.frombuffer(image.constBits().asstring(image.byteCount()), np.uint8)
+    image = pixmap.toImage().convertToFormat(QtGui.QImage.Format.Format_RGBA8888)
+    data = np.frombuffer(image.constBits().asstring(image.sizeInBytes()), np.uint8)
     plane = data.reshape(image.height(), image.bytesPerLine())[:, :4*image.width():4]
     cy, cx = (np.array(plane.shape)-1)//2
     r = min(43, cy, cx)
@@ -37,8 +37,6 @@ def centroid(view):
 class DetailRegistrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not QtWidgets.QApplication.instance():
-            QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
     def test_sampling_and_switch_use_same_chart(self):

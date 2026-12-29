@@ -1,7 +1,7 @@
 """Shared cancellable worker for reference and alignment operations."""
 from threading import Event
 
-from PyQt5 import QtCore
+from PyQt6 import QtCore
 
 
 class CalibrationThread(QtCore.QThread):

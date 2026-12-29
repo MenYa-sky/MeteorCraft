@@ -3,7 +3,7 @@ from datetime import datetime
 import json
 import time
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .application.processing_tasks import ProcessingThread
 from .application.tasks import TaskStore

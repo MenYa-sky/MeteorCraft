@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from tests.frontend.package_fixture import read_project
 from meteorcraft_ui.app import ProjectController
@@ -56,7 +56,7 @@ class LifecycleTests(unittest.TestCase):
                 dialog.name_edit.setText("闭环验证")
                 dialog.directory_edit.setText(str(self.folder))
                 dialog.create_requested.emit("闭环验证", str(self.folder))
-                if dialog.result() != QtWidgets.QDialog.Accepted:
+                if dialog.result() != QtWidgets.QDialog.DialogCode.Accepted:
                     dialog.reject()
         QtCore.QTimer.singleShot(0, submit)
         self.controller.new_project()
@@ -118,7 +118,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "export preflight did not finish")
             loop = QtCore.QEventLoop()
             QtCore.QTimer.singleShot(10, loop.quit)
-            loop.exec_()
+            loop.exec()
         self.window.save_requested.emit()
         self.assertFalse(self.session.dirty)
         payload = read_project(path)

@@ -103,8 +103,12 @@ class PreviewSeams:
         self.report['owner_sha256'] = sha256(self.owners.tobytes()).hexdigest()
         self.owners.setflags(write=False)
 
+    @staticmethod
+    def ownership_key(composition, tiff, sources):
+        return ('press-loupe-v1', sha256(composition).hexdigest(), sha256(tiff).hexdigest(), tuple(sources))
+
     def cache_key(self, composition, tiff):
-        return ('press-loupe-v1', sha256(composition).hexdigest(), sha256(tiff).hexdigest(), self.sources)
+        return self.ownership_key(composition, tiff, self.sources)
 
     def store(self, composition, tiff):
         from . import analysis_cache
@@ -113,45 +117,60 @@ class PreviewSeams:
                                self.cache_key(composition, tiff), self.owners)
 
     def serialize(self, composition, tiff):
-        from .analysis_cache import digest
         if self.digest != sha256(composition).hexdigest():
             raise ValueError('接缝与构图不一致')
+        return self.encode_owners(self.cache_key(composition, tiff), self.owners)
+
+    @staticmethod
+    def encode_owners(key, owners):
+        from .analysis_cache import digest
         stream = BytesIO()
-        np.savez_compressed(stream, key=digest(self.cache_key(composition, tiff)), value=self.owners)
+        np.savez_compressed(stream, key=digest(key), value=owners)
         return stream.getvalue()
+
+    @staticmethod
+    def _owner_shape(composition):
+        _, (l,r,t,b), _, _, _ = stitch._composition_parts(composition)
+        return b-t, r-l
+
+    @staticmethod
+    def _valid_owners(value, shape, count):
+        return (isinstance(value, np.ndarray) and value.dtype == np.int32
+                and value.shape == shape and value.min() >= -1
+                and 0 <= value.max() < count)
+
+    @classmethod
+    def archive_owners(cls, archive, key, composition):
+        from . import analysis_cache
+        if archive is not None:
+            shape = cls._owner_shape(composition)
+            try:
+                with ZipFile(BytesIO(archive)) as files:
+                    if (files.getinfo('value.npy').file_size > shape[0]*shape[1]*4 + 256
+                            or files.getinfo('key.npy').file_size > 1024):
+                        raise ValueError('接缝文件与工程画幅不一致')
+                with np.load(BytesIO(archive), allow_pickle=False) as data:
+                    if str(data['key']) == analysis_cache.digest(key):
+                        candidate = data['value']
+                        if cls._valid_owners(candidate, shape, len(key[-1])):
+                            return candidate
+            except (ValueError, KeyError, BadZipFile, EOFError, DecompressionError):
+                pass
+        return None
 
     @classmethod
     def restore(cls, paths, composition, tiff, archive=None):
         from . import analysis_cache
         instance = cls(paths)
         key = instance.cache_key(composition, tiff)
-        _, (l,r,t,b), _, _, _ = stitch._composition_parts(composition)
-        def valid(value):
-            return (isinstance(value, np.ndarray) and value.dtype == np.int32
-                    and value.shape == (b-t, r-l) and value.min() >= -1
-                    and 0 <= value.max() < len(paths))
-
-        owners = None
-        if archive is not None:
-            try:
-                with ZipFile(BytesIO(archive)) as files:
-                    if (files.getinfo('value.npy').file_size > (r-l)*(b-t)*4 + 256
-                            or files.getinfo('key.npy').file_size > 1024):
-                        raise ValueError('接缝文件与工程画幅不一致')
-                with np.load(BytesIO(archive), allow_pickle=False) as data:
-                    if str(data['key']) == analysis_cache.digest(key):
-                        candidate = data['value']
-                        if valid(candidate):
-                            owners = candidate
-                            instance.from_project = True
-            except (ValueError, KeyError, BadZipFile, EOFError, DecompressionError):
-                pass
+        owners = cls.archive_owners(archive, key, composition)
+        instance.from_project = owners is not None
         for kind in ('preview-ownership-' + sha256(composition).hexdigest(), 'preview-ownership'):
             if owners is not None:
                 break
             try:
                 candidate = analysis_cache.get(kind, paths[0], key)
-                if valid(candidate):
+                if cls._valid_owners(candidate, cls._owner_shape(composition), len(paths)):
                     owners = candidate
             except (BadZipFile, EOFError, DecompressionError):
                 continue
@@ -166,6 +185,9 @@ class PreviewSeams:
         if self.owners is None or sha256(composition).hexdigest() != self.digest:
             raise ValueError('本次预览尚无匹配的构图接缝')
         def backing(raw,dims,paths):
+            from . import native29
+            if native29.native(raw):
+                return native29.Renderer(raw,dims,paths,self.owners)
             renderer = _Renderer(raw,dims,paths)
             if renderer.signatures != self.sources:
                 raise ValueError('底图原片已经变化。')
@@ -177,6 +199,18 @@ class PreviewSeams:
     def rotated(self, composition, tiff, angle, scale):
         """Transform discrete ownership on the same pixel centres as rotated_preview."""
         import cv2
+        from . import native29
+        if native29.native(composition):
+            from .desktop_framing import unpack
+            raw, spec = unpack(composition)
+            if spec is None or sha256(raw).hexdigest() != self.digest:
+                raise ValueError("旋转后的画布与接缝源不一致。")
+            result = PreviewSeams(self.paths)
+            if result.sources != self.sources:
+                raise ValueError("构图旋转期间原片已变化。")
+            result.owners = self.owners
+            result.bind(composition)
+            return result
         pixels = tifffile.imread(BytesIO(tiff))
         height, width = self.owners.shape
         if pixels.shape != (height, width, 4):

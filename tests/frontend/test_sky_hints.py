@@ -5,7 +5,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog
 
 from meteorcraft_ui.backend.preparation import PreparationBackend
 from meteorcraft_ui.qt_runtime import prepare_qt
@@ -31,7 +31,7 @@ class SkyHintTests(unittest.TestCase):
 
     def _confirm(self, dialog):
         dialog._confirm()
-        self.assertEqual(dialog.result(), QDialog.Accepted)
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
         return dialog.result_settings()
 
     def test_automatic_mode_does_not_turn_defaults_into_hint(self):

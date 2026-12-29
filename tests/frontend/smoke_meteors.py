@@ -21,12 +21,13 @@ import cv2
 import numpy as np
 import tifffile
 from PIL import ImageCms
-from PyQt5 import QtCore, QtWidgets
+from meteorcraft_ui.qt_runtime import prepare_qt
+from PyQt6 import QtCore, QtWidgets
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.application.session import ProjectSession
-from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
 from meteorcraft_ui.ui.window import MainWindow
+from tests.frontend.qt_smoke import smoke_window
 from tests.frontend.package_fixture import read_project, write_project
 from external_reference_fixture import bind_external_reference
 
@@ -108,7 +109,7 @@ def idle(seconds=100):
             loop.quit()
     timer.timeout.connect(poll)
     timer.start(15)
-    loop.exec_()
+    loop.exec()
     timer.stop()
     if controller.busy or controller.meteors.pending:
         worker = controller.processing.worker
@@ -128,56 +129,49 @@ def run(kind, settings=None):
 
 
 try:
-    window.show()
-    assert controller.open_project(project_path)
-    idle()
-    bind_external_reference(session, folder, model, icc)
-    window._navigate("meteors")
-    run("meteor_detect")
-    window._meteors.open_review()
-    idle()
-    review = session.project["meteorcraft_ui"]["meteor_review"]
-    candidates = review["frames"]["trails"]["candidates"]
-    assert len(candidates) >= 2, review
-    assert not review["frames"]["empty"]["candidates"]
-    assert all(not c.get("applied") for c in candidates)
-    first = candidates[0]["id"]
-    window._meteors.select("trails", first)
-    idle()
-    window.meteor_batch_decision_requested.emit("", "rejected")
-    idle()
-    window.meteor_decision_requested.emit("trails", first, "accepted")
-    idle()
-    for view in ("source", "aligned", "composite"):
-        window._meteors.set_view(view)
+    with smoke_window(controller, idle=idle):
+        window.show()
+        assert controller.open_project(project_path)
         idle()
-        result = next(r for r in reversed(results) if r.get("kind") == "meteor_preview")
-        assert result["state"] == "completed", result
-        assert isinstance(result.get("pixels"), np.ndarray), result
-    (app.activeModalWidget() or window).grab().save(str(args.cache_root / "native-meteor-review.png"))
-    run("meteor_adopt")
-    review = session.project["meteorcraft_ui"]["meteor_review"]
-    assert sum(bool(c.get("applied")) for c in review["frames"]["trails"]["candidates"]) == 1
-    assert session.project["sources"][0]["polygons"] == manual
-    assert session.meteor_status["valid_base"]
-    assert controller.save()
-    session.close()
-    session.open(project_path)
-    assert session.meteor_status["valid_base"]
-    assert session.project["meteorcraft_ui"]["meteor_review"]["status"] == "applied"
-    assert session.project["sources"][0]["polygons"] == manual
-    for name, digest in hashes.items():
-        assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest
-    print("PASS: real detection/review/keep/exclude/adoption/reopen; shared base and manual selection preserved", flush=True)
-    print("fixture=" + str(project_path), flush=True)
+        bind_external_reference(session, folder, model, icc)
+        window._navigate("meteors")
+        run("meteor_detect")
+        window._meteors.open_review()
+        idle()
+        review = session.project["meteorcraft_ui"]["meteor_review"]
+        candidates = review["frames"]["trails"]["candidates"]
+        assert len(candidates) >= 2, review
+        assert not review["frames"]["empty"]["candidates"]
+        assert all(not c.get("applied") for c in candidates)
+        first = candidates[0]["id"]
+        window._meteors.select("trails", first)
+        idle()
+        window.meteor_batch_decision_requested.emit("", "rejected")
+        idle()
+        window.meteor_decision_requested.emit("trails", first, "accepted")
+        idle()
+        for view in ("source", "aligned", "composite"):
+            window._meteors.set_view(view)
+            idle()
+            result = next(r for r in reversed(results) if r.get("kind") == "meteor_preview")
+            assert result["state"] == "completed", result
+            assert isinstance(result.get("pixels"), np.ndarray), result
+        (app.activeModalWidget() or window).grab().save(str(args.cache_root / "native-meteor-review.png"))
+        run("meteor_adopt")
+        review = session.project["meteorcraft_ui"]["meteor_review"]
+        assert sum(bool(c.get("applied")) for c in review["frames"]["trails"]["candidates"]) == 1
+        assert session.project["sources"][0]["polygons"] == manual
+        assert session.meteor_status["valid_base"]
+        assert controller.save()
+        session.close()
+        session.open(project_path)
+        assert session.meteor_status["valid_base"]
+        assert session.project["meteorcraft_ui"]["meteor_review"]["status"] == "applied"
+        assert session.project["sources"][0]["polygons"] == manual
+        for name, digest in hashes.items():
+            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == digest
 finally:
-    controller.processing.cancel()
-    idle()
-    session.close()
-    for widget in app.topLevelWidgets():
-        if isinstance(widget, QtWidgets.QDialog):
-            widget.reject()
-    window.allow_close = True
-    window.close()
     faulthandler.cancel_dump_traceback_later()
     trace.close()
+print("PASS: real detection/review/keep/exclude/adoption/reopen; shared base and manual selection preserved", flush=True)
+print("fixture=" + str(project_path), flush=True)

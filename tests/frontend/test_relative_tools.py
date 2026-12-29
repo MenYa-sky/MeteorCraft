@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 import tifffile
-from PyQt5 import QtCore, QtTest, QtWidgets
+from PyQt6 import QtCore, QtTest, QtWidgets
 
 from tests.frontend.package_fixture import read_project, write_project
 from meteorcraft_ui.application import relative_tools as actions
@@ -92,9 +92,9 @@ class RelativeToolsTest(unittest.TestCase):
                     loop.quit()
 
                 QtCore.QTimer.singleShot(0, dispatch)
-                loop.exec_()
+                loop.exec()
                 dialog.fields["name"].setText("同镜头")
-                return QtWidgets.QDialog.Accepted
+                return QtWidgets.QDialog.DialogCode.Accepted
 
             def task_start(kind, **kwargs):
                 groups = [row["name"] for row in actions.capture(session)[2]["groups"]]
@@ -102,7 +102,7 @@ class RelativeToolsTest(unittest.TestCase):
                 return True
 
             try:
-                with patch("meteorcraft_ui.relative_tools.GroupDialog.exec_", edit), patch.object(
+                with patch("meteorcraft_ui.relative_tools.GroupDialog.exec", edit), patch.object(
                     controller.processing, "start", side_effect=task_start,
                 ):
                     tools.edit_group(None)
@@ -113,9 +113,9 @@ class RelativeToolsTest(unittest.TestCase):
                 def cancelled_edit(dialog):
                     tools.cancel()
                     dialog.fields["name"].setText("不保存")
-                    return QtWidgets.QDialog.Accepted
+                    return QtWidgets.QDialog.DialogCode.Accepted
 
-                with patch("meteorcraft_ui.relative_tools.GroupDialog.exec_", cancelled_edit):
+                with patch("meteorcraft_ui.relative_tools.GroupDialog.exec", cancelled_edit):
                     tools.edit_group(None)
                 self.assertEqual([row["name"] for row in actions.capture(session)[2]["groups"]][-1], "同镜头")
                 self.assertFalse(controller.busy)
@@ -209,12 +209,12 @@ class RelativeToolsTest(unittest.TestCase):
                 page.group_filter.setCurrentIndex(page.group_filter.findData("east"))
                 self.assertEqual([row.source_id for row in page.model.rows], ["one", "two"])
                 name_index = page.model.index(0, page.model.NAME)
-                self.assertIn("东机位", page.model.data(name_index, QtCore.Qt.DisplayRole))
+                self.assertIn("东机位", page.model.data(name_index, QtCore.Qt.ItemDataRole.DisplayRole))
                 def menu_entries(point):
                     entries = []
                     def capture(menu, *args):
                         entries.extend(action.text() for action in menu.actions())
-                    with patch.object(QtWidgets.QMenu, "exec_", new=capture):
+                    with patch.object(QtWidgets.QMenu, "exec", new=capture):
                         controller._material_menu(point)
                     return entries
                 for purpose in ("base", "meteor"):
@@ -281,7 +281,7 @@ class RelativeToolsTest(unittest.TestCase):
                     for view, expected in zip(dialog.views, (p, p + [9, 6])):
                         location = view.mapFromScene(scene_point(view, expected))
                         self.assertTrue(view.viewport().rect().contains(location))
-                        QtTest.QTest.mouseClick(view.viewport(), QtCore.Qt.LeftButton, pos=location)
+                        QtTest.QTest.mouseClick(view.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=location)
                 np.testing.assert_allclose(dialog.points[0], points[::4], atol=1)
                 np.testing.assert_allclose(dialog.points[1], points[::4] + [9, 6], atol=1)
                 dialog._fit()
@@ -290,7 +290,7 @@ class RelativeToolsTest(unittest.TestCase):
                 dialog.hide()
             self.assertEqual(dialog.tabs.currentIndex(), 1)
             dialog.adopt.click()
-            self.assertEqual(dialog.result(), dialog.Accepted)
+            self.assertEqual(dialog.result(), dialog.DialogCode.Accepted)
             actions.manual_result(session, captured, "anchor", dialog.binding, dialog.points, dialog.sizes)
 
             captured = actions.capture(session)

@@ -1,8 +1,8 @@
 """Small sidebar and workspace decorations. All geometry is in logical pixels."""
 
-from PyQt5.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QVariantAnimation
-from PyQt5.QtGui import QColor, QPainter
-from PyQt5.QtWidgets import QGraphicsEffect, QWidget
+from PyQt6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QVariantAnimation
+from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtWidgets import QGraphicsEffect, QWidget
 
 from . import motion
 from .theme import TOKENS
@@ -11,16 +11,16 @@ from .theme import TOKENS
 class _Marker(QWidget):
     def __init__(self, parent):
         super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFixedSize(3, 18)
         self.opacity = 1.0
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(TOKENS["accent"]))
         painter.setOpacity(self.opacity)
         painter.drawRoundedRect(QRectF(self.rect()), 1.5, 1.5)
@@ -95,7 +95,7 @@ class NavigationMarker(_Marker):
 
     def eventFilter(self, watched, event):
         if (self.selected and watched is self.buttons[self.selected]
-                and event.type() in (QEvent.Move, QEvent.Resize, QEvent.Show)):
+                and event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show)):
             self.sync()
         return False
 
@@ -124,9 +124,9 @@ class _DepartingTitle(QWidget):
 
     def __init__(self, host, source, direction):
         super().__init__(host)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         rect = QRect(0, 0, min(240, source.width()), min(48, source.height()))
         self.snapshot = source.grab(rect)
         self.anchor = source.mapTo(host, QPoint())
@@ -211,6 +211,6 @@ class ChromeTransition(QObject):
         self._clear()
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Hide:
+        if event.type() == QEvent.Type.Hide:
             self.cancel()
         return False

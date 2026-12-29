@@ -29,7 +29,7 @@ def main():
     import tifffile
     from meteorcraft_ui.qt_runtime import prepare_qt
     prepare_qt()
-    from PyQt5.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication
     from meteorcraft_ui.app import ProjectController
     from meteorcraft_ui.application.session import ProjectSession
     from meteorcraft_ui.ui.window import MainWindow

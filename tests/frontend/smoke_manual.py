@@ -19,12 +19,13 @@ import cv2
 import numpy as np
 import tifffile
 from PIL import ImageCms
-from PyQt5 import QtCore, QtWidgets, QtTest
+from meteorcraft_ui.qt_runtime import prepare_qt
+from PyQt6 import QtCore, QtWidgets, QtTest
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.application.session import ProjectSession
-from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
 from meteorcraft_ui.ui.window import MainWindow
+from tests.frontend.qt_smoke import smoke_window
 from tests.frontend.package_fixture import read_project, write_project
 from external_reference_fixture import bind_external_reference
 
@@ -99,7 +100,7 @@ def idle(seconds=180):
             loop.quit()
     timer.timeout.connect(poll)
     timer.start(15)
-    loop.exec_()
+    loop.exec()
     timer.stop()
     assert not controller.busy and not controller.exports.pending and not controller.meteors.pending, "task did not settle"
 
@@ -146,14 +147,14 @@ def click_export():
 def polygon_points(view, vertices):
     from meteorcraft_ui.ui.manual import scene_point
     for point in vertices:
-        QtTest.QTest.mouseClick(view.viewport(), QtCore.Qt.LeftButton,
+        QtTest.QTest.mouseClick(view.viewport(), QtCore.Qt.MouseButton.LeftButton,
                                pos=view.mapFromScene(scene_point(view, point)))
     app.processEvents()
 
 
 def edit_vertex(apply_changes):
     from meteorcraft_ui.ui.manual import scene_point
-    from PyQt5 import QtGui
+    from PyQt6 import QtGui
     errors = []
     def manipulate():
         dialog = window._meteors.manual_dialog
@@ -163,11 +164,11 @@ def edit_vertex(apply_changes):
             current = session.project["sources"][0]["polygons"][0][0]
             start = view.mapFromScene(scene_point(view, current))
             finish = view.mapFromScene(scene_point(view, [current[0] + 8, current[1] + 3]))
-            QtTest.QTest.mousePress(view.viewport(), QtCore.Qt.LeftButton, pos=start)
-            move = QtGui.QMouseEvent(QtCore.QEvent.MouseMove, QtCore.QPointF(finish),
-                                    QtCore.Qt.NoButton, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+            QtTest.QTest.mousePress(view.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=start)
+            move = QtGui.QMouseEvent(QtCore.QEvent.Type.MouseMove, QtCore.QPointF(finish),
+                                    QtCore.Qt.MouseButton.NoButton, QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
             app.sendEvent(view.viewport(), move)
-            QtTest.QTest.mouseRelease(view.viewport(), QtCore.Qt.LeftButton, pos=finish)
+            QtTest.QTest.mouseRelease(view.viewport(), QtCore.Qt.MouseButton.LeftButton, pos=finish)
             dialog.grab().save(str(args.cache_root / "native-manual-editor.png"))
             (dialog.apply_button if apply_changes else dialog.cancel_button).click()
         except Exception as error:
@@ -181,7 +182,7 @@ def edit_vertex(apply_changes):
         raise errors[0]
 
 
-try:
+with smoke_window(controller, idle=idle):
     window.show()
     assert controller.open_project(project_path)
     idle()
@@ -216,7 +217,7 @@ try:
     window._navigate("settings")
     assert window.current_page == "meteors"
     assert not controller.save()
-    QtTest.QTest.keyClick(page.canvas.image, QtCore.Qt.Key_Escape)
+    QtTest.QTest.keyClick(page.canvas.image, QtCore.Qt.Key.Key_Escape)
     idle()
     assert session.project["sources"][0]["polygons"] == first
     polygon_points(page.canvas.image, [[210, 225], [300, 180], [320, 210], [220, 255]])
@@ -263,17 +264,5 @@ try:
     assert session.project["meteorcraft_ui"]["meteor_review"] == original_review
     assert session.meteor_status["valid_base"]
     assert all(path.is_file() for path in paths)
-    print("PASS: native manual draw/close, vertex apply/cancel, undo, preserved base/auto, reopen and B delivery", flush=True)
-    print("fixture=" + str(project_path), flush=True)
-finally:
-    controller.processing.cancel()
-    idle()
-    for widget in app.topLevelWidgets():
-        if isinstance(widget, QtWidgets.QDialog):
-            widget.reject()
-    controller.meteors.reset()
-    controller.exports.reset()
-    window._navigate("settings")
-    session.close()
-    window.allow_close = True
-    window.close()
+print("PASS: native manual draw/close, vertex apply/cancel, undo, preserved base/auto, reopen and B delivery", flush=True)
+print("fixture=" + str(project_path), flush=True)

@@ -25,6 +25,105 @@ class MaterialChanges(unittest.TestCase):
             self.session.scan_materials(paths), purpose, self.session.material_token,
         )
 
+    def test_one_renamed_photo_recovers_missing_siblings_across_tabs_as_one_edit(self):
+        self.session.create("移动", self.directory)
+        base, meteor, ha, online = [self.write_rgb(name + ".tif") for name in ("base", "meteor", "ha", "online")]
+        self.import_photos([base, online], "base")
+        self.import_photos([meteor], "meteor")
+        self.import_photos([ha], "ha")
+        polygon = [[1, 1], [8, 1], [7, 6]]
+        self.session.apply_manual_edit(self.session.create_manual_edit("meteor"), [polygon])
+        self.session.set_material_enabled("ha", "ha", False)
+        self.session.save()
+        project = self.session.path
+        self.session.close()
+        folder = self.directory / "新位置"
+        folder.mkdir()
+        anchor = base.rename(folder / "changed.tiff")
+        moved = [p.rename(folder / p.name) for p in (meteor, ha)]
+        self.write_rgb("新位置/online.tif")
+        self.write_rgb("新位置/extra.tif")
+        self.session.open(project)
+        before = self.session.project["sources"]
+        self.assertTrue(self.session.relink_material("base", anchor))
+        after = self.session.project["sources"]
+        self.assertEqual([Path(row["path"]) for row in after], [anchor, online, *moved])
+        self.assertEqual([row["id"] for row in before], [row["id"] for row in after])
+        self.assertEqual(after[2]["polygons"], [polygon])
+        layer = self.session.project["meteorcraft_ui"]["ha"]["layers"][0]
+        self.assertEqual(layer["path"], str(moved[1]))
+        self.assertFalse(layer["include"])
+        self.assertTrue(self.session.history_step())
+        self.assertEqual(self.session.project["sources"], before)
+        self.assertTrue(self.session.history_step(redo=True))
+        self.session.save()
+        self.session.close()
+        self.session.open(project)
+        self.assertEqual([Path(row["path"]) for row in self.session.project["sources"]], [anchor, online, *moved])
+        self.assertEqual(1, self.session.manual_selection_status("meteor")["count"])
+
+    def test_folder_matches_nested_sources_and_reports_ambiguous_bad_and_missing(self):
+        import numpy as np
+        self.session.create("目录", self.directory)
+        originals = [self.write_rgb("old/" + p + ".tif") for p in
+                     ("left/a", "right/a", "b", "c", "d", "e", "f", "g", "h")]
+        self.import_photos(originals, "base")
+        folder = (self.directory / "old").rename(self.directory / "new")
+        self.write_rgb("new/sub/b.tif")
+        self.write_rgb("new/c.tif", size=(14, 8))
+        self.write_rgb("new/d.tif", dtype=np.uint16)
+        (folder / "e.tif").rename(folder / "renamed.tif")
+        (folder / "f.tif").write_bytes(b"broken")
+        with (folder / "g.tif").open("ab") as output:
+            output.write(b"changed")
+        plan = self.session.plan_material_relink(None, folder)
+        self.assertEqual(set(plan.matches), {"a", "a_2", "h"})
+        self.assertEqual({Path(i["path"]).stem for i in plan.issues}, set("bcdefg"))
+        self.assertEqual(Path(self.session.project["sources"][0]["path"]), originals[0])
+        self.assertTrue(self.session.apply_material_relink(plan))
+        for path, row in zip(originals, self.session.project["sources"]):
+            expected = folder / path.relative_to(self.directory / "old") if path.stem in ("a", "h") else path
+            self.assertEqual(Path(row["path"]), expected)
+
+    def test_no_guess_for_two_missing_sources_claiming_a_single_file(self):
+        self.session.create("同名", self.directory)
+        self.import_photos([self.write_rgb("old/" + d + "/frame.tif") for d in ("a", "b")], "base")
+        (self.directory / "old").rename(self.directory / "offline")
+        self.write_rgb("new/frame.tif")
+        plan = self.session.plan_material_relink(None, self.directory / "new")
+        self.assertFalse(plan.matches)
+        self.assertEqual(2, len(plan.issues))
+        self.assertFalse(self.session.apply_material_relink(plan))
+
+    def test_file_anchor_resolves_duplicate_camera_names_only_for_its_old_directory(self):
+        self.session.create("相机", self.directory)
+        files = [self.write_rgb(f"old/{d}/{n}.tif") for d in ("left", "right") for n in ("a", "b")]
+        self.import_photos(files, "base")
+        offline = (self.directory / "old").rename(self.directory / "offline")
+        moved = (offline / "right").rename(self.directory / "new")
+        plan = self.session.plan_material_relink("a_2", moved / "a.tif")
+        self.assertEqual(set(plan.matches), {"a_2", "b_2"})
+        self.assertEqual(len(plan.issues), 2)
+        self.session.apply_material_relink(plan)
+        self.assertEqual([Path(row["path"]) for row in self.session.project["sources"]],
+                         [*files[:2], moved / "a.tif", moved / "b.tif"])
+
+    def test_relink_confirmation_rechecks_files_and_project_without_partial_writes(self):
+        self.session.create("核对", self.directory)
+        self.import_photos([self.write_rgb(f"old/{name}.tif") for name in ("a", "b")], "base")
+        folder = (self.directory / "old").rename(self.directory / "new")
+        before = self.session.project["sources"]
+        plan = self.session.plan_material_relink(None, folder)
+        other = (folder / "b.tif").rename(folder / "temp.tif")
+        with self.assertRaises(ProjectError):
+            self.session.apply_material_relink(plan)
+        self.assertEqual(before, self.session.project["sources"])
+        other.rename(folder / "b.tif")
+        self.session.set_material_enabled("a", "base", False)
+        with self.assertRaises(ProjectError):
+            self.session.apply_material_relink(plan)
+        self.assertEqual([r["path"] for r in before], [r["path"] for r in self.session.project["sources"]])
+
     def test_batch_remove_only_current_use_preserving_files_and_manual_region(self):
         shared, base, meteor = (self.write_rgb(name + ".tif") for name in ("shared", "base", "meteor"))
         self.session.create("Original", self.directory)
@@ -172,8 +271,53 @@ class MaterialActionsUI(unittest.TestCase):
     wait_until = test_material_controller.MaterialControllerTests.wait_until
     photo = test_material_controller.MaterialControllerTests.photo
 
+    def test_relink_from_file_or_directory_with_one_confirmation(self):
+        from PyQt6 import QtWidgets
+        from unittest.mock import patch
+
+        photos = [self.photo(f"{name}.tif", 8) for name in ("first", "second")]
+        self.session.apply_material_import(self.session.scan_materials(photos), "base", self.session.material_token)
+        moved = self.folder / "移动"
+        moved.mkdir()
+        targets = [photo.rename(moved / photo.name) for photo in photos]
+        self.controller._refresh()
+        page = self.window._materials
+        page.table.selectRow(0)
+        point = page.table.visualRect(page.model.index(0, 0)).center()
+        messages = []
+
+        def choose_file(menu, *args):
+            submenu = menu.actions()[-1].menu()
+            self.assertEqual(submenu.actions()[1], page.relink_folder_action)
+            submenu.actions()[0].trigger()
+
+        def confirm(box):
+            messages.append((box.text(), box.detailedText()))
+            return QtWidgets.QMessageBox.StandardButton.No if len(messages) == 1 else QtWidgets.QMessageBox.StandardButton.Yes
+
+        with patch.object(QtWidgets.QFileDialog, "getOpenFileName", return_value=(str(targets[0]), "")), \
+                patch.object(QtWidgets.QFileDialog, "getExistingDirectory", return_value=str(moved)), \
+                patch.object(QtWidgets.QMessageBox, "exec", new=confirm), \
+                patch.object(QtWidgets.QMenu, "exec", new=choose_file):
+            self.controller._material_menu(point)
+            self.wait_until(lambda: not self.controller.busy)
+            self.assertEqual([Path(r.path) for r in page.model.rows], photos)
+            self.controller._material_menu(point)
+            self.wait_until(lambda: not self.controller.busy)
+            self.assertEqual([Path(r.path) for r in page.model.rows], targets)
+            self.controller.history_step(False)
+            self.assertEqual([Path(r.path) for r in page.model.rows], photos)
+            page.table.selectAll()
+            page.relink_folder_action.trigger()
+            self.wait_until(lambda: not self.controller.busy)
+            self.assertEqual([Path(r.path) for r in page.model.rows], targets)
+        self.assertEqual(len(messages), 3)
+        for message, details in messages:
+            self.assertIn("可重关联 2 张", message)
+            self.assertIn(str(targets[1]), details)
+
     def test_visible_rows_load_and_batch_confirmation_controls_project_edit(self):
-        from PyQt5 import QtCore, QtWidgets
+        from PyQt6 import QtCore, QtWidgets
         from unittest.mock import patch
 
         photos = [self.photo(name + ".tif", 8) for name in ("first", "second", "third")]
@@ -182,22 +326,22 @@ class MaterialActionsUI(unittest.TestCase):
         page = self.window._materials
         self.wait_until(lambda: all(page.model.thumbnail_known(row) for row in page.model.rows))
         for row in range(len(photos)):
-            pixmap = page.model.index(row, page.model.THUMBNAIL).data(QtCore.Qt.DecorationRole)
+            pixmap = page.model.index(row, page.model.THUMBNAIL).data(QtCore.Qt.ItemDataRole.DecorationRole)
             self.assertGreater(pixmap.width(), 20)
         page.table.selectAll()
         self.controller._refresh()
         self.assertEqual(["first", "second", "third"], page.selected_material_ids())
         self.assertFalse(page.relink_material_action.isEnabled())
-        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.No):
+        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.No):
             page.remove_materials_action.trigger()
         self.assertEqual(3, len(self.session.project["sources"]))
-        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Yes):
+        with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.StandardButton.Yes):
             page.remove_materials_action.trigger()
         self.assertFalse(self.session.project["sources"])
         self.assertTrue(all(photo.exists() for photo in photos))
 
     def test_tall_view_loads_thumbnails_beyond_the_first_24_rows(self):
-        from PyQt5 import QtCore
+        from PyQt6 import QtCore
 
         photos = [self.photo(f"photo-{row:02}.tif", 8) for row in range(29)]
         self.session.apply_material_import(self.session.scan_materials(photos), "base", self.session.material_token)
@@ -215,7 +359,7 @@ class MaterialActionsUI(unittest.TestCase):
         self.assertGreaterEqual(page.table.viewport().height(), page.table.rowHeight(0) * len(photos))
         self.assertEqual(0, page.table.rowAt(0))
         self.wait_until(lambda: all(page.model.thumbnail_known(row) for row in page.model.rows))
-        pixmap = page.model.index(len(photos) - 1, page.model.THUMBNAIL).data(QtCore.Qt.DecorationRole)
+        pixmap = page.model.index(len(photos) - 1, page.model.THUMBNAIL).data(QtCore.Qt.ItemDataRole.DecorationRole)
         self.assertGreater(pixmap.width(), 20)
 
 

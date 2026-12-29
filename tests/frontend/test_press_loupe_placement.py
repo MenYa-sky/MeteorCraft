@@ -1,7 +1,7 @@
 """The offset loupe stays inside the panorama viewport and clears its anchor."""
 import unittest
 
-from PyQt5.QtCore import QPoint, QRect, QSize
+from PyQt6.QtCore import QPoint, QRect, QSize
 from meteorcraft_ui.press_loupe import lens_geometry
 
 

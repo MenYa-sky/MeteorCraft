@@ -104,17 +104,20 @@ Start with overlapping nightscapes or a stitched TIFF. MeteorCraft uses stars to
 
 ## Run from source
 
-The `main` branch targets Windows x64. Install 64-bit Python 3.10 and Hugin 2026 with Enblend. The source tree excludes these binaries. If MeteorCraft cannot find Hugin, set `HUGIN_BIN` to its `bin` directory or add that directory to `PATH`.
+The `main` branch targets Windows x64. Install 64-bit Python 3.12 (Qt 6 is installed with the locked dependencies) and Hugin 2026 with Enblend. The source tree excludes these binaries. If MeteorCraft cannot find Hugin, set `HUGIN_BIN` to its `bin` directory or add that directory to `PATH`.
 
 Run these PowerShell commands from the repository root. Initial setup downloads dependencies and resources. Photo processing works offline.
 
 ```powershell
-py -3.10-64 -m venv .venv
+py -3.12-64 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe scripts/prepare_resources.py
+.\.venv\Scripts\python.exe -I -B scripts/prepare_stitch_runtime.py
 .\.venv\Scripts\python.exe launch.py --check
 .\.venv\Scripts\python.exe launch.py
 ```
+
+If your installer skipped bytecode compilation (for example, when using uv), run the precompilation step above once after installing or updating dependencies. It only processes stitching libraries in the project virtual environment so each worker can reuse them.
 
 `--check` verifies the startup environment. Stitching also requires Hugin and Enblend. See the [Windows EXE build instructions](./packaging/windows/README.md) and [third-party resource manifest](./docs/development/第三方来源与资源清单.md).
 

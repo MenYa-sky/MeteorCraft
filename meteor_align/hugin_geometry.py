@@ -34,7 +34,7 @@ def tool(name):
             return str(path)
     raise ValueError(
         f'缺少 Hugin 工具：{bundled}。请安装 Hugin（并将 Hugin\\bin 加入 PATH 或设置 HUGIN_BIN），'
-        '或直接使用 Releases 提供的独立 MSI 安装包。'
+        '或直接使用 Releases 提供的 Windows 独立安装包（EXE）。'
     )
 
 

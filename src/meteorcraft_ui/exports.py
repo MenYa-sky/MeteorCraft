@@ -1,7 +1,7 @@
 """Coordinate export inspections, previews and explicit delivery requests."""
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 
 class ExportController(QtCore.QObject):
@@ -189,7 +189,7 @@ class ExportController(QtCore.QObject):
                 raise ValueError("导出查看图像格式或尺寸无效。")
             pixels = np.ascontiguousarray(pixels)
             height, width, channels = pixels.shape
-            fmt = QtGui.QImage.Format_RGB888 if channels == 3 else QtGui.QImage.Format_RGBA8888
+            fmt = QtGui.QImage.Format.Format_RGB888 if channels == 3 else QtGui.QImage.Format.Format_RGBA8888
             image = QtGui.QImage(pixels.data, width, height, pixels.strides[0], fmt).copy()
             if image.isNull():
                 raise ValueError("无法建立查看图像。")

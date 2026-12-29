@@ -1,7 +1,7 @@
 """Application preferences, local help, and confirmed storage maintenance."""
 
-from PyQt5.QtCore import QSize, Qt, pyqtSignal
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLineEdit, QPlainTextEdit,
     QPushButton, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
@@ -61,8 +61,8 @@ def _form():
     form = QFormLayout()
     form.setHorizontalSpacing(12)
     form.setVerticalSpacing(8)
-    form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
-    form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     return form
 
 
@@ -81,17 +81,6 @@ def _field_label(text):
     caption = label(text, "caption")
     caption.setFixedWidth(120)
     return caption
-
-
-def _placeholder(text):
-    button = _button("即将推出" if text == "后续开发" else text)
-    if text == "后续开发":
-        button.setProperty("role", "comingSoon")
-        button.setFixedHeight(TOKENS["badge_height"])
-        button.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-    button.setEnabled(False)
-    button.setToolTip("后续开发")
-    return button
 
 
 def _byte_text(size):
@@ -117,7 +106,7 @@ class CleanupDialog(QDialog):
         files = QPlainTextEdit()
         files.setAccessibleName("将要清理的文件")
         files.setReadOnly(True)
-        files.setLineWrapMode(QPlainTextEdit.NoWrap)
+        files.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         files.setPlainText("\n".join(f"{item['bytes']:,} 字节    {item['path']}" for item in items))
         box.addWidget(files, 1)
         buttons = QHBoxLayout()
@@ -129,7 +118,7 @@ class CleanupDialog(QDialog):
         self.confirm.setDefault(False)
         buttons.addWidget(self.confirm)
         box.addLayout(buttons)
-        cancel.setFocus(Qt.OtherFocusReason)
+        cancel.setFocus(Qt.FocusReason.OtherFocusReason)
 
 
 class StorageCard(QWidget):
@@ -148,12 +137,9 @@ class StorageCard(QWidget):
         self.directory = QLineEdit()
         self.directory.setReadOnly(True)
         self.directory.setAccessibleName(f"{title}目录")
-        self.directory.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.directory.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         directory_row.addWidget(self.directory, 1)
-        location = _placeholder("选择位置")
-        location.setToolTip("当前版本使用固定目录，位置迁移后续开发。")
-        directory_row.addWidget(location)
-        form.addRow(_field_label("目录"), directory_widget)
+        form.addRow(_field_label("固定目录"), directory_widget)
 
         self.limit = _spin(10, 4769, f"{title}容量上限", " MiB")
         form.addRow(_field_label("容量上限"), self.limit)
@@ -167,7 +153,7 @@ class StorageCard(QWidget):
         action_row.addStretch()
         form.addRow(_field_label("当前占用"), action_row)
         self.usage = label(role="caption", wrap=True)
-        self.usage.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.usage.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self.usage)
         self.usage.hide()
 
@@ -223,9 +209,9 @@ class SettingsPage(QWidget):
         box.setSpacing(8)
         self.tabs, self.sections = _segments(SECTIONS, self.select_section, SECTION_ICONS)
         self.tabs.setFixedHeight(TOKENS["toolbar_height"])
-        box.addWidget(self.tabs, 0, Qt.AlignLeft)
+        box.addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignLeft)
         self.pages = QStackedWidget()
-        self.pages.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.pages.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self._screens = {
             "appearance": self._appearance(), "performance": self._performance(),
             "storage": self._storage(), "about": self._about(),
@@ -236,7 +222,7 @@ class SettingsPage(QWidget):
 
         footer = QHBoxLayout()
         self.feedback = label(role="caption", wrap=True)
-        self.feedback.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.feedback.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footer.addWidget(self.feedback, 1)
         self.save_button = _button("保存设置", self._save, "primary")
         footer.addWidget(self.save_button)
@@ -253,7 +239,7 @@ class SettingsPage(QWidget):
         themes, self.theme_choices = _segments(
             {"dark": "深色", "light": "浅色"}, self.theme_requested.emit
         )
-        themes.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        themes.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         for button in self.theme_choices.values():
             button.setProperty("role", "themeChoice")
             button.setAccessibleName(button.text() + "主题")
@@ -261,7 +247,6 @@ class SettingsPage(QWidget):
         current = QApplication.instance().property("meteorcraftTheme") or "dark"
         self.theme_choices[current].setChecked(True)
         form.addRow(_field_label("主题"), themes)
-        form.addRow(_field_label("界面字体调整"), _placeholder("后续开发"))
         box.addLayout(form)
         space.addWidget(card)
         space.addStretch()
@@ -283,7 +268,7 @@ class SettingsPage(QWidget):
         self.effective.setToolTip("当前已保存设置在现有资源下的并行上限")
         form.addRow(_field_label("当前并行上限"), self.effective)
         box.addLayout(form)
-        box.addWidget(label("影响底图准备、采样等支持并行的步骤，实际并发受可用资源限制。"
+        box.addWidget(label("限制底图匹配、采样等步骤各自的并发数。不同步骤可同时运行，实际并发受可用资源限制。"
                             "同时使用 Photoshop 时可选省资源。", "caption", wrap=True))
         space.addWidget(card)
         card, box = _card("设备与资源")
@@ -322,7 +307,7 @@ class SettingsPage(QWidget):
         card, box = _card("关于 MeteorCraft")
         box.addWidget(label("作者 门涯 · 愿每一道划过夜空的微光都被妥善留存。", wrap=True))
         box.addWidget(label(f"版本 {__version__}"))
-        box.addWidget(label("星空全景拼接与流星合成", "caption"))
+        box.addWidget(label("星空全景拼接、Hα 叠加与流星合成", "caption", wrap=True))
         actions = QHBoxLayout()
         self.notices_button = _button("第三方声明", self.notices_requested.emit)
         actions.addWidget(self.notices_button)
@@ -335,7 +320,8 @@ class SettingsPage(QWidget):
 
         card, box = _card("使用帮助")
         for title, detail in (
-            ("准备素材与底图", "导入 8／16 位 RGB TIFF，确认底图或流星用途。底图照片可直接选择接片类型并检查构图。"),
+            ("准备素材与底图", "导入 8／16 位 RGB TIFF，确认底图或流星用途。选择接片类型，生成预览并检查构图。"),
+            ("Hα 对齐与叠加", "导入 8／16 位灰度或 RGB TIFF，选择「Hα 照片」。采用底图后，在「Hα 对齐与叠加」中检查星点配准和星云叠加效果。采用结果后可与流星一起导出。"),
             ("流星处理与导出", "只需全景时可直接导出。合成流星时先采用底图，再检测、检查候选，最后检查范围与正式导出。"),
             ("保存工程", "工程与预览、构图、遮罩等配套数据统一保存在单个 .mcproj 文件中，移动或备份只需保留该文件；原片保留在原位置。"),
         ):

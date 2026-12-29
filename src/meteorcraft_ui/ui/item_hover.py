@@ -1,8 +1,8 @@
 """Pointer feedback for popup choices, review lists and scroll handles."""
-from PyQt5 import sip
-from PyQt5.QtCore import QEvent, QModelIndex, QObject, QPersistentModelIndex, Qt
-from PyQt5.QtGui import QColor, QCursor, QPainter, QPixmap
-from PyQt5.QtWidgets import (
+from PyQt6 import sip
+from PyQt6.QtCore import QEvent, QModelIndex, QObject, QPersistentModelIndex, Qt
+from PyQt6.QtGui import QColor, QCursor, QPainter, QPixmap
+from PyQt6.QtWidgets import (
     QAbstractItemView, QAbstractScrollArea, QComboBox, QMenu, QScrollBar, QStyle, QStyledItemDelegate,
     QStyleOptionMenuItem, QStyleOptionSlider, QStyleOptionViewItem, QTreeWidget,
 )
@@ -65,7 +65,7 @@ class IndexHover(QObject):
         self.view = view
         self.popup = popup
         self.pointer = False
-        self.rows = isinstance(view, QTreeWidget) and view.selectionBehavior() == QAbstractItemView.SelectRows
+        self.rows = isinstance(view, QTreeWidget) and view.selectionBehavior() == QAbstractItemView.SelectionBehavior.SelectRows
         self.levels = _HoverLevels(self, self._update)
         view.setMouseTracking(True)
         view.viewport().installEventFilter(self)
@@ -90,7 +90,7 @@ class IndexHover(QObject):
             self.levels.start_at(self._key(self.view.currentIndex()))
         self.pointer = True
         index = self.view.indexAt(pos)
-        self.levels.move(self._key(index) if index.flags() & Qt.ItemIsEnabled else None)
+        self.levels.move(self._key(index) if index.flags() & Qt.ItemFlag.ItemIsEnabled else None)
 
     def _scroll(self):
         if not sip.isdeleted(self.view) and self.pointer:
@@ -102,17 +102,17 @@ class IndexHover(QObject):
 
     def eventFilter(self, widget, event):
         kind = event.type()
-        if kind == QEvent.Hide or (self.popup and kind == QEvent.KeyPress):
+        if kind == QEvent.Type.Hide or (self.popup and kind == QEvent.Type.KeyPress):
             self.pointer = False
             self.levels.reset()
-            if kind == QEvent.KeyPress:
+            if kind == QEvent.Type.KeyPress:
                 self.view.viewport().update()
-        elif kind in (QEvent.MouseMove, QEvent.HoverMove, QEvent.HoverEnter, QEvent.Leave, QEvent.HoverLeave):
+        elif kind in (QEvent.Type.MouseMove, QEvent.Type.HoverMove, QEvent.Type.HoverEnter, QEvent.Type.Leave, QEvent.Type.HoverLeave):
             if widget is not self.view.viewport():
                 return False
-            if kind in (QEvent.MouseMove, QEvent.HoverMove, QEvent.HoverEnter):
-                self._point(event.pos())
-            elif kind in (QEvent.Leave, QEvent.HoverLeave):
+            if kind in (QEvent.Type.MouseMove, QEvent.Type.HoverMove, QEvent.Type.HoverEnter):
+                self._point(event.position().toPoint())
+            elif kind in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
                 self.levels.move(None)
         return False
 
@@ -148,19 +148,19 @@ class _ChoiceDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index):
         popup = self.hover.popup
-        if popup and not self.hover.pointer or not option.state & QStyle.State_Enabled:
+        if popup and not self.hover.pointer or not option.state & QStyle.StateFlag.State_Enabled:
             self.original.paint(painter, option, index)
             return
-        if not popup and option.state & QStyle.State_Selected:
+        if not popup and option.state & QStyle.StateFlag.State_Selected:
             selected = QStyleOptionViewItem(option)
-            selected.state &= ~QStyle.State_MouseOver
+            selected.state &= ~QStyle.StateFlag.State_MouseOver
             self.original.paint(painter, selected, index)
             return
         def draw(target, active):
             state = QStyleOptionViewItem(option)
-            flags = QStyle.State_MouseOver
+            flags = QStyle.StateFlag.State_MouseOver
             if popup:
-                flags |= QStyle.State_Selected
+                flags |= QStyle.StateFlag.State_Selected
             state.state &= ~flags
             if active:
                 state.state |= flags
@@ -186,7 +186,7 @@ class HoverMenu(QMenu):
             self.levels.start_at(self.activeAction())
             self.pointer = True
         super().mouseMoveEvent(event)
-        action = self.actionAt(event.pos())
+        action = self.actionAt(event.position().toPoint())
         self.levels.move(action if action and action.isEnabled() and not action.isSeparator() else None)
 
     def leaveEvent(self, event):
@@ -217,10 +217,10 @@ class HoverMenu(QMenu):
             self.initStyleOption(option, action)
             option.rect = rect
             def draw(target, active):
-                option.state &= ~QStyle.State_Selected
+                option.state &= ~QStyle.StateFlag.State_Selected
                 if active:
-                    option.state |= QStyle.State_Selected
-                self.style().drawControl(QStyle.CE_MenuItem, option, target, self)
+                    option.state |= QStyle.StateFlag.State_Selected
+                self.style().drawControl(QStyle.ControlElement.CE_MenuItem, option, target, self)
 
             painter.fillRect(rect, QColor(TOKENS["surface_1"]))
             _draw_states(painter, rect, self, spring.value, draw)
@@ -232,7 +232,7 @@ class _ScrollHover(QObject):
         self.bar = bar
         self.pos = None
         self.fade = SpringValue(self, lambda _: bar.update(), settle_ms=HOVER_SETTLE_MS)
-        bar.setAttribute(Qt.WA_Hover)
+        bar.setAttribute(Qt.WidgetAttribute.WA_Hover)
         bar.installEventFilter(self)
         bar.valueChanged.connect(self._target)
         bar.rangeChanged.connect(self._target)
@@ -244,31 +244,31 @@ class _ScrollHover(QObject):
 
     def _target(self):
         inside = (self.pos is not None and self.bar.isEnabled() and self.bar.style().hitTestComplexControl(
-            QStyle.CC_ScrollBar, self._option(), self.pos, self.bar) == QStyle.SC_ScrollBarSlider)
+            QStyle.ComplexControl.CC_ScrollBar, self._option(), self.pos, self.bar) == QStyle.SubControl.SC_ScrollBarSlider)
         if self.fade.target != float(inside):
             self.fade.move_to(float(inside))
 
     def eventFilter(self, bar, event):
         kind = event.type()
-        if kind in (QEvent.HoverEnter, QEvent.HoverMove, QEvent.MouseMove):
-            self.pos = event.pos()
+        if kind in (QEvent.Type.HoverEnter, QEvent.Type.HoverMove, QEvent.Type.MouseMove):
+            self.pos = event.position().toPoint()
             self._target()
-        elif kind in (QEvent.HoverLeave, QEvent.Leave, QEvent.EnabledChange):
+        elif kind in (QEvent.Type.HoverLeave, QEvent.Type.Leave, QEvent.Type.EnabledChange):
             self.pos = None
             self._target()
-        elif kind == QEvent.Hide:
+        elif kind == QEvent.Type.Hide:
             self.pos = None
             self.fade.snap(0)
-        elif kind == QEvent.Paint and self.fade.value != self.fade.target:
+        elif kind == QEvent.Type.Paint and self.fade.value != self.fade.target:
             option = self._option()
-            rect = bar.style().subControlRect(QStyle.CC_ScrollBar, option, QStyle.SC_ScrollBarSlider, bar)
+            rect = bar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option, QStyle.SubControl.SC_ScrollBarSlider, bar)
             # All other subcontrols in the themed scrollbar are transparent.
             idle, active = (QColor(*map(int, TOKENS[token][5:-1].split(","))) for token in
                             ("scroll_handle", "scroll_handle_hover"))
             idle.setAlpha(round(idle.alpha() + (active.alpha() - idle.alpha()) * self.fade.value))
             painter = QPainter(bar)
-            painter.setRenderHint(QPainter.Antialiasing)
-            painter.setPen(Qt.NoPen)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(idle)
             painter.drawRoundedRect(rect, 4, 4)
             return True
@@ -289,7 +289,7 @@ class _ItemInstaller(QObject):
         widget.destroyed.connect(lambda _=None: self.controllers.pop(key, None))
 
     def eventFilter(self, widget, event):
-        if event.type() != QEvent.Show:
+        if event.type() != QEvent.Type.Show:
             return False
         if isinstance(widget, QScrollBar) and not hasattr(widget, "_handle_hover"):
             owner = widget

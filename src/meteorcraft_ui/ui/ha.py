@@ -4,13 +4,13 @@ from copy import deepcopy
 from math import isfinite
 from pathlib import Path
 
-from PyQt5.QtCore import (
+from PyQt6.QtCore import (
     QElapsedTimer, QEvent, QLineF, QRectF, Qt, QSignalBlocker, QThreadPool, QTimer, pyqtSignal, pyqtSlot,
 )
-from PyQt5.QtGui import QColor, QKeySequence, QPainter, QPen, QPixmap
-from PyQt5.QtWidgets import (
+from PyQt6.QtGui import QColor, QKeySequence, QShortcut, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
-    QPushButton, QSizePolicy, QShortcut, QSlider, QSpinBox, QStackedWidget,
+    QPushButton, QSizePolicy, QSlider, QSpinBox, QStackedWidget,
     QVBoxLayout, QWidget,
 )
 
@@ -133,7 +133,7 @@ class _PreviewStatus(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFixedHeight(30)
         self.message = label(role="caption")
         self.message.setStyleSheet(f"color: {TOKENS['canvas_outline']};")
@@ -210,7 +210,7 @@ class _PreviewStatus(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         background = QColor(TOKENS["canvas_checker"]).lighter(170)
         background.setAlpha(232)
         border = QColor(TOKENS["canvas_outline"])
@@ -222,16 +222,16 @@ class _PreviewStatus(QWidget):
 
         y = self.height() / 2
         if self._state == "loading":
-            painter.setBrush(Qt.NoBrush)
-            painter.setPen(QPen(QColor(TOKENS["canvas_run"]), 1.8, Qt.SolidLine, Qt.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(TOKENS["canvas_run"]), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             angle = -int(self._clock.elapsed() % 1000 * 5760 / 1000) if self._spinner.isActive() else 90 * 16
             painter.drawArc(QRectF(10, y - 6, 12, 12), angle, 105 * 16)
         elif self._state == "done":
-            painter.setPen(QPen(QColor(TOKENS["canvas_outline"]), 1.8, Qt.SolidLine, Qt.RoundCap))
+            painter.setPen(QPen(QColor(TOKENS["canvas_outline"]), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawLine(QLineF(11, y, 14.5, y + 3.5))
             painter.drawLine(QLineF(14.5, y + 3.5, 21, y - 3.5))
         else:
-            painter.setPen(Qt.NoPen)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(TOKENS["canvas_run"]))
             painter.drawEllipse(QRectF(13, y - 3, 6, 6))
 
@@ -458,7 +458,7 @@ class HaPage(QWidget):
         self.image.point_selected.connect(self._canvas_point)
         self.image.compare_toggled.connect(self._compare_base)
         self.canvas_stack = QStackedWidget()
-        self.canvas_stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.canvas_stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.canvas_stack.addWidget(self.image)
         self.empty_canvas = CanvasEmptyState("ha", PANORAMA_HINT)
         self.canvas_hint = self.empty_canvas.hint
@@ -474,19 +474,19 @@ class HaPage(QWidget):
         self.preview_status = _PreviewStatus()
         floating = QVBoxLayout()
         floating.setContentsMargins(0, 12, 0, 0)
-        floating.addWidget(self.preview_status, 0, Qt.AlignTop | Qt.AlignHCenter)
+        floating.addWidget(self.preview_status, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         floating.addStretch()
         layers.addLayout(floating, 0, 0)
         canvas.body.addWidget(area, 1)
         for key, action in (("0", self.image.fit_image), ("1", self.image.original_pixels),
                             ("F", self.toggle_canvas)):
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(action)
 
         self.inspector = self._inspector()
         expand = QShortcut(QKeySequence("F"), self.inspector)
-        expand.setContext(Qt.WidgetWithChildrenShortcut)
+        expand.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         expand.activated.connect(self.toggle_canvas)
 
     def toggle_canvas(self):
@@ -494,7 +494,7 @@ class HaPage(QWidget):
         self.toolbar.setVisible(not self.expanded)
         self._refresh_controls()
         self.expanded_changed.emit(self.expanded)
-        self.setFocus(Qt.OtherFocusReason)
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _inspector(self):
         panel = QWidget()
@@ -537,13 +537,13 @@ class HaPage(QWidget):
         self.blink_button = self._button("原像素闪烁", self._blink)
         box.addWidget(self.blink_button)
         self.detail_label = label("选择一张 Hα 素材查看配准和覆盖。", "caption", wrap=True)
-        self.detail_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.detail_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self.detail_label)
 
         card, box = detail_group("Hα 星云融合")
         groups.addWidget(card)
         form = QFormLayout()
-        form.setRowWrapPolicy(QFormLayout.WrapAllRows)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.strength = self._percent(form, "星云强度", lambda v: self._set_setting("strength", v))
         self.protection = self._percent(form, "底图星点保护", lambda v: self._set_setting("protection", v))
         self.overlap = QComboBox()
@@ -559,7 +559,7 @@ class HaPage(QWidget):
         self.separation_row = QWidget()
         separation_form = QFormLayout(self.separation_row)
         separation_form.setContentsMargins(0, 0, 0, 0)
-        separation_form.setRowWrapPolicy(QFormLayout.WrapAllRows)
+        separation_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.separation_label = ResetLabel("背景分离")
         self.separation = self._percent(separation_form, self.separation_label, self._set_separation)
         self.separation_label.reset_requested.connect(lambda: self.separation.setValue(50))
@@ -612,7 +612,7 @@ class HaPage(QWidget):
         control.setRange(0, 100)
         control.setSuffix(" %")
         control.valueChanged.connect(on_change)
-        slider = QSlider(Qt.Horizontal)
+        slider = QSlider(Qt.Orientation.Horizontal)
         slider.setProperty("role", "panoramaParameter")
         slider.setAccessibleName(title if isinstance(title, str) else title.text())
         slider.setRange(0, 100)
@@ -664,7 +664,7 @@ class HaPage(QWidget):
         if self.busy or index == self._photo_index or not 0 <= index < len(self._state["layers"]):
             return
         self._photo_index = index
-        self.image.setFocus(Qt.OtherFocusReason)
+        self.image.setFocus(Qt.FocusReason.OtherFocusReason)
         self._photo_changed()
         highlight(self.stepper.filename)
 
@@ -1014,7 +1014,7 @@ class HaPage(QWidget):
         self._set_include(self._current_layer(), checked)
 
     def _strip_include(self, item):
-        self._set_include(self._state["layers"][self.strip.row(item)], item.checkState() == Qt.Checked)
+        self._set_include(self._state["layers"][self.strip.row(item)], item.checkState() == Qt.CheckState.Checked)
 
     def _set_include(self, layer, checked):
         if layer["include"] == checked:
@@ -1078,7 +1078,7 @@ class HaPage(QWidget):
 
         job = ha_jobs.LivePreview(render, files_dir)
         self._live_cancel = job.cancel
-        job.result.finished.connect(self._live_preview_ready, Qt.QueuedConnection)
+        job.result.finished.connect(self._live_preview_ready, Qt.ConnectionType.QueuedConnection)
         self._live_pool.start(job)
 
     def _cancel_live_preview(self):
@@ -1281,7 +1281,7 @@ class HaPage(QWidget):
                 return ha_jobs.manual_region(base_path, snapshot, kind, point, cancelled)
 
             dialog = ManualPairsDialog(self, *images, snapshot["pairs"] or [], read_region, files_dir=self._files_dir)
-            if dialog.exec_() == QDialog.Accepted:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
                 layer["pairs"] = dialog.pairs
                 self._persist()
                 self._register([layer])
@@ -1307,7 +1307,7 @@ class HaPage(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.EnabledChange and self.isEnabled() and hasattr(self, "_initial_preview_timer"):
+        if event.type() == QEvent.Type.EnabledChange and self.isEnabled() and hasattr(self, "_initial_preview_timer"):
             self._queue_initial_preview()
 
     def _queue_initial_preview(self):
@@ -1380,7 +1380,7 @@ class HaPage(QWidget):
         self._start_job("正在读取工程底图预览…", overview, ready)
 
     def _select_preview(self, view):
-        self.image.setFocus(Qt.OtherFocusReason)
+        self.image.setFocus(Qt.FocusReason.OtherFocusReason)
         self._preview(view)
 
     @staticmethod

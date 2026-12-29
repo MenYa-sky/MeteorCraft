@@ -2,7 +2,7 @@
 from collections import OrderedDict
 from math import floor
 
-from PyQt5 import QtCore, QtGui, QtWidgets, sip
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 
 from meteorcraft_ui.viewport_detail import _RenderThread, _Request, detail_to_item
 
@@ -24,7 +24,7 @@ class _Lens(QtWidgets.QWidget):
         self.image = QtGui.QImage()
         self.source = QtCore.QRectF()
         self.details = None
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.hide()
 
     def paintEvent(self, event):
@@ -32,7 +32,7 @@ class _Lens(QtWidgets.QWidget):
         rect = QtCore.QRectF(self.rect())
         circle = QtGui.QPainterPath()
         circle.addEllipse(rect)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         painter.setClipPath(circle)
         painter.fillRect(rect, QtGui.QColor(18, 18, 18))
         painter.drawImage(rect, self.image, self.source)
@@ -70,17 +70,17 @@ class PressLoupe(QtCore.QObject):
         if self.closed:
             return False
         kind = event.type()
-        if kind == QtCore.QEvent.Hide and (obj is self.view or obj is self.surface):
+        if kind == QtCore.QEvent.Type.Hide and (obj is self.view or obj is self.surface):
             self.release()
         if obj is self.surface:
-            if kind == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
+            if kind == QtCore.QEvent.Type.MouseButtonPress and event.button() == QtCore.Qt.MouseButton.LeftButton:
                 self.held = True
                 self._point(event.pos(), moving=False)
                 return True
-            if kind == QtCore.QEvent.MouseMove and self.held:
+            if kind == QtCore.QEvent.Type.MouseMove and self.held:
                 self._point(event.pos(), moving=True)
                 return True
-            if kind == QtCore.QEvent.MouseButtonRelease and event.button() == QtCore.Qt.LeftButton and self.held:
+            if kind == QtCore.QEvent.Type.MouseButtonRelease and event.button() == QtCore.Qt.MouseButton.LeftButton and self.held:
                 self.release()
                 return True
         return False

@@ -7,9 +7,9 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QDialog
+from PyQt6.QtCore import QCoreApplication, QEvent
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QDialog
 
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.qt_runtime import prepare_qt
@@ -29,6 +29,9 @@ class SnapshotUiTests(unittest.TestCase):
     def setUp(self):
         self.window = MainWindow()
         self.session = Mock()
+        self.session.project = {"sources": [], "meteorcraft_ui": {}}
+        self.session.can_undo = self.session.can_redo = False
+        self.session.material_token = object()
         self.session.path = Path("tests-project.mcproj")
         self.session.dirty = True
         self.session.recovery_revision = None
@@ -44,8 +47,53 @@ class SnapshotUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
+
+    def test_manual_save_during_snapshot_is_deferred_once(self):
+        c = self.controller
+        self.session.recovery_revision = ("same", 10)
+        c.busy = c.recovery.capturing = True
+        with patch.object(c, "save", return_value=True) as save:
+            self.window.save_requested.emit()
+            self.window.save_requested.emit()
+            save.assert_not_called()
+            c.busy = c.recovery.capturing = False
+            c.recovery.finished.emit()
+            c.recovery.finished.emit()
+            save.assert_called_once_with()
+
+    def test_deferred_save_cannot_follow_a_new_revision_or_session(self):
+        c = self.controller
+        with patch.object(c, "save") as save:
+            for other in (("same", 11), ("different", 10), None):
+                self.session.recovery_revision = ("same", 10)
+                c.busy = c.recovery.capturing = True
+                self.window.save_requested.emit()
+                self.session.recovery_revision = other
+                c.busy = c.recovery.capturing = False
+                c.recovery.finished.emit()
+            save.assert_not_called()
+
+    def test_only_current_explicit_preview_resumes_after_snapshot(self):
+        c = self.controller
+        s = c.stitching
+        self.session.recovery_revision = ("session", 7)
+        self.window._current_page = "panorama"
+        with patch.object(s, "_start_preview") as start:
+            for where, changed in (("materials", False), ("panorama", True), ("panorama", False)):
+                c.busy = c.recovery.capturing = True
+                s.view_key = ("photos", "local", "mercator", 0)
+                s.start()
+                s.start()
+                start.assert_not_called()
+                self.window._current_page = where
+                if changed:
+                    s.view_key = ("photos", "local", "equirectangular", 0)
+                c.busy = c.recovery.capturing = False
+                c.recovery.finished.emit()
+                c.recovery.finished.emit()
+            start.assert_called_once_with()
 
     def wait(self, condition):
         for _ in range(200):
@@ -56,12 +104,12 @@ class SnapshotUiTests(unittest.TestCase):
 
     def test_cancel_and_same_active_project_do_not_retire(self):
         self.controller._refresh = Mock()
-        with patch.object(UnsavedChangesDialog, "exec_", return_value=QDialog.Rejected):
+        with patch.object(UnsavedChangesDialog, "exec", return_value=QDialog.DialogCode.Rejected):
             self.controller.return_home()
         self.store.retire.assert_not_called()
         self.session.close.assert_not_called()
 
-        with patch.object(UnsavedChangesDialog, "exec_", return_value=UnsavedChangesDialog.DISCARD):
+        with patch.object(UnsavedChangesDialog, "exec", return_value=UnsavedChangesDialog.DISCARD):
             self.assertTrue(self.controller.open_project(self.session.path))
         self.store.retire.assert_not_called()
 

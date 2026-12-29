@@ -5,6 +5,14 @@ from .astrometry import bound_model
 from .batch_solver import frame_metadata
 from .sky_segment import MODEL
 from .local_matte import restricted_sky
+from .project import save_project
+
+
+def _save_ground_graph(path, graph, *, writer=None):
+    """Publish the held-out observations without modifying the solver input."""
+    edges = [{key: value for key, value in edge.items() if key not in ('train_a', 'train_b')}
+             for edge in graph['edges']]
+    (writer or save_project)(path, dict(graph, edges=edges))
 
 
 def inspect_project(project):

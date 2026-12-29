@@ -9,8 +9,8 @@ from uuid import uuid4
 
 import numpy as np
 import tifffile
-from PyQt5.QtCore import QPointF
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QPointF
+from PyQt6.QtWidgets import QApplication
 
 from meteor_align import auto_target_sky, target_sky
 from meteor_align.display_color import display_pixels, is_linear_srgb

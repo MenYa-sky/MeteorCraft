@@ -3,8 +3,8 @@
 from datetime import date
 from pathlib import Path
 
-from PyQt5.QtCore import Qt, pyqtSignal
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QVBoxLayout,
 )
@@ -57,7 +57,7 @@ class NewProjectDialog(QDialog):
 
         self._error = QLabel()
         self._error.setProperty("role", "error")
-        self._error.setTextFormat(Qt.PlainText)
+        self._error.setTextFormat(Qt.TextFormat.PlainText)
         self._error.setWordWrap(True)
         self._error.hide()
         layout.addWidget(self._error)
@@ -175,7 +175,7 @@ class SolverSettingsDialog(QDialog):
             self._add_field(form, key, name, f"{low}–{high}", value=settings.get(key))
         self.sky_hint = QComboBox()
         self.sky_hint.setEditable(True)
-        self.sky_hint.setInsertPolicy(QComboBox.NoInsert)
+        self.sky_hint.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.sky_hint.setAccessibleName("大致拍摄天区")
         self.sky_hint.addItem(UNKNOWN_SKY)
         self.sky_hint.addItems(REGIONS)
@@ -256,7 +256,7 @@ class SolverSettingsDialog(QDialog):
         self._error.setText(message)
         self._error.show()
         field = self.sky_hint if key == "sky_hint" else self.fields[key]
-        field.setFocus(Qt.OtherFocusReason)
+        field.setFocus(Qt.FocusReason.OtherFocusReason)
         highlight(field, error=True)
 
     def _confirm(self):

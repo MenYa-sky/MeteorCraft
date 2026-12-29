@@ -7,6 +7,7 @@ from contextlib import ExitStack, closing, contextmanager, nullcontext
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
+from functools import lru_cache
 import io
 import json
 import math
@@ -1166,6 +1167,9 @@ def export_size(native_size, options=None):
 
 
 def _composition_parts(composition):
+    from . import native29
+    if native29.native(composition):
+        return native29.parts(composition)
     if not isinstance(composition, bytes):
         raise ValueError('全景构图数据无效，请重新生成预览。')
     lines = composition.splitlines()
@@ -1201,9 +1205,22 @@ def _uses_partitioned(size, wrap):
     return needs_bigtiff(size, 16) and (not wrap or size[0] % 64 == 0)
 
 
+@lru_cache(maxsize=512)
+def _decoded_source_bytes(stamp):
+    """Worst-case spill for job13.install_reader, cached by the signed input."""
+    path = Path(stamp[0])
+    if tuple(signature(path)) != stamp:
+        raise ValueError("拼接原片已变化，请核对底图。")
+    with tifffile.TiffFile(path) as image:
+        page = image.pages[0]
+        if page.dtype == np.uint16 and page.is_memmappable and image.byteorder == ('<' if np.little_endian else '>'):
+            return 0
+        return page.imagewidth * page.imagelength * 3 * 2
+
+
 def export_requirements(composition, native_size, options=None):
     """Estimate peak work and output volume needs, including temporary encodings."""
-    from . import desktop_framing as framing
+    from . import desktop_framing as framing, native29
     raw, spec = framing.unpack(composition)
     _, crop, _, layers, wrap = _composition_parts(composition)
     width, height = export_size(native_size, options)
@@ -1213,19 +1230,26 @@ def export_requirements(composition, native_size, options=None):
     # Allow for remapper ROI rounding on either edge, DEFLATE overhead and TIFF tables.
     layer_pixels = [min(width, math.ceil((w + 8) * scale) + 2)
                     * min(height, math.ceil((h + 8) * scale) + 2) for w, h in layers]
-    work_bytes = 16_000_000 + 9 * sum(layer_pixels) + 10 * pixels + composition_input_bytes(raw)
+    tiled = native29.native(raw)
+    if tiled:
+        # render10 writes one RGBA16 canvas and blends tiles in memory. Even
+        # small exports may spill every decoded source under memory pressure.
+        spill = sum(_decoded_source_bytes(tuple(row)) for row in native29.head(raw)['sources'])
+        work_bytes = 16_000_000 + 10 * pixels + spill
+    else:
+        work_bytes = 16_000_000 + 9 * sum(layer_pixels) + 10 * pixels + composition_input_bytes(raw)
     values = normalize(options)
     if values['format'] == 'jpeg' and max(width, height) > 65500:
         raise ValueError('JPEG 最长边不能超过 65500 像素，请降低导出尺寸或选择 TIFF。')
     # Enblend's image index is signed 32-bit even with a 64-bit TIFF container.
-    if _uses_partitioned((width, height), wrap):
+    if not tiled and _uses_partitioned((width, height), wrap):
         # Low-resolution layers and masks coexist with the full remaps. Allow a
         # scratch copy of the largest layer if its TIFF strips aren't mappable.
         seam_scale = 3200 / max(width, height)
         seam_pixels = math.ceil(width * seam_scale) * math.ceil(height * seam_scale)
         seam_layers = sum(math.ceil(n * seam_scale**2) for n in layer_pixels)
         work_bytes += 8 * max(layer_pixels) + 10 * seam_layers + (len(layers) + 12) * seam_pixels
-    elif pixels >= 2**31:
+    elif not tiled and pixels >= 2**31:
         raise ValueError('所选画布超过当前 Enblend 整幅融合的像素上限，请降低导出尺寸。')
     destination_bytes = (lzw_tiff_bytes((width, height), values['bits'])
                          if values['format'] == 'tiff' else 4_000_000 + 9 * pixels)
@@ -1301,7 +1325,12 @@ def render_export(paths, composition, native_size, options, workdir, destination
         raw, spec = framing.unpack(composition)
         dims = framing.raw_size(spec,size) if spec else size
         wrap = _composition_parts(raw)[-1]
-        if _uses_partitioned(dims, wrap):
+        from . import native29
+        if native29.native(raw):
+            if not spec and tuple(native_size)!=tuple(native29.head(raw)["native"]):
+                raise ValueError("当前画布与原生构图尺寸不一致")
+            tiff = native29.render_file(raw,paths,dims,native.folder,progress,cancelled)
+        elif _uses_partitioned(dims, wrap):
             from .partitioned_panorama import render_partitioned
             tiff = render_partitioned(native.folder, paths, raw, dims, profile, progress,
                                       cancelled, budget=work_bytes)

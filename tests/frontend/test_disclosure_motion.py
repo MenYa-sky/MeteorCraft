@@ -3,9 +3,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QLineEdit
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QLineEdit
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.materials import detail_group
@@ -33,7 +33,7 @@ class DisclosureMotionTests(unittest.TestCase):
         viewport = body.parentWidget()
         expanded_height = body.height()
         expanded_viewport = viewport.height()
-        QTest.keyClick(toggle, Qt.Key_Space)
+        QTest.keyClick(toggle, Qt.Key.Key_Space)
         self.assertTrue(toggle.hasFocus())
         QTest.qWait(50)
         self.assertTrue(body.isVisible())

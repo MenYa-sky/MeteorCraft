@@ -1,8 +1,8 @@
 """Shared viewer widgets for TIFF references and meteor processing."""
 
-from PyQt5.QtCore import QEvent, QRectF, Qt, pyqtSignal
-from PyQt5.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap, QTransform
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QEvent, QRectF, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPixmap, QTransform
+from PyQt6.QtWidgets import (
     QFrame, QGraphicsDropShadowEffect, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel,
     QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -24,11 +24,11 @@ class ImageView(QGraphicsView):
         self.setObjectName("panoramaImage")
         self.setScene(QGraphicsScene(self))
         self.setBackgroundBrush(QColor(TOKENS["canvas"]))
-        self.setRenderHint(QPainter.SmoothPixmapTransform)
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.setMinimumSize(0, 0)
-        self.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self._selectable = selectable
         self._viewport_checker = viewport_checker
         self._press = None
@@ -45,8 +45,8 @@ class ImageView(QGraphicsView):
         self._checker = QBrush(tile)
         self._fit = True
         self._changing_view = False
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._roi = None
         self._region = None
         self._guide = None
@@ -64,10 +64,10 @@ class ImageView(QGraphicsView):
             pixmap = QPixmap.fromImage(image)
             pixmap.setDevicePixelRatio(1.0)
             self._pixmap = self.scene().addPixmap(pixmap)
-            self._pixmap.setTransformationMode(Qt.SmoothTransformation)
+            self._pixmap.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
             bounds = self._pixmap.boundingRect()
             if not self._viewport_checker:
-                checker = self.scene().addRect(bounds, QPen(Qt.NoPen), self._checker)
+                checker = self.scene().addRect(bounds, QPen(Qt.PenStyle.NoPen), self._checker)
                 checker.setZValue(-1)
             self.setSceneRect(bounds)
             if self._fit:
@@ -106,7 +106,7 @@ class ImageView(QGraphicsView):
         pen = QPen(QColor(TOKENS["canvas_accent"]))
         pen.setCosmetic(True)
         painter.setPen(pen)
-        painter.setBrush(Qt.NoBrush)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(keep)
 
     def set_point(self, point, region=None):
@@ -151,12 +151,12 @@ class ImageView(QGraphicsView):
         if self._pixmap is not None and visible:
             size = self._pixmap.boundingRect()
             pen = QPen(QColor(TOKENS["canvas_guide"]))
-            pen.setStyle(Qt.DashLine)
+            pen.setStyle(Qt.PenStyle.DashLine)
             pen.setCosmetic(True)
             self._guide = self.scene().addLine(0, size.center().y(), size.width(), size.center().y(), pen)
 
     def _scrollbars(self, fit):
-        policy = Qt.ScrollBarAlwaysOff if fit else Qt.ScrollBarAsNeeded
+        policy = Qt.ScrollBarPolicy.ScrollBarAlwaysOff if fit else Qt.ScrollBarPolicy.ScrollBarAsNeeded
         self.setHorizontalScrollBarPolicy(policy)
         self.setVerticalScrollBarPolicy(policy)
 
@@ -168,7 +168,7 @@ class ImageView(QGraphicsView):
         try:
             self._scrollbars(fit=True)
             if self._pixmap is not None:
-                self.fitInView(self.sceneRect(), Qt.KeepAspectRatio)
+                self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
                 self._show_zoom()
         finally:
             self._changing_view = False
@@ -239,14 +239,14 @@ class ImageView(QGraphicsView):
         event.accept()
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key_Space and not event.isAutoRepeat():
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
             self.compare_toggled.emit(True)
             event.accept()
         else:
             super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event):
-        if event.key() == Qt.Key_Space and not event.isAutoRepeat():
+        if event.key() == Qt.Key.Key_Space and not event.isAutoRepeat():
             self.compare_toggled.emit(False)
             event.accept()
         else:
@@ -259,24 +259,24 @@ class ImageView(QGraphicsView):
     def set_direction_mode(self, enabled):
         self._direction_enabled = enabled
         self._direction_start = None
-        self.setDragMode(QGraphicsView.NoDrag if enabled else QGraphicsView.ScrollHandDrag)
+        self.setDragMode(QGraphicsView.DragMode.NoDrag if enabled else QGraphicsView.DragMode.ScrollHandDrag)
         if enabled:
-            self.viewport().setCursor(Qt.CrossCursor)
+            self.viewport().setCursor(Qt.CursorShape.CrossCursor)
         else:
             self.viewport().unsetCursor()
 
     def mousePressEvent(self, event):
-        if self._direction_enabled and self._pixmap is not None and event.button() == Qt.LeftButton:
+        if self._direction_enabled and self._pixmap is not None and event.button() == Qt.MouseButton.LeftButton:
             if self._pixmap.boundingRect().contains(self.mapToScene(event.pos())):
                 self._direction_start = event.pos()
             event.accept()
             return
-        if self._selectable and event.button() == Qt.LeftButton:
+        if self._selectable and event.button() == Qt.MouseButton.LeftButton:
             self._press = event.pos()
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._direction_enabled and self._direction_start is not None and event.buttons() & Qt.LeftButton:
+        if self._direction_enabled and self._direction_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
             delta = event.pos() - self._direction_start
             if delta.manhattanLength() >= 5:
                 self._direction_start = event.pos()
@@ -287,7 +287,7 @@ class ImageView(QGraphicsView):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if self._direction_enabled and event.button() == Qt.LeftButton:
+        if self._direction_enabled and event.button() == Qt.MouseButton.LeftButton:
             start, self._direction_start = self._direction_start, None
             if start is not None:
                 delta = event.pos() - start
@@ -386,7 +386,7 @@ class CanvasZoomBar(QFrame):
         floating = QVBoxLayout()
         floating.setContentsMargins(0, 0, 0, 8)
         floating.addStretch()
-        floating.addWidget(self, 0, Qt.AlignHCenter)
+        floating.addWidget(self, 0, Qt.AlignmentFlag.AlignHCenter)
         layers.addLayout(floating, 0, 0)
         self.raise_()
 
@@ -395,7 +395,7 @@ class CanvasZoomBar(QFrame):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.PaletteChange and self.graphicsEffect():
+        if event.type() == QEvent.Type.PaletteChange and self.graphicsEffect():
             self.graphicsEffect().setColor(QColor(TOKENS["float_shadow"]))
 
 
@@ -418,7 +418,7 @@ class PanoramaCanvas(QWidget):
         outer.addWidget(self.image, 1)
         self.tag = label(role="badge")
         self.tag.setParent(self.image.viewport())
-        self.tag.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.tag.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.tag.move(12, 12)
         bottom = frame("panoramaStageBottom")
         row = QHBoxLayout(bottom)
@@ -454,5 +454,5 @@ class ResetLabel(QLabel):
     reset_requested = pyqtSignal()
 
     def mouseDoubleClickEvent(self, event):
-        if event.button() == Qt.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton:
             self.reset_requested.emit()

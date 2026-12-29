@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from meteorcraft_ui.processing import ProcessingController
 from meteorcraft_ui.qt_runtime import prepare_qt
@@ -147,7 +147,7 @@ class ProcessingControllerTests(unittest.TestCase):
         processing = self.harness.processing
         processing.start("meteor_detect")
         self.wait_until(lambda: processing.process is not None and
-                        processing.process.state() == QtCore.QProcess.Running)
+                        processing.process.state() == QtCore.QProcess.ProcessState.Running)
         processing.cancel()
         self.assertTrue(self.harness.busy)
         self.wait_until(lambda: not self.harness.busy)

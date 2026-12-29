@@ -1,6 +1,6 @@
 """Visual tokens and application styling for MeteorCraft."""
 
-from PyQt5.QtGui import QColor, QFont, QFontDatabase, QPalette
+from PyQt6.QtGui import QColor, QFont, QFontDatabase, QPalette
 
 
 _DARK_TOKENS = {
@@ -559,7 +559,6 @@ QTableWidget#taskHistory QHeaderView::section, QTreeWidget#recoveryTree QHeaderV
     border: 0; background: {surface_2}; color: {text_secondary}; padding: 7px 6px;
 }}
 QTableWidget#taskHistory, QFrame#historyPanel {{ background: {bg_base}; }}
-QPushButton[role="comingSoon"]:disabled {{ min-height: 0; background: {surface_2}; color: {text_tertiary}; border: 0; border-radius: 11px; font-size: {font_xs}px; }}
 QTableWidget#taskHistory::item {{ background: {surface_1}; padding-left: 6px; }}
 QTableWidget#taskHistory[keyboardFocus="true"]:focus {{ border: 2px solid {accent_outline}; }}
 QLabel[role="taskBadge"] {{ border-radius: 9px; }}
@@ -631,7 +630,7 @@ def apply_theme(app, mode="dark"):
         app._meteorcraft_motion_filter = ControlMotionInstaller(app)
         app.installEventFilter(app._meteorcraft_motion_filter)
         install_item_hover(app)
-        families = QFontDatabase().families()
+        families = QFontDatabase.families()
         for family in ("Microsoft YaHei UI", "Segoe UI Variable Text", "Segoe UI"):
             if family in families:
                 app.setFont(QFont(family))
@@ -639,24 +638,24 @@ def apply_theme(app, mode="dark"):
 
     palette = app.palette()
     for role, token in (
-        (QPalette.Window, "bg_base"),
-        (QPalette.Base, "input_bg"),
-        (QPalette.AlternateBase, "surface_2"),
-        (QPalette.Button, "button_bg"),
-        (QPalette.WindowText, "text_primary"),
-        (QPalette.Text, "text_primary"),
-        (QPalette.ButtonText, "text_primary"),
-        (QPalette.Highlight, "accent"),
-        (QPalette.HighlightedText, "on_accent"),
-        (QPalette.ToolTipBase, "surface_1"),
-        (QPalette.ToolTipText, "text_primary"),
-        (QPalette.PlaceholderText, "text_tertiary"),
-        (QPalette.Link, "st_run"),
-        (QPalette.LinkVisited, "st_rev"),
+        (QPalette.ColorRole.Window, "bg_base"),
+        (QPalette.ColorRole.Base, "input_bg"),
+        (QPalette.ColorRole.AlternateBase, "surface_2"),
+        (QPalette.ColorRole.Button, "button_bg"),
+        (QPalette.ColorRole.WindowText, "text_primary"),
+        (QPalette.ColorRole.Text, "text_primary"),
+        (QPalette.ColorRole.ButtonText, "text_primary"),
+        (QPalette.ColorRole.Highlight, "accent"),
+        (QPalette.ColorRole.HighlightedText, "on_accent"),
+        (QPalette.ColorRole.ToolTipBase, "surface_1"),
+        (QPalette.ColorRole.ToolTipText, "text_primary"),
+        (QPalette.ColorRole.PlaceholderText, "text_tertiary"),
+        (QPalette.ColorRole.Link, "st_run"),
+        (QPalette.ColorRole.LinkVisited, "st_rev"),
     ):
         palette.setColor(role, QColor(TOKENS[token]))
-    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-        palette.setColor(QPalette.Disabled, role, QColor(TOKENS["text_tertiary"]))
+    for role in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(TOKENS["text_tertiary"]))
     app.setPalette(palette)
     app.setStyleSheet(STYLE.format(
         purpose_content=TOKENS["toolbar_height"] - 8, nav_content=TOKENS["toolbar_height"] - 4,

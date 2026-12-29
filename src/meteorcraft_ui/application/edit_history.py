@@ -68,7 +68,7 @@ class EditHistory:
         source, destination = (self.future, self.past) if redo else (self.past, self.future)
         if not source:
             return False
-        reference, changes, _ = source[-1]
+        reference, changes, imported = source[-1]
         documents = deepcopy([active.original, active.loaded])
         if reference != reference_key(active.loaded):
             raise ValueError("工程底图已更换，无法恢复旧底图上的编辑。")
@@ -89,7 +89,10 @@ class EditHistory:
         except (TypeError, IndexError, KeyError) as error:
             raise ValueError("工程数据已变化，无法恢复这项编辑。") from error
         active.original, active.loaded = documents
-        destination.append(source.pop())
+        # A verified relocation changes the file paths in the reference itself.
+        # The reverse edit must check the reference on the side we just reached.
+        source.pop()
+        destination.append((reference_key(active.loaded), changes, imported))
         return True
 
 

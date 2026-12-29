@@ -1,10 +1,10 @@
 """Desktop panorama preview and its current action."""
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from ..application.panorama import PROJECTION_LABELS
 from .materials import detail_group
 from .motion import highlight, reveal
-from .panorama import ImageView
+from .zoom28 import PreviewImageView
 from .theme import TOKENS
 from .widgets import CanvasEmptyState, CanvasStage, frame, label, scroll_area, set_action_height
 from .workflow_motion import EmptyPreviewExit
@@ -14,12 +14,12 @@ class PanoramaChoice(QtWidgets.QComboBox):
     def __init__(self):
         super().__init__()
         self.setProperty("panoramaChoice", True)
-        self.setSizePolicy(QtWidgets.QSizePolicy.Ignored, self.sizePolicy().verticalPolicy())
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Ignored, self.sizePolicy().verticalPolicy())
 
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QtGui.QPainter(self)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         painter.setPen(QtGui.QPen(QtGui.QColor(TOKENS["text_secondary" if self.isEnabled() else "text_tertiary"]), 1.5))
         x, y = self.width() - 14, self.height() // 2
         painter.drawPolyline(QtGui.QPolygon([QtCore.QPoint(x - 4, y - 2), QtCore.QPoint(x, y + 2),
@@ -28,14 +28,14 @@ class PanoramaChoice(QtWidgets.QComboBox):
 
 class _LocalAngleSlider(QtWidgets.QSlider):
     def mouseDoubleClickEvent(self, event):
-        if event.button() == QtCore.Qt.LeftButton:
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
             self.setValue(0)
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
 
 
-class PanoramaPreviewView(ImageView):
+class PanoramaPreviewView(PreviewImageView):
     """Keep the display raster matched to the viewport's physical pixels."""
     image_replaced = QtCore.pyqtSignal()
     first_preview = QtCore.pyqtSignal()
@@ -52,9 +52,17 @@ class PanoramaPreviewView(ImageView):
         empty.addWidget(self.empty_state)
         self.empty_exit = EmptyPreviewExit(self.viewport(), self.empty_state)
 
+    def drawBackground(self, painter, rect):
+        if self._pixmap is None:
+            # Match the rounded empty state, including the four exposed corners.
+            painter.fillRect(rect, QtGui.QColor(TOKENS["stage_bg"]))
+            return
+        super().drawBackground(painter, rect)
+
     def set_image(self, image, frame_scale=1.):
         leaving_empty = self.empty_exit.prepare(image is not None and not image.isNull())
         self.image_replaced.emit()
+        self._source_size = ()
         self._source_image = image
         self.frame_angle = 0.
         self.frame_scale = frame_scale
@@ -93,13 +101,14 @@ class PanoramaPreviewView(ImageView):
             self._pixmap.setTransform(transform)
 
     def fit_image(self):
+        self._sequence = None
         image = self._source_image
         if image is not None and self._pixmap is not None and not self._changing_view:
             self._scrollbars(fit=True)
             viewport = self.viewport().size() - QtCore.QSize(4, 4)
-            size = image.size().scaled(viewport * self.devicePixelRatioF(), QtCore.Qt.KeepAspectRatio)
+            size = image.size().scaled(viewport * self.devicePixelRatioF(), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
             if not size.isEmpty() and size != self._pixmap.pixmap().size():
-                raster = image.scaled(size, QtCore.Qt.IgnoreAspectRatio, QtCore.Qt.SmoothTransformation)
+                raster = image.scaled(size, QtCore.Qt.AspectRatioMode.IgnoreAspectRatio, QtCore.Qt.TransformationMode.SmoothTransformation)
                 pixmap = QtGui.QPixmap.fromImage(raster)
                 pixmap.setDevicePixelRatio(1)
                 self._pixmap.setPixmap(pixmap)
@@ -109,7 +118,7 @@ class PanoramaPreviewView(ImageView):
             self._fit = True
             self._changing_view = True
             try:
-                self.fitInView(self.sceneRect(), QtCore.Qt.KeepAspectRatio)
+                self.fitInView(self.sceneRect(), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
                 self._show_zoom()
             finally:
                 self._changing_view = False
@@ -124,15 +133,58 @@ class PanoramaPreviewView(ImageView):
         if self._fit and self._pixmap is not None:
             QtCore.QTimer.singleShot(0, self._refit_if_shown)
 
-    def zoom(self, factor):
-        if self._fit and self._source_image is not None and self._pixmap is not None:
-            self._pixmap.setPixmap(QtGui.QPixmap.fromImage(self._source_image))
-            self.frame_rotation(self.frame_angle)
-        super().zoom(factor)
+    def _preview_scale(self):
+        if self._source_size and self._source_image is not None:
+            return self._source_image.width() / self._source_size[0]
+        return 1.
 
-    def resizeEvent(self, event):
-        self._fit = True
-        super().resizeEvent(event)
+    def _restore_raster(self):
+        if self._fit and self._source_image is not None and self._pixmap is not None:
+            pixmap = QtGui.QPixmap.fromImage(self._source_image)
+            pixmap.setDevicePixelRatio(1.)
+            self._pixmap.setPixmap(pixmap)
+            self.frame_rotation(self.frame_angle)
+
+    def _button_zoom(self, zoom):
+        # Toolbar changes have no anchor in the image. Qt's cursor anchor may
+        # still refer to the preceding project until the next real mouse move.
+        if self._pixmap is None:
+            return
+        before = self.sceneRect().center() if self._fit else self.mapToScene(self.viewport().rect()).boundingRect().center()
+        old = self.transformationAnchor()
+        self.setTransformationAnchor(QtWidgets.QGraphicsView.ViewportAnchor.NoAnchor)
+        try:
+            self._restore_raster()
+            zoom()
+            if self._fit:
+                self.fit_image()
+            else:
+                self.centerOn(before)
+                pt = self.viewportTransform().map(before)
+                for bar, delta in ((self.horizontalScrollBar(), pt.x()-self.viewport().width()/2),
+                                   (self.verticalScrollBar(), pt.y()-self.viewport().height()/2)):
+                    bar.setValue(round(bar.value()+delta))
+        finally:
+            self.setTransformationAnchor(old)
+
+    def original_pixels(self):
+        self._button_zoom(super().original_pixels)
+
+    def zoom(self, factor):
+        base = super().zoom
+        self._button_zoom(lambda: base(factor))
+
+    def wheelEvent(self, event):
+        if self._pixmap is None or not event.angleDelta().y():
+            return super().wheelEvent(event)
+        pos = QtCore.QPointF(event.position())
+        bars = self.horizontalScrollBar(), self.verticalScrollBar()
+        if not self._sequence or self._sequence[0] != self._wheel_state(pos, bars):
+            self._from_fit = self._fit
+        self._restore_raster()
+        super().wheelEvent(event)
+        if self._fit or (self._from_fit and self._sequence and self._sequence[3] == 0):
+            self.fit_image()
 
 
 class _PreviewSignals(QtCore.QObject):
@@ -160,7 +212,7 @@ class _ExternalPreview(QtCore.QRunnable):
             pixels = base_preview(self.record, None, self.cancel.is_set)
             if signature(path) != expected:
                 raise ValueError("读取期间外部底图已变化。")
-            fmt = QtGui.QImage.Format_RGBA8888 if pixels.shape[2] == 4 else QtGui.QImage.Format_RGB888
+            fmt = QtGui.QImage.Format.Format_RGBA8888 if pixels.shape[2] == 4 else QtGui.QImage.Format.Format_RGB888
             image = QtGui.QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0], fmt).copy()
         except Exception as exc:
             error = str(exc)
@@ -182,6 +234,7 @@ class PanoramaPreparation(QtCore.QObject):
         toolbar.setContentsMargins(0, 0, 0, 0)
         self.status = label("照片拼接 · 底图预览", "caption")
         toolbar.addWidget(self.status)
+        from .panorama import CanvasZoomBar
         toolbar.addStretch()
         layout.addWidget(self.toolbar)
         canvas = CanvasStage()
@@ -199,6 +252,10 @@ class PanoramaPreparation(QtCore.QObject):
             view.first_preview.connect(lambda pane=view: reveal(self.status) if pane.isVisible() else None)
         self.preview_stack.addWidget(self.view)
         self.preview_stack.addWidget(self.external_view)
+        self.zoom = CanvasZoomBar(self.view, QtWidgets.QGridLayout())
+        self.zoom.scale.setMinimumWidth(self.zoom.scale.fontMetrics().horizontalAdvance("1000%")+4)
+        toolbar.insertWidget(1,self.zoom)
+        self.preview_stack.currentChanged.connect(lambda i: self.zoom.setVisible(i==0))
         self._external_key = None
         self._project_path = None
         self._external_job = None
@@ -212,7 +269,7 @@ class PanoramaPreparation(QtCore.QObject):
         shadow.setOffset(0, 3)
         shadow.setColor(QtGui.QColor(TOKENS["float_shadow"]))
         self.canvas_tools_bar.setGraphicsEffect(shadow)
-        self.canvas_tools = tools = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.LeftToRight, self.canvas_tools_bar)
+        self.canvas_tools = tools = QtWidgets.QBoxLayout(QtWidgets.QBoxLayout.Direction.LeftToRight, self.canvas_tools_bar)
         tools.setContentsMargins(10, 4, 10, 4)
         tools.setSpacing(12)
         tools.addWidget(self.detail_toggle)
@@ -224,7 +281,7 @@ class PanoramaPreparation(QtCore.QObject):
         floating = QtWidgets.QVBoxLayout()
         floating.setContentsMargins(10, 0, 10, 8)
         floating.addStretch()
-        floating.addWidget(self.canvas_tools_bar, 0, QtCore.Qt.AlignLeft)
+        floating.addWidget(self.canvas_tools_bar, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
         layers.addLayout(floating, 0, 0)
         self.canvas_tools_bar.raise_()
         canvas.body.addWidget(area, 1)
@@ -267,7 +324,7 @@ class PanoramaPreparation(QtCore.QObject):
         wrap_degrees = label("0°", "numeric")
         wrap_row.addWidget(wrap_degrees)
         wrap_layout.addLayout(wrap_row)
-        self.wrap_slider = _LocalAngleSlider(QtCore.Qt.Horizontal)
+        self.wrap_slider = _LocalAngleSlider(QtCore.Qt.Orientation.Horizontal)
         self.wrap_slider.setProperty("role", "panoramaParameter")
         self.wrap_slider.setAccessibleName("水平展开起点")
         self.wrap_slider.setToolTip("双击滑块将该项归零")
@@ -285,7 +342,7 @@ class PanoramaPreparation(QtCore.QObject):
             row.addStretch()
             row.addWidget(value)
             local_layout.addLayout(row)
-            slider = _LocalAngleSlider(QtCore.Qt.Horizontal)
+            slider = _LocalAngleSlider(QtCore.Qt.Orientation.Horizontal)
             slider.setProperty("role", "panoramaParameter")
             slider.setAccessibleName(title)
             slider.setToolTip("双击滑块将该项归零")
@@ -297,7 +354,7 @@ class PanoramaPreparation(QtCore.QObject):
         local_layout.addWidget(self.reset_local)
         self.rotation = QtWidgets.QDoubleSpinBox()
         self.rotation.setProperty("role", "numeric")
-        self.rotation.setButtonSymbols(QtWidgets.QAbstractSpinBox.NoButtons)
+        self.rotation.setButtonSymbols(QtWidgets.QAbstractSpinBox.ButtonSymbols.NoButtons)
         self.rotation.setRange(-180, 180)
         self.rotation.setDecimals(1)
         self.rotation.setSuffix("°")
@@ -307,7 +364,7 @@ class PanoramaPreparation(QtCore.QObject):
         self.rotation_card, rotation_layout = detail_group("构图旋转")
         options.addWidget(self.rotation_card)
         self.rotation_card.hide()
-        self.rotation_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.rotation_slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self.rotation_slider.setProperty("role", "panoramaParameter")
         self.rotation_slider.setRange(-1800, 1800)
         self.rotation_slider.setSingleStep(1)

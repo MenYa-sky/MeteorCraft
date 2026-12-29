@@ -1,7 +1,7 @@
 """Explicit color working copies; source records and source files stay intact."""
 from pathlib import Path
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 
 class ColorCopyThread(QtCore.QThread):
@@ -33,10 +33,10 @@ class ColorCopies(QtCore.QObject):
             "支持带 Adobe RGB (1998) 配置的 8／16 位 RGB TIFF。\n"
             "转为 sRGB 时，超出目标色域的颜色会被裁切；完成后显示统计。\n"
             "原片和当前工程素材保持不变，副本可通过“导入照片”加入工程。",
-            QtWidgets.QMessageBox.Ok | QtWidgets.QMessageBox.Cancel,
-            QtWidgets.QMessageBox.Cancel,
+            QtWidgets.QMessageBox.StandardButton.Ok | QtWidgets.QMessageBox.StandardButton.Cancel,
+            QtWidgets.QMessageBox.StandardButton.Cancel,
         )
-        if choice != QtWidgets.QMessageBox.Ok:
+        if choice != QtWidgets.QMessageBox.StandardButton.Ok:
             return
         suggested = controller.session.path.parent / (Path(source).stem + "_sRGB.tif")
         target, _ = QtWidgets.QFileDialog.getSaveFileName(
@@ -52,7 +52,7 @@ class ColorCopies(QtCore.QObject):
             window.set_processing_state(True, message="正在转换颜色并核对工作副本…")
             window.progress_overlay.stop_button.setEnabled(False)
             worker.start()
-            loop.exec_()
+            loop.exec()
             worker.wait()
         finally:
             controller.busy = False

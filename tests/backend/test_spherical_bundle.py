@@ -73,6 +73,38 @@ class SphericalBundleTests(unittest.TestCase):
             self.assertEqual(report['sky_pending'], ['3'])
             self.assertEqual(report['ground_pending'], ['0', '1', '2'])
 
+    def test_sky_connection_requires_verified_overlap_and_ignores_disabled_frames(self):
+        from meteor_align.relative_panorama import prepare
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            rows = [dict(id=name, path=str(root / (name + '.tif')), content_role='sky')
+                    for name in ('a', 'b')]
+            for row in rows:
+                tifffile.imwrite(row['path'], np.zeros((480, 640, 3), dtype=np.uint16))
+            rows.append(dict(id='disabled', enabled=False))
+            points = np.random.default_rng(117).uniform([10, 10], [630, 470], (350, 2))
+            with patch('meteor_align.relative_panorama.processed_star_points', return_value=points):
+                path = prepare(dict(sources=rows), root, dict(intrinsics=[500, 319.5, 239.5]),
+                               lambda text: None, lambda: False)
+            report = json.loads(path.read_bytes())
+            self.assertEqual(report['sky_pending'], [])
+            self.assertEqual(report['ground_pending'], [])
+            self.assertTrue(report['checks'][0]['passed'])
+            self.assertGreaterEqual(report['checks'][0]['check_count'], 8)
+
+    def test_cancelled_connection_check_leaves_previous_report_intact(self):
+        from meteor_align.relative_panorama import prepare
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'relative-connections.json'
+            path.write_bytes(b'{}')
+            project = dict(sources=[dict(id='a', content_role='sky', path='unread.tif')])
+            with self.assertRaises(InterruptedError):
+                prepare(project, path.parent, dict(intrinsics=[40, 31.5, 31.5]),
+                        lambda text: None, lambda: True)
+            self.assertEqual(path.read_bytes(), b'{}')
+
     def test_empty_has_no_publishable_geometry(self):
         solution, report = solve({}, [700, 799.5, 499.5], (1600, 1000))
         self.assertIsNone(solution)

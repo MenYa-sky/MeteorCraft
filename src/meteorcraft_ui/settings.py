@@ -3,7 +3,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .application.processing_tasks import ProcessingThread
 from .ui.settings import CleanupDialog
@@ -16,7 +16,7 @@ def _notices_browser(text):
     browser = QtWidgets.QTextBrowser()
     browser.setAccessibleName("第三方声明")
     browser.setReadOnly(True)
-    browser.setFrameShape(QtWidgets.QFrame.NoFrame)
+    browser.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
     browser.setStyleSheet("QTextBrowser { border: none; background: transparent; color: %s; }"
                           % TOKENS["text_primary"])
     # The Markdown divider becomes whitespace between the table and acknowledgements.
@@ -29,7 +29,7 @@ def _notices_browser(text):
         if not isinstance(table, QtGui.QTextTable):
             continue
         fmt = table.format()
-        fmt.setWidth(QtGui.QTextLength(QtGui.QTextLength.PercentageLength, 100))
+        fmt.setWidth(QtGui.QTextLength(QtGui.QTextLength.Type.PercentageLength, 100))
         fmt.setBorder(0)
         fmt.setCellSpacing(0)
         fmt.setCellPadding(8)
@@ -45,15 +45,15 @@ def _notices_browser(text):
                 cell.setFormat(style)
                 if row == 0:
                     cursor = cell.firstCursorPosition()
-                    cursor.setPosition(cell.lastCursorPosition().position(), QtGui.QTextCursor.KeepAnchor)
+                    cursor.setPosition(cell.lastCursorPosition().position(), QtGui.QTextCursor.MoveMode.KeepAnchor)
                     cursor.mergeCharFormat(secondary)
     cursor = QtGui.QTextCursor(doc.lastBlock())
     if cursor.block().text() and cursor.currentTable() is None:
         paragraph = cursor.blockFormat()
         paragraph.setTopMargin(16)
-        paragraph.setLineHeight(135, QtGui.QTextBlockFormat.ProportionalHeight)
+        paragraph.setLineHeight(135, QtGui.QTextBlockFormat.LineHeightTypes.ProportionalHeight)
         cursor.setBlockFormat(paragraph)
-        cursor.select(QtGui.QTextCursor.BlockUnderCursor)
+        cursor.select(QtGui.QTextCursor.SelectionType.BlockUnderCursor)
         cursor.mergeCharFormat(secondary)
     return browser
 
@@ -198,7 +198,7 @@ class SettingsController(QtCore.QObject):
         else:
             self._confirmation_open = True
             try:
-                approved = CleanupDialog(plan, self.window).exec_() == QtWidgets.QDialog.Accepted
+                approved = CleanupDialog(plan, self.window).exec() == QtWidgets.QDialog.DialogCode.Accepted
             finally:
                 self._confirmation_open = False
             if approved:
@@ -223,7 +223,7 @@ class SettingsController(QtCore.QObject):
 
     def export_logs(self):
         name = f"MeteorCraft-日志-{datetime.now():%Y%m%d-%H%M%S}.log"
-        documents = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.DocumentsLocation)
+        documents = QtCore.QStandardPaths.writableLocation(QtCore.QStandardPaths.StandardLocation.DocumentsLocation)
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
             self.window, "导出日志", str(Path(documents) / name), "日志文件 (*.log)",
         )
@@ -235,7 +235,7 @@ class SettingsController(QtCore.QObject):
                 destination = destination.with_suffix(".log")
             payload = self._service().diagnostic_log(destination).encode("utf-8")
             output = QtCore.QSaveFile(str(destination))
-            if not output.open(QtCore.QIODevice.WriteOnly):
+            if not output.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
                 raise OSError(output.errorString())
             if output.write(payload) != len(payload):
                 message = output.errorString()
@@ -256,10 +256,10 @@ class SettingsController(QtCore.QObject):
     def _display_notices(self, text):
         self._confirmation_open = True
         try:
-            dialog = QtWidgets.QDialog(self.window, QtCore.Qt.Dialog | QtCore.Qt.FramelessWindowHint)
+            dialog = QtWidgets.QDialog(self.window, QtCore.Qt.WindowType.Dialog | QtCore.Qt.WindowType.FramelessWindowHint)
             dialog.setWindowTitle("第三方声明")
-            dialog.setAttribute(QtCore.Qt.WA_TranslucentBackground)
-            dialog.setWindowModality(QtCore.Qt.WindowModal)
+            dialog.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground)
+            dialog.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
             layout = QtWidgets.QVBoxLayout(dialog)
             layout.setContentsMargins(20, 20, 20, 20)
             panel = frame("noticesPanel")
@@ -292,9 +292,9 @@ class SettingsController(QtCore.QObject):
             close = QtWidgets.QPushButton("关闭")
             close.setFixedHeight(32)
             close.clicked.connect(dialog.accept)
-            body.addWidget(close, 0, QtCore.Qt.AlignRight)
+            body.addWidget(close, 0, QtCore.Qt.AlignmentFlag.AlignRight)
             dialog.resize(720, 480)
             dialog.move(self.window.frameGeometry().center() - dialog.rect().center())
-            dialog.exec_()
+            dialog.exec()
         finally:
             self._confirmation_open = False

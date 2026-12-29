@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import tifffile
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from tests.frontend.package_fixture import read_project
 from meteorcraft_ui.app import ProjectController
@@ -104,7 +104,8 @@ class MaterialControllerTests(unittest.TestCase):
             mime = QtCore.QMimeData()
             mime.setUrls([QtCore.QUrl.fromLocalFile(str(path)) for path in paths])
             for event_type in (QtGui.QDragEnterEvent, QtGui.QDropEvent):
-                event = event_type(position, QtCore.Qt.CopyAction, mime, QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+                point = QtCore.QPointF(position) if event_type is QtGui.QDropEvent else position
+                event = event_type(point, QtCore.Qt.DropAction.CopyAction, mime, QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
                 self.app.sendEvent(self.window.windowHandle(), event)
                 self.assertTrue(event.isAccepted())
             dialog = self.app.activeModalWidget()
@@ -151,8 +152,8 @@ class MaterialControllerTests(unittest.TestCase):
         pano = window._panorama
         meteor_canvas = window._meteors.canvas
         pano.update("surround", "auto", 2, False, None, can_export=True)
-        image = QtGui.QImage(72, 48, QtGui.QImage.Format_RGB32)
-        image.fill(QtCore.Qt.black)
+        image = QtGui.QImage(72, 48, QtGui.QImage.Format.Format_RGB32)
+        image.fill(QtCore.Qt.GlobalColor.black)
         pano.view.set_image(image)
         meteor_canvas.stack.setCurrentWidget(meteor_canvas.image)
         window._export.canvas_stack.setCurrentWidget(window._export.image)
@@ -174,13 +175,13 @@ class MaterialControllerTests(unittest.TestCase):
                 path = folder if page == "ha" else photo
                 mime.setUrls([QtCore.QUrl.fromLocalFile(str(path))])
                 position = target.mapTo(window, target.rect().center())
-                enter = QtGui.QDragEnterEvent(position, QtCore.Qt.CopyAction, mime,
-                                              QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+                enter = QtGui.QDragEnterEvent(position, QtCore.Qt.DropAction.CopyAction, mime,
+                                              QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
                 self.app.sendEvent(window.windowHandle(), enter)
                 self.assertTrue(enter.isAccepted())
                 self.assertTrue(window._drop_overlay.isVisible())
-                drop = QtGui.QDropEvent(position, QtCore.Qt.CopyAction, mime,
-                                        QtCore.Qt.LeftButton, QtCore.Qt.NoModifier)
+                drop = QtGui.QDropEvent(QtCore.QPointF(position), QtCore.Qt.DropAction.CopyAction, mime,
+                                        QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier)
                 self.app.sendEvent(window.windowHandle(), drop)
                 self.assertTrue(drop.isAccepted())
                 self.assertFalse(window._drop_overlay.isVisible())
@@ -271,8 +272,8 @@ class MaterialControllerTests(unittest.TestCase):
         # Supply a small rendered preview so the test exercises adoption without running Hugin.
         stitch = self.controller.stitching
         stitch.preview_tiff = photos[0].read_bytes()
-        stitch.preview_image = QtGui.QImage(72, 48, QtGui.QImage.Format_RGB32)
-        stitch.preview_image.fill(QtCore.Qt.black)
+        stitch.preview_image = QtGui.QImage(72, 48, QtGui.QImage.Format.Format_RGB32)
+        stitch.preview_image.fill(QtCore.Qt.GlobalColor.black)
         images = "".join(f'i w72 h48 n"{row[0]}"\n' for row in stitch.geometry_key[1])
         stitch.composition = (
             'p f0 w72 h48 v60\n' + images + 'c n0 N1 x18 y18 X18 Y18 t0\n'
@@ -443,7 +444,7 @@ class MaterialControllerTests(unittest.TestCase):
         self.window.grab().save(str(self.cache / "materials-1280.png"))
 
     def test_ha_job_reports_progress_and_stops_from_global_overlay(self):
-        from PyQt5.QtTest import QSignalSpy
+        from PyQt6.QtTest import QSignalSpy
         page = self.window._ha
         self.window._navigate("ha")
         unrelated_stops = QSignalSpy(self.window.cancel_processing_requested)
@@ -511,7 +512,7 @@ class MaterialControllerTests(unittest.TestCase):
         self.assertEqual(self.session.project["meteorcraft_ui"]["ha"]["settings"]["strength"], 4)
 
     def test_project_shortcuts_leave_text_edit_undo_to_the_focused_field(self):
-        from PyQt5.QtTest import QTest
+        from PyQt6.QtTest import QTest
         source = self.photo("快捷键.tif", 16)
         item, = self.session.apply_material_import(self.session.scan_materials([source]), "base",
                                                    self.session.material_token)["affected_ids"]
@@ -521,16 +522,16 @@ class MaterialControllerTests(unittest.TestCase):
         search = self.window._materials.search
         search.setFocus()
         QTest.keyClicks(search, "abc")
-        QTest.keyClick(search, QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier)
+        QTest.keyClick(search, QtCore.Qt.Key.Key_Z, QtCore.Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(search.text(), "")
         self.assertFalse(self.session.project["sources"][0]["base_enabled"])
         nav = self.window._nav_buttons["materials"]
         nav.setFocus()
         for key, modifiers, enabled in (
-                (QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier, True),
-                (QtCore.Qt.Key_Y, QtCore.Qt.ControlModifier, False),
-                (QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier, True),
-                (QtCore.Qt.Key_Z, QtCore.Qt.ControlModifier | QtCore.Qt.ShiftModifier, False)):
+                (QtCore.Qt.Key.Key_Z, QtCore.Qt.KeyboardModifier.ControlModifier, True),
+                (QtCore.Qt.Key.Key_Y, QtCore.Qt.KeyboardModifier.ControlModifier, False),
+                (QtCore.Qt.Key.Key_Z, QtCore.Qt.KeyboardModifier.ControlModifier, True),
+                (QtCore.Qt.Key.Key_Z, QtCore.Qt.KeyboardModifier.ControlModifier | QtCore.Qt.KeyboardModifier.ShiftModifier, False)):
             QTest.keyClick(nav, key, modifiers)
             self.app.processEvents()
             self.assertEqual(self.session._backend.enabled(self.session.project["sources"][0], "base"), enabled)

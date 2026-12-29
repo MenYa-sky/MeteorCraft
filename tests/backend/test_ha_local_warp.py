@@ -1,6 +1,7 @@
 """A saved warp must align unseen native pixels identically across render strips."""
 import json
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -8,6 +9,39 @@ from meteor_align.ha_local_warp import fit_local_warp, inverse_local, Insufficie
 
 
 class LocalWarpTest(unittest.TestCase):
+    def test_spherical_retry_is_bounded_and_rechecks_unseen_stars(self):
+        train = np.stack(np.meshgrid(np.arange(100, 2000, 100), np.arange(100, 1500, 100)),
+                         axis=-1).reshape(-1, 2)
+        held = train[::3] + 30
+
+        def target(points):
+            shift = 9 * np.sin(points[:, 0] / 120) * np.cos(points[:, 1] / 130)
+            return points + np.column_stack((shift, -shift))
+
+        def solve(expected, retry):
+            return fit_local_warp(lambda p: p, (2100, 1600), (2100, 1600),
+                                  train, target(train), held, expected, 3., lambda: False,
+                                  spherical_retry=retry)
+
+        with self.assertRaises(ValueError):
+            solve(target(held), False)
+        model, stats = solve(target(held), True)
+        self.assertEqual(stats['residual_fit'], 'thin_plate')
+        self.assertLessEqual(stats['holdout_p95_px'], 3.)
+        self.assertEqual(stats['holdout_stars'], len(held))
+        self.assertEqual(model['kind'], 'local_warp')
+        with self.assertRaises(ValueError):
+            solve(target(held) + 24, True)
+
+    def test_good_spherical_solution_skips_retry(self):
+        train = np.stack(np.meshgrid(np.arange(80, 900, 50), np.arange(80, 720, 50)),
+                         axis=-1).reshape(-1, 2)
+        held = train[::3] + 9
+        with patch('meteor_align.ha_local_warp._smooth_residual', side_effect=AssertionError):
+            _, stats = fit_local_warp(lambda p: p, (1000, 800), (1100, 900), train, train,
+                                      held, held, 3., lambda: False, spherical_retry=True)
+        self.assertEqual(stats['correction_method'], 'coarse')
+
     def test_saved_grid_and_off_footprint(self):
         training = np.stack(np.meshgrid(np.arange(80, 900, 80), np.arange(80, 720, 80)),
                             axis=-1).reshape(-1, 2)

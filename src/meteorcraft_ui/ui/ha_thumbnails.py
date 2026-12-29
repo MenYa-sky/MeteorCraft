@@ -6,8 +6,8 @@ from threading import Event
 import cv2
 import numpy as np
 import tifffile
-from PyQt5.QtCore import QObject, QRunnable, Qt, QThreadPool, pyqtSignal, pyqtSlot
-from PyQt5.QtGui import QImage, QPixmap
+from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, pyqtSignal, pyqtSlot
+from PyQt6.QtGui import QImage, QPixmap
 
 from meteor_align.ha_image import _validate
 from meteor_align.image_input import associated_alpha, unpremultiply
@@ -146,7 +146,7 @@ def _thumbnail_images(path, cancelled):
 
     def image(rgb):
         pixels = np.ascontiguousarray(np.rint(255 * np.dstack((rgb, alpha))), dtype=np.uint8)
-        return QImage(pixels.data, size[0], size[1], pixels.strides[0], QImage.Format_RGBA8888).copy()
+        return QImage(pixels.data, size[0], size[1], pixels.strides[0], QImage.Format.Format_RGBA8888).copy()
 
     red = np.array([1., .22, .16], dtype=np.float32)
     luma = float(red @ [.2126, .7152, .0722])
@@ -232,7 +232,7 @@ class ThumbnailLoader(QObject):
         cancel = Event()
         self._active = key, cancel
         reader = _ThumbnailRead(key, cancel, self._stopped)
-        reader.result.finished.connect(self._finished, Qt.QueuedConnection)
+        reader.result.finished.connect(self._finished, Qt.ConnectionType.QueuedConnection)
         QThreadPool.globalInstance().start(reader)
 
     @pyqtSlot(object, object)

@@ -4,9 +4,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QLabel
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.window import MainWindow
 
@@ -29,7 +29,7 @@ class PanoramaUiTests(unittest.TestCase):
             for key, slider in sliders.items():
                 for widget in sliders.values():
                     widget.setValue(35)
-                QTest.mouseDClick(slider, Qt.LeftButton)
+                QTest.mouseDClick(slider, Qt.MouseButton.LeftButton)
                 self.assertEqual({name: widget.value() for name, widget in sliders.items()},
                                  {name: 0 if name == key else 35 for name in sliders})
         finally:

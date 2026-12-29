@@ -94,13 +94,22 @@ def generated_image(session, captured, pixels, composition=None, source_signatur
         if (list(record["size"]) != size
                 or len(layers) != len(source_signatures)):
             raise ValueError("底图预览与拼接构图不一致，请重新生成。")
-        geometry_path = _plain_path(root / (hashlib.sha256(composition).hexdigest() + ".pto"))
+        from meteor_align import native29
+        raw, _ = unpack(composition)
+        native = native29.native(raw)
+        if native:
+            record["native_size"] = local["native"] if local else native29.head(raw)["native"]
+        geometry_path = _plain_path(root / (hashlib.sha256(composition).hexdigest() + (".mcs" if native else ".pto")))
         with NamedTemporaryFile(dir=root, delete=False) as temp:
             pending = Path(temp.name)
             try:
                 temp.write(composition)
                 temp.close()
-                _validate_alignment(pending, [Path(row[0]) for row in source_signatures])
+                paths = [Path(row[0]) for row in source_signatures]
+                if native:
+                    native29.load(raw, paths, None if local else pixels)
+                else:
+                    _validate_alignment(pending, paths)
                 if geometry_path.exists():
                     if geometry_path.read_bytes() != composition:
                         raise ValueError("工程拼接几何文件已变化。")

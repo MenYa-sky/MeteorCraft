@@ -5,11 +5,11 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent, Qt
-from PyQt5.QtGui import QImage
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QLabel
-from PyQt5.QtWidgets import QApplication
+from PyQt6.QtCore import QCoreApplication, QEvent, Qt
+from PyQt6.QtGui import QImage
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QApplication
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import TOKENS, apply_theme
@@ -19,8 +19,8 @@ from meteorcraft_ui.ui.window import MainWindow
 class ExportUiTests(unittest.TestCase):
     def test_detail_error_clears_without_replacing_preview(self):
         self.page.set_context(dict(route="B",can_preview=True))
-        image = QImage(24,16,QImage.Format_RGB32)
-        image.fill(Qt.gray)
+        image = QImage(24,16,QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.gray)
         self.page.set_preview(image,dict(view="base",state="completed"))
         raster = self.page.image._pixmap
         self.page.set_detail_error("没有可用接缝")
@@ -49,7 +49,7 @@ class ExportUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def test_formal_export_defaults_and_busy_controls(self):
@@ -88,8 +88,8 @@ class ExportUiTests(unittest.TestCase):
         self.page.locate_issue.click()
         self.app.processEvents()
         self.assertEqual(previews[-1], ["range"])
-        image = QImage(100, 50, QImage.Format_ARGB32)
-        image.fill(Qt.gray)
+        image = QImage(100, 50, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.gray)
         self.window.set_export_preview(image, {"route": "B", "view": "base", "source_size": [500, 250]})
         self.assertIsNone(self.page.image._pixmap)
         self.window.set_export_preview(image, {"route": "B", "view": "range", "source_size": [500, 250]})
@@ -99,9 +99,9 @@ class ExportUiTests(unittest.TestCase):
         self.page.range_nav["panorama"].click()
         self.assertEqual(list(navigation), [["panorama"]])
         self.page.image.setFocus()
-        QTest.keyClick(self.page.image, Qt.Key_F)
+        QTest.keyClick(self.page.image, Qt.Key.Key_F)
         self.assertTrue(self.page.expanded)
-        QTest.keyClick(self.page.image, Qt.Key_Escape)
+        QTest.keyClick(self.page.image, Qt.Key.Key_Escape)
         self.assertFalse(self.page.expanded)
         self.window.resize(720, 550)
         self.app.processEvents()
@@ -116,8 +116,8 @@ class ExportUiTests(unittest.TestCase):
     def test_wide_stitch_preview_shows_transparency_across_the_viewport(self):
         self.window.set_export_context(dict(route="B", stitch_group=True, can_preview=True,
                                             bits=16, percent=100, include_base=False))
-        image = QImage(320, 40, QImage.Format_ARGB32)
-        image.fill(Qt.transparent)
+        image = QImage(320, 40, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
         view = self.page.image
         for mode in ("base", "meteors", "composite"):
             self.page.set_view(mode)
@@ -141,8 +141,8 @@ class ExportUiTests(unittest.TestCase):
         self.window.set_export_context(context)
         self.page.set_view("meteors")
         self.app.processEvents()
-        image = QImage(100, 50, QImage.Format_ARGB32)
-        image.fill(Qt.transparent)
+        image = QImage(100, 50, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
         self.window.set_export_preview(image, {"view": "meteors", "source_size": [100, 50]})
         bitmap = self.page.image._pixmap
         cleared = QSignalSpy(self.page.preview_cleared)
@@ -263,8 +263,8 @@ class ExportUiTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(list(previews), [["base"], ["base"]])
 
-        image = QImage(100, 50, QImage.Format_ARGB32)
-        image.fill(Qt.gray)
+        image = QImage(100, 50, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.gray)
         self.window.set_export_preview(image, {"route": "B", "view": "base", "source_size": [500, 250]})
         self.window._nav_buttons["materials"].click()
         self.window._nav_buttons["export"].click()

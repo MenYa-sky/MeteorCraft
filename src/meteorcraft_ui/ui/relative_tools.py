@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import cv2
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from PyQt6 import QtCore, QtGui, QtWidgets as W
 
 from .manual import scene_point, source_point
 from .motion import highlight
@@ -15,14 +15,14 @@ from .widgets import label
 
 def _image(pixels):
     height, width = pixels.shape[:2]
-    return QtGui.QImage(pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format_RGB888).copy()
+    return QtGui.QImage(pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format.Format_RGB888).copy()
 
 
 def _button_box(layout, accept_label, accepted, rejected):
     buttons = W.QDialogButtonBox()
-    apply = buttons.addButton(accept_label, W.QDialogButtonBox.AcceptRole)
+    apply = buttons.addButton(accept_label, W.QDialogButtonBox.ButtonRole.AcceptRole)
     apply.setProperty("role", "primary")
-    buttons.addButton("取消", W.QDialogButtonBox.RejectRole)
+    buttons.addButton("取消", W.QDialogButtonBox.ButtonRole.RejectRole)
     buttons.accepted.connect(accepted)
     buttons.rejected.connect(rejected)
     if isinstance(layout, W.QFormLayout):
@@ -42,7 +42,7 @@ class PointView(ImageView):
         self.set_image(_image(pixels))
 
     def mousePressEvent(self, event):
-        if event.button() == QtCore.Qt.LeftButton and not event.modifiers() & QtCore.Qt.ControlModifier:
+        if event.button() == QtCore.Qt.MouseButton.LeftButton and not event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier:
             point = source_point(self, event.pos())
             if point is not None:
                 self.picked.emit(point)
@@ -65,7 +65,7 @@ class PointView(ImageView):
             number.setBrush(color)
             number.setPos(position)
             for marker in (circle, number):
-                marker.setFlag(marker.ItemIgnoresTransformations)
+                marker.setFlag(marker.GraphicsItemFlag.ItemIgnoresTransformations)
                 marker.setZValue(3)
                 self.markers.append(marker)
 
@@ -109,7 +109,7 @@ class StarPairsDialog(W.QDialog):
         overlay_layout.addWidget(self.overlay, 1)
         blend_row = W.QHBoxLayout()
         blend_row.addWidget(label("共同底图"))
-        self.blend = W.QSlider(QtCore.Qt.Horizontal)
+        self.blend = W.QSlider(QtCore.Qt.Orientation.Horizontal)
         self.blend.setProperty("role", "panoramaParameter")
         self.blend.setRange(0, 100)
         self.blend.setValue(50)
@@ -122,8 +122,8 @@ class StarPairsDialog(W.QDialog):
         layout.addWidget(self.tabs, 1)
         self.table = W.QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["素材坐标", "底图坐标", "残差（原图 px）"])
-        self.table.horizontalHeader().setSectionResizeMode(W.QHeaderView.Stretch)
-        self.table.setEditTriggers(W.QAbstractItemView.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(W.QHeaderView.ResizeMode.Stretch)
+        self.table.setEditTriggers(W.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setMaximumHeight(128)
         layout.addWidget(self.table)
         actions = W.QHBoxLayout()
@@ -352,15 +352,15 @@ class StitchReviewDialog(W.QDialog):
             return
         if self.editor.rows != self._saved:
             confirm = W.QMessageBox(
-                W.QMessageBox.Question, "返回上一条", "当前修改尚未应用。放弃这些修改并返回上一条？",
-                W.QMessageBox.Discard | W.QMessageBox.Cancel, self,
+                W.QMessageBox.Icon.Question, "返回上一条", "当前修改尚未应用。放弃这些修改并返回上一条？",
+                W.QMessageBox.StandardButton.Discard | W.QMessageBox.StandardButton.Cancel, self,
             )
-            confirm.button(W.QMessageBox.Discard).setText("放弃修改并返回")
-            confirm.button(W.QMessageBox.Cancel).setText("继续编辑")
-            confirm.setDefaultButton(W.QMessageBox.Cancel)
-            answer = confirm.exec_()
+            confirm.button(W.QMessageBox.StandardButton.Discard).setText("放弃修改并返回")
+            confirm.button(W.QMessageBox.StandardButton.Cancel).setText("继续编辑")
+            confirm.setDefaultButton(W.QMessageBox.StandardButton.Cancel)
+            answer = confirm.exec()
             confirm.deleteLater()
-            if answer != W.QMessageBox.Discard:
+            if answer != W.QMessageBox.StandardButton.Discard:
                 return
         try:
             self._load(self._history[-1])
@@ -451,7 +451,7 @@ class RelativePreviewDialog(W.QDialog):
         layout.addWidget(canvas, 1)
         layout.addWidget(label(f"基于工程中的相对映射 · {len(ids)} 份素材", "caption"))
         buttons = W.QDialogButtonBox()
-        buttons.addButton("关闭", W.QDialogButtonBox.RejectRole)
+        buttons.addButton("关闭", W.QDialogButtonBox.ButtonRole.RejectRole)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         canvas.set_image(_image(pixels))

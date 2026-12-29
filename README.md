@@ -104,17 +104,20 @@ SHA-256 `82238e4fdcc23830b53a2ca5061f9ae6bac72d179a7b4dd4d1f44216b6b04a90`
 
 ## 从源码运行
 
-`main` 分支面向 Windows x64。准备 64 位 Python 3.10 及 Hugin 2026（含 Enblend）。源码仓库不包含这些工具的二进制文件。若程序无法找到 Hugin，可将 `HUGIN_BIN` 指向它的 `bin` 目录，或把该目录加入 `PATH`。
+`main` 分支面向 Windows x64。准备 64 位 Python 3.12（Qt 6 由依赖清单安装）及 Hugin 2026（含 Enblend）。源码仓库不包含这些工具的二进制文件。若程序无法找到 Hugin，可将 `HUGIN_BIN` 指向它的 `bin` 目录，或把该目录加入 `PATH`。
 
 在仓库根目录运行以下 PowerShell 命令。首次安装依赖和准备资源需要联网，处理照片时可以离线运行。
 
 ```powershell
-py -3.10-64 -m venv .venv
+py -3.12-64 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe scripts/prepare_resources.py
+.\.venv\Scripts\python.exe -I -B scripts/prepare_stitch_runtime.py
 .\.venv\Scripts\python.exe launch.py --check
 .\.venv\Scripts\python.exe launch.py
 ```
+
+若用 uv 等工具安装时跳过了字节码编译，请在安装或更新依赖后执行一次上述预编译命令。它仅处理项目虚拟环境里的拼接依赖，避免每次拼接都重新编译。
 
 `--check` 检查启动环境。实际拼接还需要 Hugin 和 Enblend。详情见 [Windows EXE 构建说明](./packaging/windows/README.md) 和 [第三方来源与资源清单](./docs/development/第三方来源与资源清单.md)。
 

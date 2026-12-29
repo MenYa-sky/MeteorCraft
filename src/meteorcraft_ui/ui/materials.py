@@ -5,12 +5,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 import stat
 
-from PyQt5.QtCore import (
+from PyQt6.QtCore import (
     QAbstractTableModel, QEvent, QItemSelectionModel, QModelIndex, QSize, QSignalBlocker, Qt, pyqtSignal,
 )
-from PyQt5.QtGui import QColor, QImage, QPixmap
-from PyQt5.QtWidgets import (
-    QAction, QAbstractItemView, QBoxLayout, QButtonGroup, QComboBox, QHeaderView, QHBoxLayout,
+from PyQt6.QtGui import QAction, QColor, QImage, QPixmap
+from PyQt6.QtWidgets import (
+    QAbstractItemView, QBoxLayout, QButtonGroup, QComboBox, QHeaderView, QHBoxLayout,
     QLineEdit, QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate,
     QVBoxLayout, QWidget,
 )
@@ -190,18 +190,18 @@ def base_position_step(project, project_dir=None):
 
 class MaterialThumbnailDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
-        pixmap = index.data(Qt.DecorationRole)
+        pixmap = index.data(Qt.ItemDataRole.DecorationRole)
         if isinstance(pixmap, QPixmap):
             style_option = type(option)(option)
             self.initStyleOption(style_option, index)
             style_option.icon = type(style_option.icon)()
-            style_option.widget.style().drawControl(QStyle.CE_ItemViewItem, style_option, painter, style_option.widget)
+            style_option.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, style_option, painter, style_option.widget)
             logical = pixmap.size() / pixmap.devicePixelRatioF()
-            rect = QStyle.alignedRect(Qt.LeftToRight, Qt.AlignCenter, logical, option.rect)
+            rect = QStyle.alignedRect(Qt.LayoutDirection.LeftToRight, Qt.AlignmentFlag.AlignCenter, logical, option.rect)
             painter.drawPixmap(rect, pixmap)
         else:
             super().paint(painter, option, index)
-        if option.state & QStyle.State_Selected:
+        if option.state & QStyle.StateFlag.State_Selected:
             stripe = option.rect.adjusted(0, 2, 0, -2)
             stripe.setWidth(2)
             painter.fillRect(stripe, QColor(TOKENS["accent_outline"]))
@@ -246,7 +246,7 @@ class MaterialsModel(QAbstractTableModel):
         if self.rows:
             self.dataChanged.emit(
                 self.index(0, self.THUMBNAIL), self.index(len(self.rows) - 1, self.LOCATION),
-                [Qt.DecorationRole, Qt.ForegroundRole],
+                [Qt.ItemDataRole.DecorationRole, Qt.ItemDataRole.ForegroundRole],
             )
 
     def set_thumbnail(self, material, image, error=""):
@@ -254,7 +254,7 @@ class MaterialsModel(QAbstractTableModel):
             self._thumbnail_pending = None
         self._thumbnail_errors.pop(material.key, None)
         if image is not None and not image.isNull():
-            thumb = image.scaled(56, 37, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            thumb = image.scaled(56, 37, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             self._thumbnails[material.key] = QPixmap.fromImage(thumb)
             self._thumbnails.move_to_end(material.key)
             while len(self._thumbnails) > self.thumbnail_capacity:
@@ -292,20 +292,20 @@ class MaterialsModel(QAbstractTableModel):
     def columnCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.HEADERS)
 
-    def headerData(self, section, orientation, role=Qt.DisplayRole):
-        if orientation == Qt.Horizontal and role == Qt.TextAlignmentRole:
-            return int(Qt.AlignLeft | Qt.AlignVCenter if section in (self.NAME, self.PROBLEM) else Qt.AlignCenter)
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole and 0 <= section < len(self.HEADERS):
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.TextAlignmentRole:
+            return int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter if section in (self.NAME, self.PROBLEM) else Qt.AlignmentFlag.AlignCenter)
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole and 0 <= section < len(self.HEADERS):
             return self.HEADERS[section]
         return None
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
         material = self.rows[index.row()]
         column = index.column()
-        if role == Qt.TextAlignmentRole and column in (self.THUMBNAIL, self.DEPTH, self.PARTICIPATION):
-            return int(Qt.AlignCenter)
+        if role == Qt.ItemDataRole.TextAlignmentRole and column in (self.THUMBNAIL, self.DEPTH, self.PARTICIPATION):
+            return int(Qt.AlignmentFlag.AlignCenter)
         name = material.name
         if material.usage == "both":
             name += "  ·  共用"
@@ -318,22 +318,22 @@ class MaterialsModel(QAbstractTableModel):
             material.classification, material.location, material.depth,
             material.problem or ("请确认用途" if material.usage not in USAGES else ""), "",
         )
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if column == self.THUMBNAIL:
                 if material.key in self._thumbnail_errors:
                     return "读取失败"
                 if material.key == self._thumbnail_pending:
                     return "加载中…"
             return values[column]
-        if role == Qt.DecorationRole and column == self.THUMBNAIL:
+        if role == Qt.ItemDataRole.DecorationRole and column == self.THUMBNAIL:
             if material.key in self._thumbnail_errors or material.key == self._thumbnail_pending:
                 return None
             return self._thumbnails.get(material.key, self._placeholder)
-        if role == Qt.CheckStateRole and column == self.PARTICIPATION:
+        if role == Qt.ItemDataRole.CheckStateRole and column == self.PARTICIPATION:
             participating = material.participates(self.purpose)
             if participating is not None:
-                return Qt.Checked if participating else Qt.Unchecked
-        if role == Qt.ToolTipRole:
+                return Qt.CheckState.Checked if participating else Qt.CheckState.Unchecked
+        if role == Qt.ItemDataRole.ToolTipRole:
             if column == self.THUMBNAIL and material.key not in self._thumbnails:
                 return self._thumbnail_errors.get(material.key, "缩略图尚未加载")
             if column == self.NAME:
@@ -341,7 +341,7 @@ class MaterialsModel(QAbstractTableModel):
             if column == self.ROLE and material.classification_reason:
                 return f"{material.classification}\n{material.classification_reason}"
             return values[column]
-        if role == Qt.ForegroundRole:
+        if role == Qt.ItemDataRole.ForegroundRole:
             if column == self.ROLE and material.role not in ROLES:
                 return QColor(TOKENS["st_wait"])
             if column == self.LOCATION and material.location == "需处理":
@@ -352,14 +352,14 @@ class MaterialsModel(QAbstractTableModel):
         flags = super().flags(index)
         if index.isValid() and index.column() == self.PARTICIPATION and not self.busy:
             if self.rows[index.row()].participates(self.purpose) is not None:
-                flags |= Qt.ItemIsUserCheckable
+                flags |= Qt.ItemFlag.ItemIsUserCheckable
         return flags
 
-    def setData(self, index, value, role=Qt.EditRole):
-        if role != Qt.CheckStateRole or not (self.flags(index) & Qt.ItemIsUserCheckable):
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
+        if role != Qt.ItemDataRole.CheckStateRole or not (self.flags(index) & Qt.ItemFlag.ItemIsUserCheckable):
             return False
         material = self.rows[index.row()]
-        checked = value == Qt.Checked
+        checked = value == Qt.CheckState.Checked
         if material.participates(self.purpose) == checked:
             return False
         self.enabled_requested.emit(material.source_id, self.purpose, checked)
@@ -373,9 +373,9 @@ class MaterialPreview(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         self._label = label()
         self._label.setObjectName("materialPreview")
-        self._label.setAlignment(Qt.AlignCenter)
+        self._label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._label.setWordWrap(True)
-        self._label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self._label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         box.addWidget(self._label)
         self.setFixedHeight(150)
         self._image = QImage()
@@ -393,7 +393,7 @@ class MaterialPreview(QWidget):
             ratio = self.devicePixelRatioF()
             width, height = self.width() - 12, self.height() - 12
             size = QSize(max(1, round(width * ratio)), max(1, round(height * ratio)))
-            scaled = self._image.scaled(size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            scaled = self._image.scaled(size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
             pixmap = QPixmap.fromImage(scaled)
             pixmap.setDevicePixelRatio(ratio)
             self._label.setPixmap(pixmap)
@@ -412,7 +412,7 @@ def detail_group(title, *, expanded=True, hint="", summary=None):
     toggle.setAccessibleName(title)
     toggle.setProperty("role", "group")
     toggle.setFixedHeight(24)
-    toggle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+    toggle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     toggle.setCheckable(True)
     toggle.setChecked(expanded)
     toggle_row = QHBoxLayout(toggle)
@@ -421,13 +421,13 @@ def detail_group(title, *, expanded=True, hint="", summary=None):
     caption = label(title, "groupTitle")
     arrow = DisclosureArrow()
     for child in (caption, arrow):
-        child.setAttribute(Qt.WA_TransparentForMouseEvents)
+        child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     toggle_row.addWidget(caption)
     if hint:
         toggle.setToolTip(hint)
     toggle_row.addStretch()
     if summary is not None:
-        summary.setAttribute(Qt.WA_TransparentForMouseEvents)
+        summary.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         toggle_row.addWidget(summary)
     toggle_row.addWidget(arrow)
     layout.addWidget(toggle)
@@ -471,7 +471,7 @@ class MaterialInspector(QWidget):
             line = QHBoxLayout()
             badge = label(str(number))
             badge.setObjectName("materialStepNumber")
-            badge.setAlignment(Qt.AlignCenter)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
             badge.setFixedSize(22, 22)
             line.addWidget(badge)
             line.addWidget(label(step, "caption", wrap=True), 1)
@@ -492,8 +492,8 @@ class MaterialInspector(QWidget):
             if name == "类型":
                 self.role_caption = caption
             value = label(wrap=True)
-            value.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            value.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             row.addWidget(value, 1)
             fields.addLayout(row)
             self.values[name] = value
@@ -755,7 +755,7 @@ class MaterialsPage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(8)
         self.tools_bar = QWidget()
-        self.toolbar = QBoxLayout(QBoxLayout.LeftToRight, self.tools_bar)
+        self.toolbar = QBoxLayout(QBoxLayout.Direction.LeftToRight, self.tools_bar)
         self.toolbar.setContentsMargins(0, 0, 0, 0)
         self.toolbar.setSpacing(8)
         tools = QHBoxLayout()
@@ -769,7 +769,7 @@ class MaterialsPage(QWidget):
             purpose_row, {key: PURPOSES[key] for key in ("base", "ha", "meteor")}, "base", self._change_purpose,
             exclusive=False, role="materialPurpose",
         )
-        tools.addWidget(purpose_bar, 0, Qt.AlignVCenter)
+        tools.addWidget(purpose_bar, 0, Qt.AlignmentFlag.AlignVCenter)
         tools.addStretch()
         self.legacy_button = QPushButton()
         self.legacy_button.setProperty("role", "materialFilter")
@@ -802,7 +802,7 @@ class MaterialsPage(QWidget):
         filters.addStretch()
         self.group_filter = QComboBox()
         self.group_filter.setMinimumContentsLength(7)
-        self.group_filter.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.group_filter.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.group_filter.setAccessibleName("按同镜头组筛选")
         self.group_filter.addItem("全部组", None)
         self.group_filter.currentIndexChanged.connect(self._refresh)
@@ -811,18 +811,18 @@ class MaterialsPage(QWidget):
         outer.addWidget(self.filters_bar)
 
         self.stack = QStackedWidget()
-        self.stack.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         self.table = MaterialTable()
         self.table.setObjectName("materialsTable")
         self.table.setAccessibleName("工程素材")
         self.table.setShowGrid(False)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.table.setDragDropMode(QAbstractItemView.NoDragDrop)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.table.setDragDropMode(QAbstractItemView.DragDropMode.NoDragDrop)
         self.table.setToolTip("Ctrl 或 Shift 选择多张照片。右键可移出当前用途或重关联原照片。")
         self.table.setAlternatingRowColors(True)
-        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
-        self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.setIconSize(QSize(56, 37))
         self.table.verticalHeader().setVisible(False)
         self.table.verticalHeader().setDefaultSectionSize(44)
@@ -838,9 +838,9 @@ class MaterialsPage(QWidget):
         header = self.table.horizontalHeader()
         header.setMinimumSectionSize(44)
         header.setHighlightSections(False)
-        header.setSectionResizeMode(QHeaderView.Interactive)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
-        header.setSectionResizeMode(self.model.PROBLEM, QHeaderView.Stretch)
+        header.setSectionResizeMode(self.model.PROBLEM, QHeaderView.ResizeMode.Stretch)
         for col, width in enumerate((76, 176, 56, 113, 82, 57, 122, 64)):
             self.table.setColumnWidth(col, width)
         self.table.selectionModel().currentRowChanged.connect(self._selection_changed)
@@ -849,9 +849,11 @@ class MaterialsPage(QWidget):
         self.remove_materials_action.triggered.connect(self.remove_requested.emit)
         self.relink_material_action = QAction("重关联原照片…", self)
         self.relink_material_action.triggered.connect(self.relink_requested.emit)
+        self.relink_folder_action = QAction("按文件夹关联缺失素材…", self)
         self.manage_menu = HoverMenu(self.inspector.manage_materials)
         self.manage_menu.addAction(self.remove_materials_action)
         self.manage_menu.addAction(self.relink_material_action)
+        self.manage_menu.addAction(self.relink_folder_action)
         self.inspector.manage_materials.setMenu(self.manage_menu)
         self.stack.addWidget(self.table)
 
@@ -863,22 +865,22 @@ class MaterialsPage(QWidget):
         stage.addStretch(42)
         icon = label()
         bind_glyph(icon, "materials", 40, "text_tertiary")
-        stage.addWidget(icon, 0, Qt.AlignHCenter)
+        stage.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
         stage.addSpacing(16)
         self.empty_title = label(role="heading", wrap=True)
-        self.empty_title.setAlignment(Qt.AlignCenter)
+        self.empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         stage.addWidget(self.empty_title)
         self.empty_hint = label(role="muted", wrap=True)
         self.empty_hint.setContentsMargins(0, 8, 0, 0)
         self.empty_hint.setMaximumWidth(360)
-        self.empty_hint.setAlignment(Qt.AlignCenter)
-        stage.addWidget(self.empty_hint, 0, Qt.AlignHCenter)
+        self.empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        stage.addWidget(self.empty_hint, 0, Qt.AlignmentFlag.AlignHCenter)
         self.empty_import_button = self._build_import_button()
         self.empty_import_button.setObjectName("emptyImportButton")
         self.empty_import_button.setProperty("role", "primary")
         self.empty_import_button.setMinimumWidth(168)
         set_action_height(self.empty_import_button)
-        stage.addWidget(self.empty_import_button, 0, Qt.AlignHCenter)
+        stage.addWidget(self.empty_import_button, 0, Qt.AlignmentFlag.AlignHCenter)
         stage.addStretch(58)
         self.stack.addWidget(self.empty)
         outer.addWidget(self.stack, 1)
@@ -887,7 +889,7 @@ class MaterialsPage(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.PaletteChange and hasattr(self, "model"):
+        if event.type() == QEvent.Type.PaletteChange and hasattr(self, "model"):
             self.model.refresh_colors()
 
     def _queue_visible_thumbnails(self):
@@ -897,7 +899,7 @@ class MaterialsPage(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         horizontal = event.size().width() >= 630
-        self.toolbar.setDirection(QBoxLayout.LeftToRight if horizontal else QBoxLayout.TopToBottom)
+        self.toolbar.setDirection(QBoxLayout.Direction.LeftToRight if horizontal else QBoxLayout.Direction.TopToBottom)
         self.search.setMaximumWidth(200 if horizontal else 16777215)
 
     def import_completed(self, purpose, source_ids):
@@ -917,15 +919,15 @@ class MaterialsPage(QWidget):
             highlight(self.purpose_buttons[purpose])
 
     def eventFilter(self, watched, event):
-        if watched is self.table.viewport() and event.type() in (QEvent.MouseMove, QEvent.Leave):
-            row = self.table.indexAt(event.pos()).row() if event.type() == QEvent.MouseMove else -1
+        if watched is self.table.viewport() and event.type() in (QEvent.Type.MouseMove, QEvent.Type.Leave):
+            row = self.table.indexAt(event.pos()).row() if event.type() == QEvent.Type.MouseMove else -1
             if row != self._hover_row:
                 for number, active in ((self._hover_row, False), (row, True)):
                     button = self.table.indexWidget(self.model.index(number, self.model.REMOVE))
                     if button is not None:
                         button.setProperty("rowHover", active)
                 self._hover_row = row
-        if event.type() in (QEvent.Show, QEvent.Resize) and watched is self.table.viewport():
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize) and watched is self.table.viewport():
             self._queue_visible_thumbnails()
         return super().eventFilter(watched, event)
 
@@ -952,6 +954,7 @@ class MaterialsPage(QWidget):
         count = len(self.selected_material_ids())
         self.remove_materials_action.setEnabled(not self._busy and count > 0 and self._purpose != "unknown")
         self.relink_material_action.setEnabled(not self._busy and count == 1)
+        self.relink_folder_action.setEnabled(not self._busy and count > 0)
         self.remove_materials_action.setText(f"移出所选素材（{count} 张）…" if count else "移出所选素材…")
         self.inspector.manage_materials.setEnabled(
             self.remove_materials_action.isEnabled() or self.relink_material_action.isEnabled()
@@ -965,7 +968,7 @@ class MaterialsPage(QWidget):
     def _choose_import(self):
         dialog = ImportMaterialsDialog(self._purpose, self.window())
         dialog.purpose_chosen.connect(self._request_import)
-        dialog.exec_()
+        dialog.exec()
         dialog.deleteLater()
 
     def _request_import(self, purpose):
@@ -1148,12 +1151,12 @@ class MaterialsPage(QWidget):
                 column = old_index.column() if same_selection and old_index.isValid() else self.model.NAME
                 current = self.model.index(row, column)
                 selection.clearSelection()
-                selection.setCurrentIndex(current, QItemSelectionModel.NoUpdate)
+                selection.setCurrentIndex(current, QItemSelectionModel.SelectionFlag.NoUpdate)
                 self.table.scrollTo(current)
                 restore_rows = [i for i, material in enumerate(rows) if material.source_id in selected_ids] or [row]
                 for selected_row in restore_rows:
                     selection.select(self.model.index(selected_row, self.model.NAME),
-                                     QItemSelectionModel.Select | QItemSelectionModel.Rows)
+                                     QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
                 if same_selection and row == old_row:
                     vertical_scroll.setValue(offset)
             else:

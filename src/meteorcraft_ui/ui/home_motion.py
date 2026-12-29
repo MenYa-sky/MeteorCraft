@@ -2,10 +2,10 @@
 
 from xml.dom import minidom
 
-from PyQt5.QtCore import QByteArray, QEasingCurve, QEvent, QPointF, QRectF, Qt, QVariantAnimation
-from PyQt5.QtGui import QIcon, QPainter
-from PyQt5.QtSvg import QSvgRenderer
-from PyQt5.QtWidgets import QApplication, QGraphicsDropShadowEffect, QGraphicsEffect, QLabel, QWidget
+from PyQt6.QtCore import QByteArray, QEasingCurve, QEvent, QPointF, QRectF, Qt, QVariantAnimation
+from PyQt6.QtGui import QIcon, QPainter
+from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QGraphicsEffect, QLabel, QWidget
 
 from . import motion
 
@@ -67,7 +67,7 @@ class _LabelEntrance(_RiseIn, QGraphicsEffect):
     def _draw_content(self, painter):
         # Composite only the label. Qt's direct drawSource path may bypass the
         # painter's opacity when the widget has an opaque system text palette.
-        pixmap, origin = self.sourcePixmap(Qt.LogicalCoordinates, QGraphicsEffect.NoPad)
+        pixmap, origin = self.sourcePixmap(Qt.CoordinateSystem.LogicalCoordinates, QGraphicsEffect.PixmapPadMode.NoPad)
         painter.drawPixmap(QPointF(origin), pixmap)
 
 
@@ -80,8 +80,8 @@ class _OpeningIcon(QWidget):
         super().__init__(host)
         self.layers = layers
         self.assembly = 0.0
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         shade = QGraphicsDropShadowEffect(self)
         shade.setColor(shadow.color())
         shade.setOffset(shadow.offset())
@@ -167,7 +167,7 @@ class HomeBrand(QLabel):
         host = self.parentWidget()
         destination = QRectF(self.geometry())
         size = max(destination.width(), min(960., min(host.width(), host.height()) * .52))
-        travel = QEasingCurve(QEasingCurve.InOutCubic).valueForProgress(_portion(time, 650, 1190))
+        travel = QEasingCurve(QEasingCurve.Type.InOutCubic).valueForProgress(_portion(time, 650, 1190))
         side = size + (destination.width() - size) * travel
         center = QRectF(host.rect()).center() * (1 - travel) + destination.center() * travel
         self._opening.place(QRectF(center.x() - side/2, center.y() - side/2, side, side),
@@ -177,7 +177,7 @@ class HomeBrand(QLabel):
             effect.set_amount(1 - (1 - progress) ** 3)
 
     def eventFilter(self, watched, event):
-        if (event.type() in (QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.ShortcutOverride)
+        if (event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress, QEvent.Type.ShortcutOverride)
                 and isinstance(watched, QWidget) and watched.window() is self.window()):
             self._finish()
         return False

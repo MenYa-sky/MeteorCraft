@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def installed_runtime():
-    return (ROOT / "runtime" / "python310._pth").is_file()
+    return (ROOT / "runtime" / f"python{sys.version_info.major}{sys.version_info.minor}._pth").is_file()
 
 
 def _path(value: str, base: Path) -> Path:
@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="MeteorCraft")
     parser.add_argument("--config", type=Path, default=ROOT / "meteorcraft.local.json")
     parser.add_argument("--backend-root", help="Override the bundled meteor_align source root")
-    parser.add_argument("--python", dest="python_executable", help="Python 3.10 with backend dependencies")
+    parser.add_argument("--python", dest="python_executable", help="Python 3.12 with backend dependencies")
     parser.add_argument("--project", type=Path, help="Open a project after startup")
     parser.add_argument("--check", action="store_true", help="Check configuration without opening a window")
     args = parser.parse_args(argv)
@@ -49,15 +49,18 @@ def main(argv: list[str] | None = None) -> int:
             _path(python_value, config_path.parent)
             if python_value is not None
             else ROOT / "runtime" / "python.exe" if installed_runtime()
-            else ROOT / ".venv" / "Scripts" / "python.exe"
+            else Path(sys.executable)
         )
         if not python.is_file():
             raise ValueError(f"找不到 Python 解释器：{python}。请按 README.md 准备项目运行环境。")
         if os.path.normcase(str(python.resolve())) != os.path.normcase(str(Path(sys.executable).resolve())):
             command = [str(python), "-B", str(ROOT / "launch.py"), *(argv if argv is not None else sys.argv[1:])]
-            return subprocess.call(command)
-        if sys.version_info[:2] != (3, 10):
-            raise ValueError("当前后端需要 Python 3.10，请修正 python_executable。")
+            env = os.environ.copy()
+            for key in ("PYTHONHOME", "PYTHONPATH", "__PYVENV_LAUNCHER__"):
+                env.pop(key, None)
+            return subprocess.call(command, env=env)
+        if sys.version_info[:2] != (3, 12):
+            raise ValueError("当前后端需要 Python 3.12，请修正 python_executable。")
         sys.dont_write_bytecode = True
         os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
         if installed_runtime():
@@ -70,15 +73,15 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["METEOR_CACHE_ROOT"] = str(cache_root)
         # Never inherit an old application's active project data directory.
         os.environ.pop("METEOR_PROJECT_DATA", None)
+        from .qt_runtime import QtCore
         from .application.session import ProjectError, ProjectSession
         try:
             session = ProjectSession(backend_root)
         except ProjectError as error:
             raise RuntimeError(str(error)) from error
         if args.check:
-            from PyQt5.QtCore import PYQT_VERSION_STR, qVersion
-            print(json.dumps({"python": sys.version.split()[0], "pyqt": PYQT_VERSION_STR,
-                              "qt": qVersion(), "backend_root": str(backend_root),
+            print(json.dumps({"python": sys.version.split()[0], "pyqt": QtCore.PYQT_VERSION_STR,
+                              "qt": QtCore.qVersion(), "backend_root": str(backend_root),
                               "config_home": str(config_home), "cache_root": str(cache_root)}, ensure_ascii=False, indent=2))
             session.close()
             return 0

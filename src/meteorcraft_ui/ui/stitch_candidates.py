@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 import numpy as np
-from PyQt5 import QtCore, QtGui, QtWidgets as W
+from PyQt6 import QtCore, QtGui, QtWidgets as W
 
 from meteor_align.display_color import display_pixels, embedded_profile, tiff_is_linear_srgb
 from meteor_align.detail_cache import read_window
@@ -14,16 +14,16 @@ class Vertex(W.QGraphicsEllipseItem):
     def __init__(self, point, changed):
         super().__init__(-3,-3,6,6)
         self.changed = changed
-        self.setFlag(self.ItemIsMovable)
-        self.setFlag(self.ItemIgnoresTransformations)
-        self.setFlag(self.ItemSendsGeometryChanges)
+        self.setFlag(self.GraphicsItemFlag.ItemIsMovable)
+        self.setFlag(self.GraphicsItemFlag.ItemIgnoresTransformations)
+        self.setFlag(self.GraphicsItemFlag.ItemSendsGeometryChanges)
         self.setBrush(QtGui.QColor("#ffad42"))
         self.setZValue(2)
         self.setPos(point)
 
     def itemChange(self, change, value):
         result = super().itemChange(change,value)
-        if change == self.ItemPositionHasChanged and self.scene():
+        if change == self.GraphicsItemChange.ItemPositionHasChanged and self.scene():
             self.changed()
         return result
 
@@ -50,7 +50,7 @@ class CandidateEditor(W.QWidget):
         layout.addWidget(self.status)
         self.scene = W.QGraphicsScene(self)
         self.view = W.QGraphicsView(self.scene)
-        self.view.setRenderHint(QtGui.QPainter.Antialiasing)
+        self.view.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         layout.addWidget(self.view)
         if self.rows:
             index = self.choice.findText(candidate_id) if candidate_id else 0
@@ -74,7 +74,7 @@ class CandidateEditor(W.QWidget):
         crop = read_window(self.path, (*self.origin, *end))
         rgb = np.ascontiguousarray(display_pixels(crop,tiff_is_linear_srgb(self.path),embedded_profile(self.path)))
         image = QtGui.QImage(rgb.data,rgb.shape[1],rgb.shape[0],rgb.strides[0],
-                             QtGui.QImage.Format_RGBA8888 if rgb.shape[2] == 4 else QtGui.QImage.Format_RGB888).copy()
+                             QtGui.QImage.Format.Format_RGBA8888 if rgb.shape[2] == 4 else QtGui.QImage.Format.Format_RGB888).copy()
         self.handles = []
         self.scene.clear()
         self.scene.addPixmap(QtGui.QPixmap.fromImage(image))
@@ -82,9 +82,9 @@ class CandidateEditor(W.QWidget):
         self.ends = [self.scene.addSimpleText(name) for name in ("端点 1", "端点 2")]
         for text in self.ends:
             text.setBrush(QtGui.QColor("#fff5b5"))
-            text.setFlag(text.ItemIgnoresTransformations)
+            text.setFlag(text.GraphicsItemFlag.ItemIgnoresTransformations)
             text.setZValue(2)
-            text.setAcceptedMouseButtons(QtCore.Qt.NoButton)
+            text.setAcceptedMouseButtons(QtCore.Qt.MouseButton.NoButton)
         self.handles = [Vertex(QtCore.QPointF(*point),self.edited) for point in points-self.origin]
         for handle in self.handles:
             self.scene.addItem(handle)
@@ -94,7 +94,7 @@ class CandidateEditor(W.QWidget):
 
     def fit(self):
         if self.rows:
-            self.view.fitInView(self.scene.sceneRect(),QtCore.Qt.KeepAspectRatio)
+            self.view.fitInView(self.scene.sceneRect(),QtCore.Qt.AspectRatioMode.KeepAspectRatio)
 
     def resizeEvent(self,event):
         super().resizeEvent(event)

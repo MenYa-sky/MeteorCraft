@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import tifffile
-from PyQt5 import QtCore, QtGui
+from PyQt6 import QtCore, QtGui
 
 from meteor_align import desktop_framing as framing
 from meteor_align.panorama_encoding import encode_panorama
@@ -118,7 +118,8 @@ class LocalComposition(QtCore.QObject):
                     raise ValueError("构图原始预览校验失败。")
                 return data
             pixels = verified(original["image_signature"],".tif")
-            raw = verified(original["stitch_geometry"]["pto"],".pto")
+            signed = original["stitch_geometry"]["pto"]
+            raw = verified(signed,".mcs" if Path(signed[0]).suffix == ".mcs" else ".pto")
             backing, spec = framing.unpack(s.composition)
             if not spec or raw != backing or original["stitch_geometry"]["sources"] != self.record["stitch_geometry"]["sources"]:
                 raise ValueError("原始构图与当前底图不匹配。")
@@ -139,7 +140,7 @@ class LocalComposition(QtCore.QObject):
         self.points = framing.outline(self.pixels[...,3])
         self.wrap = framing.stitch._composition_parts(raw)[-1]
         self.pixels = framing.premultiplied(self.pixels)
-        image = image.scaled(640,640,QtCore.Qt.KeepAspectRatio,QtCore.Qt.SmoothTransformation).convertToFormat(QtGui.QImage.Format_RGBA8888)
+        image = image.scaled(640,640,QtCore.Qt.AspectRatioMode.KeepAspectRatio,QtCore.Qt.TransformationMode.SmoothTransformation).convertToFormat(QtGui.QImage.Format.Format_RGBA8888)
         ptr = image.bits()
         ptr.setsize(image.sizeInBytes())
         proxy = np.frombuffer(ptr,np.uint8).reshape(image.height(),image.bytesPerLine())[:,:image.width()*4]
@@ -158,11 +159,11 @@ class LocalComposition(QtCore.QObject):
                 self.page.view.replace_framed_image(self.origin[3])
                 return
             spec = self.geometry()
-            size = QtCore.QSize(*spec["target"]["size"]).scaled(640,640,QtCore.Qt.KeepAspectRatio)
+            size = QtCore.QSize(*spec["target"]["size"]).scaled(640,640,QtCore.Qt.AspectRatioMode.KeepAspectRatio)
             w,h = size.width(),size.height()
             mx,my = framing.maps(spec,(w,h),(0,0,w,h),self.proxy.shape[1::-1],native_canvas=False)
             pixels = framing.remap(self.proxy,mx,my,np.uint8,wrap=self.wrap)
-            image = QtGui.QImage(pixels.data,w,h,pixels.strides[0],QtGui.QImage.Format_RGBA8888).copy()
+            image = QtGui.QImage(pixels.data,w,h,pixels.strides[0],QtGui.QImage.Format.Format_RGBA8888).copy()
             self.page.view.replace_framed_image(image)
         except (KeyError,OSError,ValueError,RuntimeError) as error:
             self.page.show_detail_error(str(error))
@@ -220,5 +221,7 @@ class LocalComposition(QtCore.QObject):
         finally:
             self.pending = False
             self.page.view.replace_framed_image(s.preview_image)
+            self.page.view._source_size = s.native_size
+            self.page.view._show_zoom()
             s.owner._refresh()
             s.overview_timer.start()

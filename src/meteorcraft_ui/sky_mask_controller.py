@@ -3,7 +3,7 @@ import logging
 from threading import Event
 from time import perf_counter, sleep
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from .calibration_actions import CalibrationThread
 from .ui.task_progress import TaskProgress
@@ -215,7 +215,7 @@ class SkyMasks(QtCore.QObject):
         self.worker.finished.connect(self.finished)
         self.check_priority()
         self.priority.start()
-        self.worker.start(QtCore.QThread.LowPriority)
+        self.worker.start(QtCore.QThread.Priority.LowPriority)
         self.update_overlay()
 
     def finished(self):

@@ -11,7 +11,7 @@ import numpy as np
 import tifffile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from meteor_align import auto_target_sky, target_sky
 from meteor_align.project import signature
@@ -112,5 +112,5 @@ class CloudSessionTests(unittest.TestCase):
                 window.allow_close = True
                 window.close()
                 window.deleteLater()
-                QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+                QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
                 session.close()

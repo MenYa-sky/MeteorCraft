@@ -8,11 +8,11 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt
-from PyQt5.QtGui import QImage, QPainter
-from PyQt5.QtSvg import QSvgRenderer
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+from PyQt6.QtCore import QCoreApplication, QEvent, QObject, Qt
+from PyQt6.QtGui import QImage, QPainter
+from PyQt6.QtSvg import QSvgRenderer
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
 
 from meteorcraft_ui import __version__
 from meteorcraft_ui.qt_runtime import prepare_qt
@@ -48,7 +48,7 @@ class SettingsUiTests(unittest.TestCase):
         self.window.allow_close = True
         self.window.close()
         self.window.deleteLater()
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
 
     def test_sections_and_dirty_patch_do_not_request_project_save(self):
@@ -81,6 +81,10 @@ class SettingsUiTests(unittest.TestCase):
         self.assertEqual(len(saved), 0)
 
     def test_appearance_choice_fades_and_persists_without_saving_the_project(self):
+        # This test explicitly exercises motion even on Windows with animations disabled.
+        app = self.app
+        self.addCleanup(app.setProperty, "meteorcraftReducedMotion", app.property("meteorcraftReducedMotion"))
+        app.setProperty("meteorcraftReducedMotion", False)
         self.window._nav_buttons["settings"].click()
         owner = QObject()
         owner.window = self.window
@@ -92,7 +96,7 @@ class SettingsUiTests(unittest.TestCase):
         with TemporaryDirectory() as folder, patch.dict(os.environ, {"METEOR_CONFIG_HOME": folder}):
             self.assertEqual(saved_theme(), "dark")
             dark = sidebar_brightness()
-            QTest.mouseClick(self.page.theme_choices["light"], Qt.LeftButton)
+            QTest.mouseClick(self.page.theme_choices["light"], Qt.MouseButton.LeftButton)
             fade = host.findChild(_ThemeFade)
             self.assertIsNotNone(fade)
             fade.animation.pause()
@@ -104,7 +108,7 @@ class SettingsUiTests(unittest.TestCase):
             self.assertLess(halfway, sidebar_brightness())
             self.assertEqual(saved_theme(), "light")
             self.assertEqual(self.window.current_page, "settings")
-            QTest.mouseClick(self.page.theme_choices["dark"], Qt.LeftButton)
+            QTest.mouseClick(self.page.theme_choices["dark"], Qt.MouseButton.LeftButton)
             self.assertEqual(saved_theme(), "dark")
             self.assertEqual(len(saved), 0)
 
@@ -124,8 +128,8 @@ class SettingsUiTests(unittest.TestCase):
 
         renderer = QSvgRenderer(str(BRAND_ASSET))
         self.assertTrue(renderer.isValid())
-        image = QImage(60, 60, QImage.Format_ARGB32_Premultiplied)
-        image.fill(Qt.transparent)
+        image = QImage(60, 60, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         try:
             renderer.render(painter)
@@ -212,12 +216,12 @@ class SettingsUiTests(unittest.TestCase):
             self.fail("设置工作线程未退出")
 
         with patch("meteorcraft_ui.settings.CleanupDialog") as dialog:
-            dialog.return_value.exec_.return_value = QDialog.Rejected
+            dialog.return_value.exec.return_value = QDialog.DialogCode.Rejected
             controller.cleanup("cache")
             self.assertTrue(owner.busy)
             wait()
             backend.apply_cleanup.assert_not_called()
-            dialog.return_value.exec_.return_value = QDialog.Accepted
+            dialog.return_value.exec.return_value = QDialog.DialogCode.Accepted
             controller.cleanup("cache")
             wait()
         backend.apply_cleanup.assert_called_once()

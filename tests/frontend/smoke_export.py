@@ -18,12 +18,13 @@ import cv2
 import numpy as np
 import tifffile
 from PIL import ImageCms
-from PyQt5 import QtCore, QtWidgets
+from meteorcraft_ui.qt_runtime import prepare_qt
+from PyQt6 import QtCore, QtWidgets
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.application.session import ProjectSession
-from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.theme import apply_theme
 from meteorcraft_ui.ui.window import MainWindow
+from tests.frontend.qt_smoke import smoke_window
 from tests.frontend.package_fixture import read_project, write_project
 from external_reference_fixture import bind_external_reference
 
@@ -98,7 +99,7 @@ def idle(seconds=180):
             loop.quit()
     timer.timeout.connect(poll)
     timer.start(15)
-    loop.exec_()
+    loop.exec()
     timer.stop()
     assert not controller.busy and not controller.exports.pending and not controller.meteors.pending, "task did not settle"
 
@@ -142,7 +143,7 @@ def click_export():
     assert len(exports) == before + 1 and exports[-1]["state"] == "completed", exports
 
 
-try:
+with smoke_window(controller, idle=idle):
     window.show()
     assert controller.open_project(project_path)
     idle()
@@ -178,16 +179,5 @@ try:
     session.open(project_path)
     assert session.project["sources"][0]["polygons"] == manual
     assert len(list(Path(path_b).glob("*.tif"))) == 3
-    print("PASS: native external-base delivery, real TIFF format/alpha/size, original and manual regions preserved", flush=True)
-    print("fixture=" + str(project_path), flush=True)
-finally:
-    controller.processing.cancel()
-    idle()
-    window._navigate("settings")
-    controller.exports.reset()
-    session.close()
-    for widget in app.topLevelWidgets():
-        if isinstance(widget, QtWidgets.QDialog):
-            widget.reject()
-    window.allow_close = True
-    window.close()
+print("PASS: native external-base delivery, real TIFF format/alpha/size, original and manual regions preserved", flush=True)
+print("fixture=" + str(project_path), flush=True)

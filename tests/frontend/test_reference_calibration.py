@@ -132,7 +132,7 @@ class ReferenceCalibrationTests(unittest.TestCase):
             solve.assert_not_called()
 
     def test_settings_dialog_reserves_controls_until_decision(self):
-        from PyQt5 import QtWidgets
+        from PyQt6 import QtWidgets
         from meteorcraft_ui.app import ProjectController
         from meteorcraft_ui.qt_runtime import prepare_qt
         from meteorcraft_ui.ui.window import MainWindow
@@ -152,10 +152,10 @@ class ReferenceCalibrationTests(unittest.TestCase):
 
         def cancel(dialog):
             observations.append((controller.busy, controller.reference_actions.reference_dialog is dialog))
-            return QtWidgets.QDialog.Rejected
+            return QtWidgets.QDialog.DialogCode.Rejected
 
         try:
-            with patch("meteorcraft_ui.reference_calibration.SolverSettingsDialog.exec_", new=cancel), \
+            with patch("meteorcraft_ui.reference_calibration.SolverSettingsDialog.exec", new=cancel), \
                     patch.object(controller.reference_actions, "_start") as start:
                 button.click()
                 self.assertEqual(observations, [(True, True)])

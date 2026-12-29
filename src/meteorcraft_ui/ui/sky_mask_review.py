@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 import tifffile
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from meteor_align import target_sky
 from meteor_align.display_color import display_pixels, is_linear_srgb
@@ -13,17 +13,17 @@ class SkyPatch(QtWidgets.QLabel):
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
-        self.setAlignment(QtCore.Qt.AlignCenter)
+        self.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.setMinimumSize(440, 340)
         self.previous = None
 
     def mousePressEvent(self, event):
-        if event.button() == QtCore.Qt.LeftButton:
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
             self.previous = None
             self.draw(event.pos())
 
     def mouseMoveEvent(self, event):
-        if event.buttons() & QtCore.Qt.LeftButton:
+        if event.buttons() & QtCore.Qt.MouseButton.LeftButton:
             self.draw(event.pos())
 
     def draw(self, pos):
@@ -84,7 +84,7 @@ class SkyMaskReview(QtWidgets.QDialog):
         self.brush.setSuffix(" px")
         bar.addWidget(self.brush)
         layout.addLayout(bar)
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Save | QtWidgets.QDialogButtonBox.Cancel)
+        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Save | QtWidgets.QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -102,6 +102,6 @@ class SkyMaskReview(QtWidgets.QDialog):
         if self.overlay.isChecked():
             for mask,color in ((self.matte[roi]<128,[200,45,45]), (self.flags[roi]>0,[240,190,55])):
                 rgb[mask] = .64*rgb[mask]+.36*np.asarray(color)
-        image = QtGui.QImage(rgb.data,rgb.shape[1],rgb.shape[0],rgb.strides[0],QtGui.QImage.Format_RGB888)
-        self.patch.setPixmap(QtGui.QPixmap.fromImage(image).scaled(440,340,QtCore.Qt.KeepAspectRatio,
-                                                                  QtCore.Qt.FastTransformation))
+        image = QtGui.QImage(rgb.data,rgb.shape[1],rgb.shape[0],rgb.strides[0],QtGui.QImage.Format.Format_RGB888)
+        self.patch.setPixmap(QtGui.QPixmap.fromImage(image).scaled(440,340,QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+                                                                  QtCore.Qt.TransformationMode.FastTransformation))

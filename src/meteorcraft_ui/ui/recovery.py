@@ -3,8 +3,8 @@
 from datetime import datetime
 from pathlib import Path
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (
     QAbstractItemView, QDialog, QHBoxLayout, QPushButton, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout,
 )
@@ -30,12 +30,12 @@ class RecoveryDialog(QDialog):
         self.tree.setObjectName("recoveryTree")
         self.tree.setAccessibleName("项目恢复快照")
         self.tree.setRootIsDecorated(False)
-        self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tree.setHeaderLabels(["工程", "快照时间"])
         self.tree.setColumnWidth(0, 330)
         box.addWidget(self.tree, 1)
         self.note = label(role="caption", wrap=True)
-        self.note.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.note.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         box.addWidget(self.note)
         row = QHBoxLayout()
         self.cancel = QPushButton("取消")
@@ -58,7 +58,7 @@ class RecoveryDialog(QDialog):
             source = record.get("source_path", "")
             name = record.get("name") or Path(source).stem or "项目"
             item = QTreeWidgetItem(self.tree, [name, _when(record.get("updated_at"))])
-            item.setData(0, Qt.UserRole, record)
+            item.setData(0, Qt.ItemDataRole.UserRole, record)
             item.setToolTip(0, source)
             if record.get("can_restore") and first is None:
                 first = item
@@ -69,7 +69,7 @@ class RecoveryDialog(QDialog):
     @property
     def selection(self):
         item = self.tree.currentItem()
-        return item.data(0, Qt.UserRole) if item is not None else {}
+        return item.data(0, Qt.ItemDataRole.UserRole) if item is not None else {}
 
     def _show_selection(self, item, previous):
         record = self.selection

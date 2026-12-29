@@ -1,4 +1,7 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -133,6 +136,22 @@ class GroundQualitySelectionTests(unittest.TestCase):
         self.assertNotIn('train_a', saved)
         self.assertNotIn('train_b', saved)
         self.assertIn('train_a', edge)
+
+    def test_ground_graph_file_contains_only_public_correspondences(self):
+        from meteor_align.local_prepare import _save_ground_graph
+
+        edge = dict(source_id='a', target_id='b', check_a=[[2, 3]], check_b=[[3, 5]],
+                    train_a=np.zeros((3, 2)), train_b=np.ones((3, 2)))
+        graph = dict(edges=[edge], intrinsics=[400, 300, 200])
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'ground.json'
+            _save_ground_graph(path, graph)
+            published = json.loads(path.read_bytes())
+        self.assertEqual(published['intrinsics'], graph['intrinsics'])
+        self.assertEqual(published['edges'], [dict(source_id='a', target_id='b',
+                                                   check_a=[[2, 3]], check_b=[[3, 5]])])
+        self.assertIs(graph['edges'][0], edge)
+        self.assertIn('train_b', edge)
 
 
     def test_two_individually_allowed_turns_cannot_exceed_original_pose_limit(self):

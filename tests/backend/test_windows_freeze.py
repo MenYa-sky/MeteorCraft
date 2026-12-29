@@ -15,14 +15,23 @@ RECIPE = Path(__file__).resolve().parents[2] / "packaging/windows"
 
 
 class WindowsFreezeTests(unittest.TestCase):
+    def test_qt_runtime_matches_the_interpreter(self):
+        freeze = runpy.run_path(str(RECIPE / "freeze.py"))
+        wanted = freeze["wanted_dependency"]
+        for name in ("sip.cp312-win_amd64.pyd", "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd",
+                     "QtSvg.pyd", "Qt6/bin/Qt6Core.dll", "Qt6/plugins/platforms/qwindows.dll"):
+            self.assertTrue(wanted(Path("PyQt6") / name), name)
+        self.assertFalse(wanted(Path("PyQt6/sip.cp311-win_amd64.pyd")))
+        self.assertEqual(freeze["PYTHON_DLL"], "python312")
+
     def test_imagecodecs_runtime_files_survive_filter(self):
         freeze = runpy.run_path(str(RECIPE / "freeze.py"))
         wanted = freeze["wanted_dependency"]
         for relative in (
             "imagecodecs/__init__.py",
-            "imagecodecs/_shared.cp310-win_amd64.pyd",
-            "imagecodecs/_imcd.cp310-win_amd64.pyd",
-            "imagecodecs/_cms.cp310-win_amd64.pyd",
+            "imagecodecs/_shared.cp312-win_amd64.pyd",
+            "imagecodecs/_imcd.cp312-win_amd64.pyd",
+            "imagecodecs/_cms.cp312-win_amd64.pyd",
             "imagecodecs/codec.dll",
             "imagecodecs.libs/codec.dll",
             "imagecodecs.libs/.load-order-imagecodecs",

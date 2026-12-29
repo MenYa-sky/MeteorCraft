@@ -1,5 +1,5 @@
 """Shared draggable task progress for the desktop workspace."""
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .motion import SpringValue, reduced_motion
 from .theme import TOKENS
@@ -24,7 +24,7 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
         self._clock = QtCore.QElapsedTimer()
         self._timer = QtCore.QTimer(self)
         self._timer.setInterval(16)
-        self._timer.setTimerType(QtCore.Qt.PreciseTimer)
+        self._timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self.update)
         self.valueChanged.connect(self._sync_animation)
 
@@ -54,7 +54,7 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
 
     def _paint_completion(self, painter, track):
         # Let the bright end of the line become the first stroke of the tick.
-        t = (float(self._finish.currentValue()) if self._finish.state() == self._finish.Running
+        t = (float(self._finish.currentValue()) if self._finish.state() == self._finish.State.Running
              and not reduced_motion() else 1.)
         ink = QtGui.QColor(TOKENS["accent"])
         h = track.height()
@@ -62,7 +62,7 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
         a = QtCore.QPointF(1.5, y)
         b = QtCore.QPointF(h * .41, h * .84)
         c = QtCore.QPointF(h * 1.12, h * .12)
-        painter.setPen(QtCore.Qt.NoPen)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
         if t < .72:
             remaining = (1 - t / .72) ** 2
             width = (track.width() - 2) * remaining
@@ -70,8 +70,8 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
             painter.setBrush(ink)
             painter.drawRoundedRect(QtCore.QRectF(a.x(), y - height/2, width, height), height/2, height/2)
         stroke = min(1., max(0., (t - .34) / .66))
-        painter.setBrush(QtCore.Qt.NoBrush)
-        painter.setPen(QtGui.QPen(ink, 2., QtCore.Qt.SolidLine, QtCore.Qt.RoundCap, QtCore.Qt.RoundJoin))
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+        painter.setPen(QtGui.QPen(ink, 2., QtCore.Qt.PenStyle.SolidLine, QtCore.Qt.PenCapStyle.RoundCap, QtCore.Qt.PenJoinStyle.RoundJoin))
         if stroke:
             path = QtGui.QPainterPath(a)
             path.lineTo(a + (b-a) * min(1., stroke/.35))
@@ -100,7 +100,7 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
         outline = QtGui.QPainterPath()
         outline.addRoundedRect(track, radius, radius)
         painter = QtGui.QPainter(self)
-        painter.setRenderHint(QtGui.QPainter.Antialiasing)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         if self._complete:
             self._paint_completion(painter, track)
             return
@@ -136,7 +136,7 @@ class _ShimmerProgressBar(QtWidgets.QProgressBar):
         if not self._timer.isActive() or phase >= self._sweep_ms:
             return
 
-        painter.setClipPath(filled_path, QtCore.Qt.IntersectClip)
+        painter.setClipPath(filled_path, QtCore.Qt.ClipOperation.IntersectClip)
         band = max(84.0, min(160.0, track.width() * 0.18))
         # A gradient normal with slope 0.4 tilts the light band 22° from vertical.
         start = -band - radius + (width + band + 2 * radius) * phase / self._sweep_ms
@@ -179,7 +179,7 @@ class TaskProgress(QtCore.QObject):
         self.stop_button.setText("×")
         self.stop_button.setAccessibleName("停止当前任务")
         self.stop_button.setToolTip("停止当前任务")
-        self.stop_button.setCursor(QtCore.Qt.PointingHandCursor)
+        self.stop_button.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         self.stop_button.setFixedSize(26, 26)
         self.stop_button.setProperty("role", "progressStop")
         self.stop_button.clicked.connect(stop or window._cancel_task)
@@ -192,9 +192,9 @@ class TaskProgress(QtCore.QObject):
         card.addWidget(self.total_progress)
         card.addStretch(1)
         for widget in (self.phase_label, self.elapsed_label, self.total_progress):
-            widget.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+            widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.progress_card.installEventFilter(self)
-        self.progress_card.setCursor(QtCore.Qt.OpenHandCursor)
+        self.progress_card.setCursor(QtCore.Qt.CursorShape.OpenHandCursor)
         self.progress_card.setToolTip("按住拖动进度浮窗")
         self.clock = QtCore.QElapsedTimer()
         self.tick = QtCore.QTimer(self)
@@ -235,21 +235,21 @@ class TaskProgress(QtCore.QObject):
 
     def eventFilter(self, obj, event):
         if obj is getattr(self, "progress_card", None):
-            if event.type() in (QtCore.QEvent.PaletteChange, QtCore.QEvent.ApplicationPaletteChange):
+            if event.type() in (QtCore.QEvent.Type.PaletteChange, QtCore.QEvent.Type.ApplicationPaletteChange):
                 obj.graphicsEffect().setColor(QtGui.QColor(TOKENS["float_shadow"]))
-            if event.type() == QtCore.QEvent.MouseButtonPress and event.button() == QtCore.Qt.LeftButton:
+            if event.type() == QtCore.QEvent.Type.MouseButtonPress and event.button() == QtCore.Qt.MouseButton.LeftButton:
                 self.progress_offset += QtCore.QPoint(0, round(self._entry.value))
                 self._entry.snap(0)
-                self.drag_origin = event.globalPos() - obj.pos()
-                obj.setCursor(QtCore.Qt.ClosedHandCursor)
+                self.drag_origin = event.globalPosition().toPoint() - obj.pos()
+                obj.setCursor(QtCore.Qt.CursorShape.ClosedHandCursor)
                 return True
-            if event.type() == QtCore.QEvent.MouseMove and self.drag_origin is not None:
-                self.progress_offset = event.globalPos() - self.drag_origin - self.progress_anchor
+            if event.type() == QtCore.QEvent.Type.MouseMove and self.drag_origin is not None:
+                self.progress_offset = event.globalPosition().toPoint() - self.drag_origin - self.progress_anchor
                 self._place_progress()
                 return True
-            if event.type() == QtCore.QEvent.MouseButtonRelease and self.drag_origin is not None:
+            if event.type() == QtCore.QEvent.Type.MouseButtonRelease and self.drag_origin is not None:
                 self.drag_origin = None
-                obj.setCursor(QtCore.Qt.OpenHandCursor)
+                obj.setCursor(QtCore.Qt.CursorShape.OpenHandCursor)
                 return True
         return super().eventFilter(obj, event)
 
@@ -259,7 +259,7 @@ class TaskProgress(QtCore.QObject):
         self._entry.snap(0)
         self.progress_card.hide()
         self.drag_origin = None
-        self.progress_card.setCursor(QtCore.Qt.OpenHandCursor)
+        self.progress_card.setCursor(QtCore.Qt.CursorShape.OpenHandCursor)
 
     def update_display(self):
         seconds = self.clock.elapsed() // 1000

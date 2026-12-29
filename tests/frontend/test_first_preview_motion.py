@@ -3,10 +3,10 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QImage
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QImage
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.preparation import PanoramaPreparation
@@ -28,12 +28,12 @@ class FirstPreviewMotionTests(unittest.TestCase):
         app.processEvents()
         view = page.view
         effect = view.empty_exit
-        image = QImage(60, 32, QImage.Format_RGB32)
-        image.fill(Qt.red)
+        image = QImage(60, 32, QImage.Format.Format_RGB32)
+        image.fill(Qt.GlobalColor.red)
         page.set_shared_reference(None, "one.mcproj")
         view.set_image(image)
         self.assertTrue(effect.isVisible())
-        self.assertTrue(effect.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(effect.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
         self.assertLess(effect.width(), view.viewport().width())
         self.assertLess(effect.height(), view.viewport().height() / 2)
         self.assertEqual(view._pixmap.pixmap().toImage().pixelColor(5, 4).red(), 255)
@@ -49,7 +49,7 @@ class FirstPreviewMotionTests(unittest.TestCase):
         view.set_image(image)
         self.assertTrue(effect.isVisible())
         page.stage.hide()
-        self.assertFalse(effect._fade.state())
+        self.assertEqual(effect._fade.state(), effect._fade.State.Stopped)
         page.set_shared_reference(None, "three.mcproj")
         view.set_image(None)
         view.set_image(image)

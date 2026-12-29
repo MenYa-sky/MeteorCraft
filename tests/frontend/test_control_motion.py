@@ -1,13 +1,14 @@
 """Check visible intermediate frames and the static reduced-motion route."""
+import gc
 import os
 import unittest
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QEvent, Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QButtonGroup, QDialogButtonBox, QHBoxLayout, QPushButton, QWidget
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QButtonGroup, QDialogButtonBox, QHBoxLayout, QPushButton, QWidget
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui import motion
@@ -38,9 +39,9 @@ class ControlMotionTests(unittest.TestCase):
         self.host.show()
         self.app.processEvents()
         surface = button._motion_surface
-        QApplication.sendEvent(button, QEvent(QEvent.Leave))
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
         surface.finish()
-        QApplication.sendEvent(button, QEvent(QEvent.Enter))
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Enter))
         surface.animation.pause()
         surface.animation.setCurrentTime(35)
         def face(image):
@@ -52,11 +53,11 @@ class ControlMotionTests(unittest.TestCase):
         self.assertAlmostEqual(face(surface.first), sample, delta=1)
         motion.highlight(button)
         accent = button._motion_accent
-        self.assertTrue(accent.testAttribute(Qt.WA_TransparentForMouseEvents))
-        self.assertEqual(accent.focusPolicy(), Qt.NoFocus)
+        self.assertTrue(accent.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.assertEqual(accent.focusPolicy(), Qt.FocusPolicy.NoFocus)
         self.host.hide()
-        self.assertFalse(accent.animation.state())
-        self.assertFalse(surface.animation.state())
+        self.assertEqual(accent.animation.state(), accent.animation.State.Stopped)
+        self.assertEqual(surface.animation.state(), surface.animation.State.Stopped)
         self.host.show()
         self.assertFalse(accent.isVisible())
 
@@ -104,12 +105,12 @@ class ControlMotionTests(unittest.TestCase):
         for button in (segment, remove):
             with self.subTest(role=button.property("role")):
                 surface = button._motion_surface
-                QApplication.sendEvent(button, QEvent(QEvent.Leave))
+                QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
                 surface.finish()
                 if button is remove:
                     button.setProperty("rowHover", True)
                 else:
-                    QApplication.sendEvent(button, QEvent(QEvent.Enter))
+                    QApplication.sendEvent(button, QEvent(QEvent.Type.Enter))
                 surface.animation.pause()
                 surface.animation.setCurrentTime(80)
                 def alpha():
@@ -120,7 +121,7 @@ class ControlMotionTests(unittest.TestCase):
                 if button is remove:
                     button.setProperty("rowHover", False)
                 else:
-                    QApplication.sendEvent(button, QEvent(QEvent.Leave))
+                    QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
                 self.assertAlmostEqual(alpha(), middle, delta=2)
                 surface.animation.pause()
                 surface.animation.setCurrentTime(95)
@@ -135,15 +136,15 @@ class ControlMotionTests(unittest.TestCase):
         self.layout.addWidget(button)
         self.host.show()
         self.app.processEvents()
-        QApplication.sendEvent(button, QEvent(QEvent.Leave))
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
         button._hover.snap(0)
-        QApplication.sendEvent(button, QEvent(QEvent.Enter))
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Enter))
         QTest.qWait(65)
         def opacity():
             return button.grab().toImage().pixelColor(button.width() - 8, 8).alpha()
         middle = opacity()
         self.assertTrue(0 < middle < 255)
-        QApplication.sendEvent(button, QEvent(QEvent.Leave))
+        QApplication.sendEvent(button, QEvent(QEvent.Type.Leave))
         self.assertAlmostEqual(opacity(), middle, delta=1)
         QTest.qWait(130)
         self.assertLess(opacity(), middle)
@@ -161,15 +162,16 @@ class ControlMotionTests(unittest.TestCase):
             self.assertTrue(motion.reduced_motion())
 
     def test_dialog_button_box_feedback_preserves_accepted_signal(self):
-        choices = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        choices = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         self.layout.addWidget(choices)
         accepted = []
         choices.accepted.connect(lambda: accepted.append(True))
         self.host.show()
         self.app.processEvents()
-        button = choices.button(QDialogButtonBox.Ok)
-        QTest.mousePress(button, Qt.LeftButton)
+        gc.collect()
+        button = choices.button(QDialogButtonBox.StandardButton.Ok)
+        QTest.mousePress(button, Qt.MouseButton.LeftButton)
         self.assertEqual(button._motion_surface.state, "pressed")
-        self.assertTrue(button._motion_surface.animation.state())
-        QTest.mouseRelease(button, Qt.LeftButton)
+        self.assertEqual(button._motion_surface.animation.state(), button._motion_surface.animation.State.Running)
+        QTest.mouseRelease(button, Qt.MouseButton.LeftButton)
         self.assertEqual(accepted, [True])

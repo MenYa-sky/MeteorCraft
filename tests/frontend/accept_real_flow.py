@@ -38,8 +38,8 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 import tifffile
-from PyQt5 import QtWidgets
-from PyQt5.QtTest import QTest
+from PyQt6 import QtWidgets
+from PyQt6.QtTest import QTest
 
 from meteorcraft_ui.app import ProjectController
 from meteorcraft_ui.application import calibration_actions, reference_actions

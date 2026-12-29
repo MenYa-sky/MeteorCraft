@@ -11,7 +11,7 @@ import tifffile
 from PIL import ImageCms
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from meteor_align import auto_target_sky, target_sky
 from meteorcraft_ui.app import ProjectController
@@ -79,7 +79,7 @@ class ExternalMeteorUiTests(unittest.TestCase):
             window.allow_close = True
             window.close()
             window.deleteLater()
-            QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+            QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
 
     def test_ai_mask_route_alpha_and_manual_binding(self):
         record = self.record
@@ -208,7 +208,7 @@ class ExternalMeteorUiTests(unittest.TestCase):
                 self.assertTrue(dialog.group_complete)
                 return dialog.result()
 
-            with patch.object(StitchReviewDialog, "exec_", review):
+            with patch.object(StitchReviewDialog, "exec", review):
                 page.primary_action()
             preview = self.session.create_processing_request("meteor_preview", settings={
                 "source_id": source_id, "candidate_id": "", "view": "composite"})
@@ -239,4 +239,4 @@ class ExternalMeteorUiTests(unittest.TestCase):
             window.allow_close = True
             window.close()
             window.deleteLater()
-            QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+            QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)

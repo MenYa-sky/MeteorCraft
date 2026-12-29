@@ -4,9 +4,9 @@ import math
 import sys
 from time import monotonic
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QObject, QRectF, Qt, QTimer, QVariantAnimation
-from PyQt5.QtGui import QColor, QPainter, QPen
-from PyQt5.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
+from PyQt6.QtCore import QEasingCurve, QEvent, QObject, QRectF, Qt, QTimer, QVariantAnimation
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import QApplication, QGraphicsDropShadowEffect, QWidget
 
 from .theme import TOKENS
 
@@ -48,7 +48,7 @@ class SpringValue(QObject):
         self._update = update
         self._omega = 7.0 / (max(1, settle_ms) / 1000)
         self._timer = QTimer(self)
-        self._timer.setTimerType(Qt.PreciseTimer)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(16)
         self._timer.timeout.connect(self._advance)
         self._last = 0.0
@@ -98,13 +98,13 @@ class _Accent(QWidget):
 
     def __init__(self, host):
         super().__init__(host)
-        self.setFocusPolicy(Qt.NoFocus)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.animation = QVariantAnimation(self)
         self.animation.setStartValue(0.0)
         self.animation.setEndValue(1.0)
-        self.animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(lambda value: self.update())
         self.animation.finished.connect(self.hide)
         self.entering = False
@@ -131,7 +131,7 @@ class _Accent(QWidget):
         super().hideEvent(event)
 
     def eventFilter(self, host, event):
-        if event.type() == QEvent.Resize or (event.type() == QEvent.EnabledChange and not host.isEnabled()):
+        if event.type() == QEvent.Type.Resize or (event.type() == QEvent.Type.EnabledChange and not host.isEnabled()):
             self.hide()
         return False
 
@@ -139,12 +139,12 @@ class _Accent(QWidget):
         progress = self.animation.currentValue() or 0.0
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         ink = QColor(TOKENS["st_err" if self.error else "accent_outline"])
         painter.setOpacity(1.0 - progress)
         if self.entering:
             ink.setAlpha(155)
-            painter.setPen(QPen(ink, 2, Qt.SolidLine, Qt.RoundCap))
+            painter.setPen(QPen(ink, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             x = 2 + (1 - progress) * 4
             painter.drawLine(int(x), int(rect.center().y() - min(8, rect.height()/3)),
                              int(x), int(rect.center().y() + min(8, rect.height()/3)))
@@ -189,7 +189,7 @@ class PanelEntranceShadow(QGraphicsDropShadowEffect):
         self.animation.setStartValue(0.985)
         self.animation.setEndValue(1.0)
         self.animation.setDuration(175)
-        self.animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self._scale)
 
     def _scale(self, value):

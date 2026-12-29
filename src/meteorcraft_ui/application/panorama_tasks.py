@@ -1,8 +1,8 @@
 """Decode validated panorama display artifacts away from the GUI thread."""
 from pathlib import Path
 
-from PyQt5.QtCore import QThread
-from PyQt5.QtGui import QImageReader
+from PyQt6.QtCore import QThread
+from PyQt6.QtGui import QImageReader
 
 
 class PanoramaImageThread(QThread):

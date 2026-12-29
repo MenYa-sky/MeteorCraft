@@ -180,7 +180,9 @@ def refine(ref, layer, model, seeds):
                     source_points, target_points = validation if held else training
                     source_points.append(point)
                     target_points.append(matched + [left, top])
-    return ha_local_warp.fit_local_warp(forward, (w, h), ref.native, *training, *validation, 3., ref.cancelled)
+    return ha_local_warp.fit_local_warp(
+        forward, (w, h), ref.native, *training, *validation, 3., ref.cancelled,
+        spherical_retry=ref.chart.get("kind") == 4 and not layer.get("pairs"))
 
 
 def render_base(ref, size, work, dest, progress):

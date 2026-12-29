@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from meteorcraft_ui.ui.preparation import PanoramaPreviewView
 from meteorcraft_ui.viewport_detail import _DetailPixmap
@@ -74,8 +74,8 @@ class WheelOverlayTests(unittest.TestCase):
         context = lambda: (b"pto", (8000, 8000), (Path("source.tif"),))
         detail = MeteorController._make_detail(SimpleNamespace(_detail_context=context), canvas)
         try:
-            image = QtGui.QImage(1600, 1600, QtGui.QImage.Format_RGB32)
-            image.fill(QtCore.Qt.black)
+            image = QtGui.QImage(1600, 1600, QtGui.QImage.Format.Format_RGB32)
+            image.fill(QtCore.Qt.GlobalColor.black)
             canvas.set_preview(image, (1600, 1600), "整组合成预览")
             app.processEvents()
             canvas.image._fit = False
@@ -113,8 +113,8 @@ class WheelOverlayTests(unittest.TestCase):
             ctrl = SimpleNamespace(owner=SimpleNamespace(session=session), view_key=(None, 'local', 'auto', 0),
                                    page=SimpleNamespace(view=Mock()), composition=None, native_size=None)
             def display(_source, png, _opts):
-                image = QtGui.QImage(10, 10, QtGui.QImage.Format_RGB32)
-                image.fill(QtCore.Qt.red)
+                image = QtGui.QImage(10, 10, QtGui.QImage.Format.Format_RGB32)
+                image.fill(QtCore.Qt.GlobalColor.red)
                 self.assertTrue(image.save(str(png)))
             with patch('meteor_align.panorama_encoding.encode_panorama', side_effect=display):
                 StitchController._restore_preview(ctrl, project, (str(source),), 'local', 'auto')
@@ -129,12 +129,12 @@ class WheelOverlayTests(unittest.TestCase):
         view.resize(256, 256)
         view.show()
         try:
-            base = QtGui.QImage(120, 120, QtGui.QImage.Format_RGB32)
+            base = QtGui.QImage(120, 120, QtGui.QImage.Format.Format_RGB32)
             base.fill(QtGui.QColor('red'))
             view.set_image(base)
             app.processEvents()
             tile = QtGui.QPixmap(80, 80)
-            tile.fill(QtCore.Qt.transparent)
+            tile.fill(QtCore.Qt.GlobalColor.transparent)
             painter = QtGui.QPainter(tile)
             painter.fillRect(12, 12, 16, 16, QtGui.QColor('green'))
             painter.end()

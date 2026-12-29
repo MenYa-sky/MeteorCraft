@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyQt5 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from .application import calibration_actions as calibration, reference_actions as actions
 from .backend.preparation import mapping
@@ -273,7 +273,7 @@ class ReferenceActions(QtCore.QObject):
     @staticmethod
     def _qimage(pixels):
         height, width, channels = pixels.shape
-        image_format = QtGui.QImage.Format_RGBA8888 if channels == 4 else QtGui.QImage.Format_RGB888
+        image_format = QtGui.QImage.Format.Format_RGBA8888 if channels == 4 else QtGui.QImage.Format.Format_RGB888
         return QtGui.QImage(pixels.data, width, height, pixels.strides[0], image_format).copy()
 
     def _show_reference(self, data):
@@ -287,12 +287,12 @@ class ReferenceActions(QtCore.QObject):
         canvas.set_status(Path(record["image"]).name, "共同底图", f"{width}×{height}")
         canvas.image.set_image(image)
         layout.addWidget(canvas, 1)
-        close = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Close)
+        close = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(dialog.reject)
         layout.addWidget(close)
         self.reference_dialog = dialog
         try:
-            dialog.exec_()
+            dialog.exec()
         finally:
             self.reference_dialog = None
             dialog.deleteLater()
@@ -384,6 +384,6 @@ class ReferenceActions(QtCore.QObject):
             self.window, "确认共同底图模型归属",
             record["image"] + "\n\n" + calibration.model_report(model)
             + "\n\n请确认模型来自该 TIFF，分辨率、裁剪和朝向一致。数值一致性检查不能验证实际星点位置。",
-            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel, QtWidgets.QMessageBox.Cancel,
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.Cancel, QtWidgets.QMessageBox.StandardButton.Cancel,
         )
-        return self._apply(captured, record, model) if answer == QtWidgets.QMessageBox.Yes else None
+        return self._apply(captured, record, model) if answer == QtWidgets.QMessageBox.StandardButton.Yes else None

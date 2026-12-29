@@ -41,6 +41,25 @@ def rotated_preview(directory, source, composition, native_size, delta, scale):
     output = directory / 'framed.tif'
     tifffile.imwrite(output, result, photometric='rgb', extrasamples='unassalpha',
                      iccprofile=profile, compression='lzw', resolution=(300, 300), metadata=None)
+    from . import native29
+    if native29.native(composition):
+        # Preserve the source camera solution and discrete owners. Transform only
+        # the presentation, using the exact forward rotation used by warpAffine.
+        from . import desktop_framing as framing
+        if framing.unpack(composition)[1] is not None:
+            raise ValueError("缺少旋转前的原始构图。")
+        base = framing.raw_chart(composition)
+        if (base["kind"] != 4 or base["size"] != [width,height]
+                or native29.head(composition)["preview"] != native29.digest(source)
+                or tuple(native29.head(composition)["native"]) != tuple(native_size)):
+            raise ValueError("小星球旋转与原始底图不匹配。")
+        target = dict(base, scale=base["scale"]*scale, pose=np.eye(3).tolist(),
+                      axes=(matrix[:,:2]/scale).tolist())
+        line, crop, *_ = stitch._composition_parts(composition)
+        dims = tuple(round(n/scale) for n in native_size)
+        spec = dict(base=base, target=target, native=list(dims),
+                    values=dict(framing.DEFAULT, rotation=delta), line=line.decode("ascii"), crop=list(crop))
+        return output, framing.pack(composition,spec), dims
     native = stitch._Native(directory, lambda: False)
     layout = stitch._export_layout(composition, directory/'original.pto', (width, height))
     kind, _, _, field = stitch._parameters(layout.pto)

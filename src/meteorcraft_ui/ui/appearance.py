@@ -1,8 +1,8 @@
 """Desktop appearance preference and the transition between workspace palettes."""
 
-from PyQt5.QtCore import QEasingCurve, QSettings, Qt, QVariantAnimation
-from PyQt5.QtGui import QPainter
-from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt6.QtCore import QEasingCurve, QSettings, Qt, QVariantAnimation
+from PyQt6.QtGui import QPainter
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from meteor_align.storage import settings_home
 from .motion import reduced_motion
@@ -11,7 +11,7 @@ from .widgets import refresh_glyphs
 
 
 def _settings():
-    return QSettings(str(settings_home() / "appearance.ini"), QSettings.IniFormat)
+    return QSettings(str(settings_home() / "appearance.ini"), QSettings.Format.IniFormat)
 
 
 def saved_theme():
@@ -25,18 +25,18 @@ class _ThemeFade(QWidget):
         super().__init__(host)
         self.snapshot = snapshot
         self.opacity = 1.0
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setAttribute(Qt.WA_NoSystemBackground)
-        self.setFocusPolicy(Qt.NoFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setGeometry(host.rect())
         self.animation = QVariantAnimation(self)
         self.animation.setDuration(260)
         self.animation.setStartValue(1.0)
         self.animation.setEndValue(0.0)
-        self.animation.setEasingCurve(QEasingCurve.InOutSine)
+        self.animation.setEasingCurve(QEasingCurve.Type.InOutSine)
         self.animation.valueChanged.connect(self._advance)
         self.animation.finished.connect(self.close)
-        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 
     def _advance(self, value):
         self.opacity = value
@@ -55,13 +55,13 @@ def change_theme(window, mode):
     settings = _settings()
     settings.setValue("theme", mode)
     settings.sync()
-    if settings.status() != QSettings.NoError:
+    if settings.status() != QSettings.Status.NoError:
         raise OSError("无法保存主题设置。")
 
     host = window.centralWidget()
     # On a quick second change, grab the visible mixture before retiring the first fade.
     snapshot = host.grab() if host.isVisible() and not reduced_motion() else None
-    for earlier in host.findChildren(_ThemeFade, options=Qt.FindDirectChildrenOnly):
+    for earlier in host.findChildren(_ThemeFade, options=Qt.FindChildOption.FindDirectChildrenOnly):
         earlier.close()
     fade = _ThemeFade(host, snapshot) if snapshot is not None else None
     if fade is not None:

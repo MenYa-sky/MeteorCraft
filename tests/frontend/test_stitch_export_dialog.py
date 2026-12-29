@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QColor
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QColorDialog, QDialog
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QColorDialog, QDialog
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.stitch_export_dialog import StitchExportDialog
@@ -53,8 +53,8 @@ class StitchExportDialogTests(unittest.TestCase):
         self.assertEqual(dialog.options()["width"], 1000)
         self.assertEqual(dialog.dimensions.text(), "1000 × 296 px")
         self.assertTrue(dialog.next_button.isEnabled())
-        QTest.mouseClick(dialog.next_button, Qt.LeftButton)
-        self.assertEqual(dialog.result(), QDialog.Accepted)
+        QTest.mouseClick(dialog.next_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
 
     def test_large_workspace_can_follow_destination_or_use_selected_folder(self):
         dialog = self.dialog
@@ -89,8 +89,8 @@ class StitchExportDialogTests(unittest.TestCase):
         dialog.quality.setValue(86)
         dialog.color.setCurrentIndex(dialog.color.findData("srgb"))
         with patch.object(QColorDialog, "getColor", side_effect=[QColor("#207bad"), QColor()]):
-            QTest.mouseClick(dialog.background_button, Qt.LeftButton)
-            QTest.mouseClick(dialog.background_button, Qt.LeftButton)
+            QTest.mouseClick(dialog.background_button, Qt.MouseButton.LeftButton)
+            QTest.mouseClick(dialog.background_button, Qt.MouseButton.LeftButton)
         self.assertEqual(dialog.options()["background"], "#207BAD")
         self.assertEqual(dialog.options()["quality"], 86)
         self.assertEqual(dialog.options()["color"], "srgb")
@@ -104,6 +104,6 @@ class StitchExportDialogTests(unittest.TestCase):
         dialog.format.setCurrentIndex(dialog.format.findData("tiff"))
         self.assertTrue(dialog.depth.isVisible())
         self.assertEqual(dialog.options()["bits"], 8)
-        QTest.keyClick(dialog, Qt.Key_Escape)
-        self.assertEqual(dialog.result(), QDialog.Rejected)
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
         self.assertFalse(dialog.isVisible())

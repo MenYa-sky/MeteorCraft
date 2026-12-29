@@ -1,7 +1,7 @@
 """Batch purpose chooser shared by both import buttons."""
-from PyQt5.QtCore import QEvent, Qt, pyqtSignal
-from PyQt5.QtGui import QColor
-from PyQt5.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
+from PyQt6.QtCore import QEvent, Qt, pyqtSignal
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout
 
 from .theme import TOKENS
 from .motion import PanelEntranceShadow
@@ -16,11 +16,11 @@ class ImportMaterialsDialog(QDialog):
     purpose_chosen = pyqtSignal(str)
 
     def __init__(self, purpose, parent):
-        super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
+        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setWindowTitle("导入素材")
         self.setObjectName("importMaterialsDialog")
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowModality(Qt.WindowModal)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setWindowModality(Qt.WindowModality.WindowModal)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(32, 20, 32, 40)
         panel = frame("importMaterialsPanel")
@@ -72,7 +72,7 @@ class ImportMaterialsDialog(QDialog):
         self.initial_card = self.choices.get(purpose, self.choices["base"])
 
     def event(self, event):
-        if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange):
+        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
             if hasattr(self, "_panel_shadow"):
                 self._panel_shadow.setColor(QColor(TOKENS["float_shadow"]))
         return super().event(event)
@@ -80,7 +80,7 @@ class ImportMaterialsDialog(QDialog):
     def showEvent(self, event):
         super().showEvent(event)
         self.move(self.parentWidget().frameGeometry().center() - self.rect().center())
-        self.initial_card.setFocus(Qt.OtherFocusReason)
+        self.initial_card.setFocus(Qt.FocusReason.OtherFocusReason)
         self._panel_shadow.play()
 
     def hideEvent(self, event):

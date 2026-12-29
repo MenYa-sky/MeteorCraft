@@ -2,7 +2,7 @@
 
 from threading import Event
 
-from PyQt5 import QtCore, QtGui
+from PyQt6 import QtCore, QtGui
 
 
 class MaterialScanThread(QtCore.QThread):
@@ -45,7 +45,7 @@ class MaterialPreviewThread(QtCore.QThread):
                 raise ValueError("预览必须为 8 位 RGB 图像。")
             # Own the pixels after the numpy array leaves the worker's scope.
             self.image = QtGui.QImage(
-                pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format_RGB888,
+                pixels.data, width, height, pixels.strides[0], QtGui.QImage.Format.Format_RGB888,
             ).copy()
         except Exception as error:
             self.error = f"无法读取预览：{error}"

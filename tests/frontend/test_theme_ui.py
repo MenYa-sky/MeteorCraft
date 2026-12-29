@@ -10,9 +10,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QPoint, QRect, Qt
-from PyQt5.QtGui import QColor, QImage, QPalette
-from PyQt5.QtWidgets import QApplication, QComboBox, QFrame, QLabel, QMenu, QPushButton, QStyle, QStyleOptionButton
+from PyQt6.QtCore import QEvent, QPoint, QRect, Qt
+from PyQt6.QtGui import QColor, QImage, QPalette
+from PyQt6.QtWidgets import QApplication, QComboBox, QFrame, QLabel, QMenu, QPushButton, QStyle, QStyleOptionButton
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.import_dialog import ImportMaterialsDialog
@@ -64,16 +64,30 @@ class LauncherVersionTests(unittest.TestCase):
 
 
 class ThemeUiTests(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        # Keep the application alive while Qt drains closed windows between tests.
         prepare_qt()
-        self.app = QApplication.instance() or QApplication([])
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
         apply_theme(self.app, "dark")
         self.addCleanup(apply_theme, self.app, "dark")
 
-    def test_workspace_geometry_and_type_in_both_themes(self):
+    def _window(self):
         window = MainWindow()
         window.allow_close = True
-        self.addCleanup(window.close)
+
+        def dispose():
+            window.close()
+            window.deleteLater()
+            self.app.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+
+        self.addCleanup(dispose)
+        return window
+
+    def test_workspace_geometry_and_type_in_both_themes(self):
+        window = self._window()
         window.show_project("画布检查", "example.mcproj", False)
         window.set_materials({"sources": [{"id": "base", "path": "base.tif", "usage": "base",
                                           "content_role": "sky"}]})
@@ -112,7 +126,7 @@ class ThemeUiTests(unittest.TestCase):
                             self.assertFalse(any(b.text() == "展开画布" for b in stage.findChildren(QPushButton)))
                             self.assertTrue(empty.hint.wordWrap())
                             self.assertEqual(empty.hint.property("role"), "muted")
-                            self.assertEqual(empty.hint.alignment(), Qt.AlignCenter)
+                            self.assertEqual(empty.hint.alignment(), Qt.AlignmentFlag.AlignCenter)
                             self.assertEqual(empty.hint.font().pixelSize(), TOKENS["font_md"])
                             self.assertEqual(empty.icon.height(), 40)
                             self.assertLess(bounds(empty.icon).bottom(), bounds(empty.hint).top())
@@ -181,15 +195,13 @@ class ThemeUiTests(unittest.TestCase):
     def test_loaded_photo_steppers_keep_stage_bounds_in_both_themes(self):
         import numpy as np
         import tifffile
-        from PyQt5.QtTest import QTest
+        from PyQt6.QtTest import QTest
         from meteorcraft_ui.ui.ha_jobs import file_signature
 
         with TemporaryDirectory() as directory:
             path = Path(directory) / "待配准-01.tif"
             tifffile.imwrite(path, np.full((14, 30), 32000, np.uint16))
-            window = MainWindow()
-            window.allow_close = True
-            self.addCleanup(window.close)
+            window = self._window()
             window.show_project("翻页", "example.mcproj", False, page="ha")
             window.show()
             ha, meteors = window._ha, window._meteors
@@ -233,13 +245,11 @@ class ThemeUiTests(unittest.TestCase):
 
     def test_workbench_canvas_checker_and_material_usage_card_in_both_themes(self):
         from meteorcraft_ui.ui.materials import Material
-        window = MainWindow()
-        window.allow_close = True
-        self.addCleanup(window.close)
+        window = self._window()
         material = Material.from_source({"id": "a", "path": "a.tif"})
         inspector = window._materials.inspector
-        image = QImage(24, 12, QImage.Format_ARGB32)
-        image.fill(Qt.transparent)
+        image = QImage(24, 12, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
         for mode in ("dark", "light"):
             apply_theme(self.app, mode)
             for purpose in ("unknown", "base", "ha", "meteor"):
@@ -255,9 +265,7 @@ class ThemeUiTests(unittest.TestCase):
                                  {TOKENS["canvas"], TOKENS["canvas_checker"]})
 
     def test_material_counter_blends_into_navigation(self):
-        window = MainWindow()
-        window.allow_close = True
-        self.addCleanup(window.close)
+        window = self._window()
         count = window._material_count
         count.setText("8")
         button = count.parentWidget()
@@ -293,8 +301,8 @@ class ThemeUiTests(unittest.TestCase):
                         popup = menu
                     self.app.processEvents()
                     self.assertTrue(popup.isVisible())
-                    self.assertTrue(popup.testAttribute(Qt.WA_TranslucentBackground))
-                    self.assertTrue(popup.windowFlags() & Qt.NoDropShadowWindowHint)
+                    self.assertTrue(popup.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+                    self.assertTrue(popup.windowFlags() & Qt.WindowType.NoDropShadowWindowHint)
                     image = popup.grab().toImage()
                     self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
                     self.assertEqual(image.pixelColor(image.width() // 2, 2), QColor(TOKENS["surface_1"]))
@@ -314,8 +322,8 @@ class ThemeUiTests(unittest.TestCase):
                 apply_theme(app, mode)
                 app.processEvents()
                 self.assertEqual(app.property("meteorcraftTheme"), mode)
-                self.assertEqual(app.palette().color(QPalette.Button), QColor(face))
-                self.assertEqual(app.palette().color(QPalette.Base), QColor(TOKENS["input_bg"]))
+                self.assertEqual(app.palette().color(QPalette.ColorRole.Button), QColor(face))
+                self.assertEqual(app.palette().color(QPalette.ColorRole.Base), QColor(TOKENS["input_bg"]))
                 pixels = button.grab().toImage()
                 x = pixels.width() // 2
                 self.assertEqual(pixels.pixelColor(x, 3), QColor(face))
@@ -328,7 +336,7 @@ class ThemeUiTests(unittest.TestCase):
                     self.assertLess(pixels.pixelColor(x, 0).lightness(), 255)
                     self.assertEqual(pixels.pixelColor(x, 1), QColor(face))
                     button.clearFocus()
-                    button.setFocus(Qt.TabFocusReason)
+                    button.setFocus(Qt.FocusReason.TabFocusReason)
                     app.processEvents()
                     self.assertTrue(button.property("keyboardFocus"))
                     focused = button.grab().toImage()
@@ -339,9 +347,7 @@ class ThemeUiTests(unittest.TestCase):
                     self.assertEqual(pixels.pixelColor(x, 2), QColor(face))
 
     def test_external_panorama_choices_share_regular_button_styling_in_both_themes(self):
-        window = MainWindow()
-        window.allow_close = True
-        self.addCleanup(window.close)
+        window = self._window()
         window.show_project("外部全景", "example.mcproj", False, "panorama")
         window.show()
         page = window._panorama
@@ -373,9 +379,7 @@ class ThemeUiTests(unittest.TestCase):
                     self.assertEqual(face, QColor(TOKENS["button_bg"]))
 
     def test_progress_stop_role_and_floating_shadows_follow_theme(self):
-        window = MainWindow()
-        window.allow_close = True
-        self.addCleanup(window.close)
+        window = self._window()
         dialog = ImportMaterialsDialog("base", window)
         self.addCleanup(dialog.close)
         progress = window.progress_overlay
@@ -414,5 +418,5 @@ class ThemeUiTests(unittest.TestCase):
                 self.assertGreaterEqual(button.width(), text_width + 10)
                 option = QStyleOptionButton()
                 button.initStyleOption(option)
-                content = button.style().subElementRect(QStyle.SE_PushButtonContents, option, button)
+                content = button.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, button)
                 self.assertGreaterEqual(content.width(), text_width)

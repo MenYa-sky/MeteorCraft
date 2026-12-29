@@ -28,9 +28,9 @@ def worker_command(arguments):
 
 def configure_qt():
     if getattr(sys, 'frozen', False):
-        plugins = BUNDLE_ROOT / 'PyQt5/Qt5/plugins'
+        plugins = BUNDLE_ROOT / 'PyQt6/Qt6/plugins'
     else:
-        plugins = Path(sys.prefix) / 'Lib/site-packages/PyQt5/Qt5/plugins'
+        plugins = Path(sys.prefix) / 'Lib/site-packages/PyQt6/Qt6/plugins'
     os.environ['QT_QPA_PLATFORM_PLUGIN_PATH'] = str(plugins / 'platforms')
     os.environ.pop('QT_PLUGIN_PATH', None)
 

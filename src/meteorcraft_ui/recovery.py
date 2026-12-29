@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from .application.processing_tasks import ProcessingThread
 from .application.project_package import package_path
@@ -172,10 +172,10 @@ class RecoveryController(QtCore.QObject):
             if purpose == "choose" and not self.window.tasks_visible:
                 return
             dialog = RecoveryDialog(rows, self.window, offer_open_file=purpose == "open")
-            choice = dialog.exec_()
+            choice = dialog.exec()
             if choice == RecoveryDialog.OPEN_FILE:
                 self.controller.choose_project_file()
-            elif choice == QtWidgets.QDialog.Accepted and dialog.selection.get("can_restore"):
+            elif choice == QtWidgets.QDialog.DialogCode.Accepted and dialog.selection.get("can_restore"):
                 self._choose_destination(dialog.selection)
 
         self._start(lambda: self._service().list_snapshots(), listed, loading=purpose == "open")
@@ -187,7 +187,7 @@ class RecoveryController(QtCore.QObject):
             suggested = _available_recovery_path(folder / source.name)
             destination, _ = QtWidgets.QFileDialog.getSaveFileName(
                 self.window, "选择新工程保存位置", str(suggested), "MeteorCraft 工程 (*.mcproj)",
-                options=QtWidgets.QFileDialog.DontConfirmOverwrite,
+                options=QtWidgets.QFileDialog.Option.DontConfirmOverwrite,
             )
             if not destination:
                 return

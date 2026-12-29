@@ -4,9 +4,9 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QPoint, Qt
-from PyQt5.QtTest import QSignalSpy, QTest
-from PyQt5.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtTest import QSignalSpy, QTest
+from PyQt6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
 
 from meteorcraft_ui.qt_runtime import prepare_qt
 from meteorcraft_ui.ui.frameless import CaptionButton
@@ -40,7 +40,7 @@ class PressRippleTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 apply_theme(self.app, mode)
                 pos = QPoint(19, 24)
-                QTest.mousePress(button, Qt.LeftButton, pos=pos)
+                QTest.mousePress(button, Qt.MouseButton.LeftButton, pos=pos)
                 wave = button._press_ripple
                 wave.brighten.pause()
                 wave.brighten.setCurrentTime(45)
@@ -55,15 +55,15 @@ class PressRippleTests(unittest.TestCase):
                 self.assertGreaterEqual(profile[0], early.pixelColor(pos).alpha())
                 self.assertEqual(profile, sorted(profile, reverse=True))
                 self.assertLess(profile[-1], profile[0] / 4)
-                QTest.mouseRelease(button, Qt.LeftButton, pos=pos)
+                QTest.mouseRelease(button, Qt.MouseButton.LeftButton, pos=pos)
                 right = QPoint(174, 11)
-                QTest.mousePress(button, Qt.LeftButton, pos=right)
+                QTest.mousePress(button, Qt.MouseButton.LeftButton, pos=right)
                 self.assertIs(wave, button._press_ripple)
                 self.assertEqual(wave.origin.toPoint(), right)
                 self.assertEqual(wave.fade.currentTime(), 0)
-                self.assertTrue(wave.testAttribute(Qt.WA_TransparentForMouseEvents))
-                self.assertEqual(wave.focusPolicy(), Qt.NoFocus)
-                QTest.mouseRelease(button, Qt.LeftButton, pos=right)
+                self.assertTrue(wave.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+                self.assertEqual(wave.focusPolicy(), Qt.FocusPolicy.NoFocus)
+                QTest.mouseRelease(button, Qt.MouseButton.LeftButton, pos=right)
                 QTest.qWait(260)
                 self.assertTrue(wave.isHidden())
         self.assertEqual(len(clicked), 4)
@@ -82,19 +82,19 @@ class PressRippleTests(unittest.TestCase):
         for button in (card, navigation, toggle, caption):
             with self.subTest(button=type(button).__name__):
                 pos = QPoint(8, 8)
-                QTest.mousePress(button, Qt.LeftButton, pos=pos)
+                QTest.mousePress(button, Qt.MouseButton.LeftButton, pos=pos)
                 wave = button._press_ripple
                 self.assertTrue(wave.isVisible())
                 self.assertEqual(wave.mapTo(button, wave.origin.toPoint()), pos)
-                QTest.mouseRelease(button, Qt.LeftButton, pos=pos)
+                QTest.mouseRelease(button, Qt.MouseButton.LeftButton, pos=pos)
         self.app.setProperty("meteorcraftReducedMotion", True)
         navigation.setFocus()
-        QTest.keyPress(navigation, Qt.Key_Space)
+        QTest.keyPress(navigation, Qt.Key.Key_Space)
         wave = navigation._press_ripple
         self.assertEqual(wave.origin.toPoint(), navigation.rect().center())
         self.assertTrue(wave.static)
-        self.assertEqual(wave.brighten.state(), wave.brighten.Stopped)
-        QTest.keyRelease(navigation, Qt.Key_Space)
+        self.assertEqual(wave.brighten.state(), wave.brighten.State.Stopped)
+        QTest.keyRelease(navigation, Qt.Key.Key_Space)
         self.assertTrue(wave.isHidden())
-        QTest.mouseClick(navigation, Qt.RightButton)
+        QTest.mouseClick(navigation, Qt.MouseButton.RightButton)
         self.assertTrue(wave.isHidden())

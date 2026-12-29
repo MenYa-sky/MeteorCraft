@@ -2,7 +2,7 @@
 import codecs
 import json
 
-from PyQt5 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 
 from .application.processing_tasks import ProcessingThread
 from .preparation_flow import PreparationFlow
@@ -133,7 +133,7 @@ class ProcessingController(QtCore.QObject):
         environment.insert("PYTHONIOENCODING", "utf-8")
         process.setProcessEnvironment(environment)
         process.setWorkingDirectory(spec["working_directory"])
-        process.setProcessChannelMode(QtCore.QProcess.MergedChannels)
+        process.setProcessChannelMode(QtCore.QProcess.ProcessChannelMode.MergedChannels)
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self._tail = ""
         self._line_buffer = ""
@@ -170,8 +170,8 @@ class ProcessingController(QtCore.QObject):
         if self.process is None:
             return
         self._process_error = self.process.errorString()
-        if error == QtCore.QProcess.FailedToStart:
-            self._process_finished(-1, QtCore.QProcess.CrashExit)
+        if error == QtCore.QProcess.ProcessError.FailedToStart:
+            self._process_finished(-1, QtCore.QProcess.ExitStatus.CrashExit)
 
     def _process_finished(self, exit_code, exit_status):
         process = self.process
@@ -187,7 +187,7 @@ class ProcessingController(QtCore.QObject):
         def collect(progress, cancelled):
             result = self.session.collect_processing_result(
                 request, launch,
-                exit_code if exit_status == QtCore.QProcess.NormalExit and not self._process_error else -1,
+                exit_code if exit_status == QtCore.QProcess.ExitStatus.NormalExit and not self._process_error else -1,
                 self.stopping or cancelled(),
             )
             if result.get("state") == "failed" and failed:
@@ -209,7 +209,7 @@ class ProcessingController(QtCore.QObject):
         self._progress(0, 0, "")
 
     def _kill(self):
-        if self.process is not None and self.process.state() != QtCore.QProcess.NotRunning:
+        if self.process is not None and self.process.state() != QtCore.QProcess.ProcessState.NotRunning:
             self.process.kill()
 
     def _complete(self, result):

@@ -33,6 +33,16 @@ def detail_record(record, preview):
     return result
 
 
+def display_size(record):
+    """Return the physical sampling grid only for a signed native panorama."""
+    stamp = (record.get("stitch_geometry") or {}).get("pto")
+    size = record.get("native_size")
+    if (stamp and str(stamp[0]).lower().endswith(".mcs") and isinstance(size,(list,tuple))
+            and len(size)==2 and all(type(v) is int and 2<=v<=500000 for v in size)):
+        return list(size)
+    return list(record["size"])
+
+
 def geometry(record):
     if record.get('flavor') == 'external':
         from .external_panorama import verified_chart
@@ -56,7 +66,13 @@ def geometry(record):
     size = local["target"]["size"] if local else [crop[1]-crop[0], crop[3]-crop[2]]
     if list(record['size']) != size or len(layers) != len(deps)-1:
         raise ValueError("底图画布或原片张数与拼接几何不一致，请重新生成底图。")
-    _validate_alignment(path, [Path(row[0]) for row in deps[1:]])
+    from . import native29
+    raw, _ = unpack(data)
+    paths = [Path(row[0]) for row in deps[1:]]
+    if native29.native(raw):
+        native29.load(raw, paths, None if local else Path(record["image"]).read_bytes())
+    else:
+        _validate_alignment(path, paths)
     if local:
         return {**local["target"], "raw_chart":local["base"]}, path, deps
     kind,w,h,fov = _panorama_fields(line)
@@ -195,7 +211,8 @@ def _measure_field(record, chart, pto, deps, cancelled, progress):
             h,w=tif.pages[0].shape[:2]
         centers.append([i,(w-1)/2,(h-1)/2])
     with TemporaryDirectory(dir=storage.cache_dir('meteor-stitch')) as folder:
-        native=_Native(Path(folder),cancelled)
+        from .native29 import mapping
+        native=mapping(pto,sources,_Native(Path(folder),cancelled))
         locations=framed_points(native.transform(pto,centers)-origin, chart)
         order=np.argsort(np.linalg.norm(locations-np.asarray(chart['size'])/2,axis=1))
         for i in order:
@@ -371,7 +388,8 @@ def solve(path,prepared,cancelled, *, measurements=None):
         center = np.median(predicted[good & inside],axis=0)
         order = np.argsort(np.linalg.norm(frames["centers"]-center,axis=1))
         with TemporaryDirectory(dir=storage.cache_dir("meteor-stitch")) as folder:
-            native = _Native(Path(folder),cancelled)
+            from .native29 import mapping
+            native = mapping(frames["pto"],frames["paths"],_Native(Path(folder),cancelled))
             for frame in order:
                 check(cancelled)
                 if int(frame) in frames["scanned"]:

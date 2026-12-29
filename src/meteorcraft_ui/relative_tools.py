@@ -5,7 +5,7 @@ from copy import deepcopy
 from pathlib import Path
 from threading import Event
 
-from PyQt5 import QtCore, QtWidgets as W
+from PyQt6 import QtCore, QtWidgets as W
 
 from .application import relative_tools as actions
 from .backend.relative_tools import RelativeBackend, check_dependencies
@@ -133,7 +133,7 @@ class RelativeTools(QtCore.QObject):
             chart, _, _ = geometry(record)
         dialog = StarPairsDialog(self.window, backend, source, data, chart=chart)
         try:
-            if dialog.exec_() == W.QDialog.Accepted and dialog.adopt.isEnabled() and not self.worker.cancelled.is_set():
+            if dialog.exec() == W.QDialog.DialogCode.Accepted and dialog.adopt.isEnabled() and not self.worker.cancelled.is_set():
                 actions.manual_result(self.session, captured, source["id"], dialog.binding, dialog.points, dialog.sizes)
                 self.controller._refresh()
                 return "已采用人工星点定位，请保存工程。"
@@ -175,7 +175,7 @@ class RelativeTools(QtCore.QObject):
             dialog = StitchReviewDialog(self.window, backend, reference, (source_id, candidate_id),
                                         load_source, commit, page.stitch_review_state)
             try:
-                if dialog.exec_() == W.QDialog.Accepted:
+                if dialog.exec() == W.QDialog.DialogCode.Accepted:
                     if page.dialog.isVisible():
                         page.dialog.reject()
                     page.show_source()
@@ -199,7 +199,7 @@ class RelativeTools(QtCore.QObject):
         dialog = StitchExportDialog(plan.native_size, self.window, composition=plan.composition,
                                     default_directory=folder, pair_plan=plan)
         try:
-            if dialog.exec_() != W.QDialog.Accepted:
+            if dialog.exec() != W.QDialog.DialogCode.Accepted:
                 return
             options, work = dialog.options(), dialog.work_parent
         finally:
@@ -220,9 +220,9 @@ class RelativeTools(QtCore.QObject):
                 answer = W.QMessageBox.question(
                     self.window, "恢复自动匹配",
                     "清除当前相对映射。人工对应点和选区保留。若该素材是本组参考图，组员也需重新相对匹配。",
-                    W.QMessageBox.Yes | W.QMessageBox.Cancel, W.QMessageBox.Cancel,
+                    W.QMessageBox.StandardButton.Yes | W.QMessageBox.StandardButton.Cancel, W.QMessageBox.StandardButton.Cancel,
                 )
-                if answer == W.QMessageBox.Yes and not cancelled.is_set():
+                if answer == W.QMessageBox.StandardButton.Yes and not cancelled.is_set():
                     actions.restore_automatic(self.session, captured, source_id)
                     self.controller._refresh()
                     outcome["message"] = "已恢复自动匹配，请重新匹配当前组并保存工程。"
@@ -241,7 +241,7 @@ class RelativeTools(QtCore.QObject):
             with self._reserve_dialog(captured, "正在编辑同镜头分组…") as (cancelled, _):
                 dialog = GroupDialog(self.window, group, members)
                 try:
-                    if dialog.exec_() == W.QDialog.Accepted and not cancelled.is_set():
+                    if dialog.exec() == W.QDialog.DialogCode.Accepted and not cancelled.is_set():
                         actions.group_edit(self.session, captured, group.get("id"), dialog.values())
                         self.controller._refresh()
                 finally:
@@ -314,7 +314,7 @@ class RelativeTools(QtCore.QObject):
         check_dependencies(self.session._backend, signatures)
         dialog = RelativePreviewDialog(self.window, title, pixels, ids)
         try:
-            dialog.exec_()
+            dialog.exec()
         finally:
             dialog.deleteLater()
 
@@ -330,7 +330,7 @@ class RelativeTools(QtCore.QObject):
     def _confirm_export(self, captured, inspected):
         dialog = ExportDialog(self.window, inspected)
         try:
-            if dialog.exec_() != W.QDialog.Accepted or self.worker.cancelled.is_set():
+            if dialog.exec() != W.QDialog.DialogCode.Accepted or self.worker.cancelled.is_set():
                 return
             mode, allow_clip = dialog.mode.currentData(), dialog.clip.isChecked()
         finally:
