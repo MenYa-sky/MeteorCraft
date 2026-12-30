@@ -37,4 +37,5 @@ def saved_language(settings_dir):
 def save_language(settings_dir, code):
     if code not in LANGUAGES:
         raise ValueError(code)
+    Path(settings_dir).mkdir(parents=True, exist_ok=True)
     (Path(settings_dir) / "language.txt").write_text(code, "utf-8")

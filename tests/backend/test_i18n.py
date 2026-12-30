@@ -40,13 +40,15 @@ class I18nTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 i18n.save_language(folder, "xx")
 
+    def test_save_language_creates_the_settings_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "Data" / "settings"  # fresh profile: nothing exists yet
+            i18n.save_language(home, "en")
+            self.assertEqual(i18n.saved_language(home), "en")
+
     def test_catalog_shipped_is_valid_json(self):
         data = json.loads((i18n._DIR / "en.json").read_text("utf-8"))
         self.assertIsInstance(data, dict)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CoupledMessageTests(unittest.TestCase):
@@ -77,3 +79,7 @@ class CoupledMessageTests(unittest.TestCase):
             self.assertTrue(keys, zh)
             for key in keys:
                 self.assertTrue(catalog[key].startswith(en), (key, catalog[key]))
+
+
+if __name__ == "__main__":
+    unittest.main()
