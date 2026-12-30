@@ -209,11 +209,11 @@ def manual_result(session, captured, source_id, binding, points, sizes):
                 if repair or np.isfinite(outline).all():
                     model["candidates"].append({**item, "target":outline.tolist() if np.isfinite(outline).all() else [],
                                                 "decision":item.get("decision","pending") if repair else "pending",
-                                                "local_status":tr("人工定位后待核对")})
+                                                "local_status":"人工定位后待核对"})
         backend.groups.invalidate(source)
         source.pop("stitch_migration_error", None)
         source.update(stitch_alignment=model, metrics=metrics, binding=binding,
-                      status=tr("人工星点已核对"), manual_points=dict(binding=binding, pairs=points),
+                      status="人工星点已核对", manual_points=dict(binding=binding, pairs=points),
                       calibration=dict(mode="stitch_manual"))
         model.update(geometry_signature=deps[0], base_identity=identity)
         return apply(session, captured, project, {row[0]: row for row in [*deps, *binding[1:]]})
@@ -255,7 +255,7 @@ def _restore_review(source, model, signature):
             except ValueError:
                 decision = "pending"
         rows.append({**item, "target": points, "decision": decision,
-                     "local_status": tr("重关联后请核对落点") if points else tr("超出投影范围")})
+                     "local_status": "重关联后请核对落点" if points else "超出投影范围"})
     result = stitched_candidates({**model, "candidates": rows}, source.get("polygons", []))
     source.pop("relinked_review")
     return result
@@ -356,7 +356,7 @@ def solve(session, captured, group_id, cancelled, progress=None, *, processed_id
                         outcomes.append((name, tr("待处理 · ") + str(error)))
                         continue
                     source.pop("error", None)
-                    source["status"] = tr("人工星点已核对") if mode == "stitch_manual" else tr("星点已核对")
+                    source["status"] = "人工星点已核对" if mode == "stitch_manual" else "星点已核对"
                 outcomes.append((name, tr("保留已核对的{label}球面定位", label=label)))
                 continue
             if processed_ids is not None:
@@ -377,7 +377,7 @@ def solve(session, captured, group_id, cancelled, progress=None, *, processed_id
                                                         backend.project.signature)
                 model.update(geometry_signature=geometry_deps[0], base_identity=identity)
                 source.update(stitch_alignment=model, metrics=metrics, binding=binding,
-                              calibration=dict(mode="stitch_spherical"), status=tr("星点已核对"))
+                              calibration=dict(mode="stitch_spherical"), status="星点已核对")
                 outcomes.append((name, tr("{v0} 颗留出星，P95 {v1:.2f} px", v0=metrics['holdout_stars'], v1=metrics['holdout_p95_px'])))
             except InterruptedError:
                 raise

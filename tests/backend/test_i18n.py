@@ -94,5 +94,31 @@ class StandaloneScriptTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
 
 
+class StoredStatusTests(unittest.TestCase):
+    def test_project_statuses_are_stored_untranslated(self):
+        """status / local_status are saved in the project: store the Chinese key, call tr() when showing it."""
+        import ast
+        root = Path(__file__).resolve().parents[2]
+        bad = []
+        for folder in ("src/meteorcraft_ui/application", "meteor_align"):
+            for path in (root / folder).rglob("*.py"):
+                if "vendor" in path.parts:
+                    continue
+                for node in ast.walk(ast.parse(path.read_text("utf-8-sig"))):
+                    pairs = []
+                    if isinstance(node, ast.Call):
+                        pairs = [(k.arg, k.value) for k in node.keywords]
+                    elif isinstance(node, ast.Dict):
+                        pairs = [(getattr(k, "value", None), v) for k, v in zip(node.keys, node.values)]
+                    elif isinstance(node, ast.Assign):
+                        pairs = [(getattr(t.slice, "value", None), node.value)
+                                 for t in node.targets if isinstance(t, ast.Subscript)]
+                    for key, value in pairs:
+                        if key in ("status", "local_status") and any(
+                                isinstance(n, ast.Call) and getattr(n.func, "id", "") == "tr" for n in ast.walk(value)):
+                            bad.append(f"{path.relative_to(root)}:{value.lineno}")
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()

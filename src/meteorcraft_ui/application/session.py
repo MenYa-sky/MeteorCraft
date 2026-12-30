@@ -536,7 +536,7 @@ class ProjectSession:
                         except ValueError as error:
                             raise ProjectError(tr("人工天空选区无法保留：{error}", error=error)) from error
                         item["calibration_sky_region"] = {**region, "polygon_px": points, "source_signature": signature}
-                    item["status"] = tr("已重关联，需检查选区并重新定位")
+                    item["status"] = "已重关联，需检查选区并重新定位"
             purposes = {purpose for purpose in _MATERIAL_PURPOSES if self._backend.belongs(source, purpose)}
             if original.get("reference") != active.original.get("reference"):
                 purposes.update(_MATERIAL_PURPOSES)

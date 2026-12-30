@@ -316,7 +316,7 @@ def _track_candidates(model, coverage, *, verify_extent=True):
                 # A wrapped contour can enclose a pole even when every sample is on canvas.
                 projected_regions(source, model, chart["size"])
         if not np.isfinite(outline).all():
-            item.update(target=[], local_status=tr("超出投影范围"))
+            item.update(target=[], local_status="超出投影范围")
             item.pop("nearest_distance_px",None)
             item.pop("nearest_error_px",None)
             continue
@@ -329,7 +329,7 @@ def _track_candidates(model, coverage, *, verify_extent=True):
         else:
             item.pop("nearest_distance_px",None)
             item.pop("nearest_error_px",None)
-        item.update(target=outline.tolist(), local_status=tr("附近有核对星") if supported else tr("轨迹位置待核对"))
+        item.update(target=outline.tolist(), local_status="附近有核对星" if supported else "轨迹位置待核对")
 
 
 def _source_binding(row, new):
@@ -345,7 +345,7 @@ def _rebind(row, model, new, after, metrics, manual):
     for field in ("error","stitch_migration_error","last_export","canvas_status"):
         row.pop(field,None)
     row.update(stitch_alignment=model,binding=after,metrics=metrics,
-               status=tr("人工星点已核对") if manual else tr("星点已核对"))
+               status="人工星点已核对" if manual else "星点已核对")
     return row
 
 

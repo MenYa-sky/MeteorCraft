@@ -18,7 +18,7 @@ def stitched_candidates(model, polygons):
         if not np.isfinite(projected).all():
             raise ValueError(tr("手动选区超出可用投影范围，请调整后再应用。"))
         rows.append(dict(id=key, source=polygon, target=projected.tolist(),
-                         local_status=tr("手动新增 · 请检查合成落点"), decision="pending"))
+                         local_status="手动新增 · 请检查合成落点", decision="pending"))
     return rows
 
 

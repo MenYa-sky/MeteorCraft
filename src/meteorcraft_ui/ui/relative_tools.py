@@ -245,7 +245,7 @@ class _StitchReviewPhoto(W.QWidget):
                 painter.drawLine(p-step, p+step)
         painter.end()
         for candidate in model.get("candidates", []):
-            evidence = candidate.get("local_status", "")
+            evidence = tr(candidate.get("local_status", ""))
             if "nearest_distance_px" in candidate:
                 evidence += (tr(" · 最近留出星距离 {v0:.1f} px，该星偏差 {v1:.2f} px", v0=candidate['nearest_distance_px'], v1=candidate['nearest_error_px']))
             layout.addWidget(label(f"{candidate['id']} · {evidence}"))

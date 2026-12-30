@@ -51,6 +51,17 @@ class ContinuousReviewTests(unittest.TestCase):
         self.dialog.show()
         self.addCleanup(self.dialog.close)
 
+    def test_stored_status_follows_the_selected_language(self):
+        from PyQt5.QtGui import QImage
+        from meteorcraft_ui.ui.relative_tools import _StitchReviewPhoto
+        source = deepcopy(self.sources["B"])
+        source["stitch_alignment"]["candidates"][0]["local_status"] = "附近有核对星"
+        for code, text in (("zh", "附近有核对星"), ("en", "Held-out stars nearby")):
+            with self.subTest(code), patch.dict(os.environ, METEOR_LANG=code):
+                page = _StitchReviewPhoto(source, "1", QImage(64, 64, QImage.Format_RGB888), (64, 64))
+                self.addCleanup(page.close)
+                self.assertIn(f"1 · {text}", [item.text() for item in page.findChildren(W.QLabel)])
+
     def test_visit_order_dirty_back_and_finish(self):
         d = self.dialog
         self.assertFalse(d.previous.isEnabled())

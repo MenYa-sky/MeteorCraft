@@ -64,7 +64,7 @@ def run(project,out,progress=lambda s:None,cancelled=lambda:False,on_frame=lambd
                 mapped=mapper.forward(c['polygon'])
                 if not np.isfinite(mapped).all():raise ValueError(tr('选区映射无效，需重新定位该照片'))
                 c['mapped_polygon']=mapped.tolist()
-            item['meteor_detection'].pop('alignment_error',None);item['status']=tr('已自动对齐，候选待确认')
+            item['meteor_detection'].pop('alignment_error',None);item['status']='已自动对齐，候选待确认'
         except Exception as e:item['meteor_detection']['alignment_error']=str(e)
     p['meteor_pipeline']=dict(elapsed_seconds=round(time.monotonic()-started,2),version=VERSION,output=str(out.resolve()))
     save_project(out/'project.json',p);on_frame(copy.deepcopy(p));return p
