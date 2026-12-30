@@ -1,6 +1,5 @@
 """Render into private same-volume staging. It is published by the project session."""
 
-from meteor_align.i18n import tr
 import hashlib
 import json
 import re
@@ -18,6 +17,7 @@ from meteor_align.export_checkpoint import checkpoint, export_task_directory, va
 from meteor_align.local_checkpoint import plain_checkpoint_path
 from meteor_align.meteor_coverage import inspect_canvas
 from meteor_align.astrometry import bound_model
+from meteor_align.i18n import tr
 from meteor_align.project import save_project, signature
 from meteor_align.render_resources import available_memory
 from meteor_align.storage import cache_task, persistent_path, task_data_path, task_root

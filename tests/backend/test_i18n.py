@@ -81,5 +81,18 @@ class CoupledMessageTests(unittest.TestCase):
                 self.assertTrue(catalog[key].startswith(en), (key, catalog[key]))
 
 
+class StandaloneScriptTests(unittest.TestCase):
+    def test_scripts_import_without_the_app_on_the_path(self):
+        import subprocess
+        import sys
+        root = Path(__file__).resolve().parents[2]
+        for name in ("meteorcraft_export_job", "prepare_resources", "update_readme_downloads"):
+            with self.subTest(name):
+                code = "import runpy, sys; runpy.run_path(sys.argv[1], run_name='imported')"
+                run = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(root / "scripts" / (name + ".py"))],
+                                     capture_output=True, text=True, timeout=120)
+                self.assertEqual(run.returncode, 0, run.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

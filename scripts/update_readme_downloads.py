@@ -1,7 +1,6 @@
 """Refresh the two main-branch READMEs from public MeteorCraft releases."""
 from __future__ import annotations
 
-from meteor_align.i18n import tr
 import json
 import re
 import subprocess
@@ -74,12 +73,12 @@ def replace_block(text, key, content):
 
 def render(text, installers, chinese):
     badges, rows, checks = [], [], []
-    rows.append(tr("| 平台与版本说明 | 安装包 | 大小 | 系统要求 |") if chinese else
+    rows.append("| 平台与版本说明 | 安装包 | 大小 | 系统要求 |" if chinese else
                 "| Platform and release notes | Installer | Size | Requirements |")
     rows.append("| --- | --- | ---: | --- |")
     requirements = {
-        "Windows": tr("Windows 64 位（x64）") if chinese else "64-bit Windows (x64)",
-        "macOS": tr("Apple Silicon，macOS 14 或更高版本") if chinese else "Apple Silicon, macOS 14 or later",
+        "Windows": "Windows 64 位（x64）" if chinese else "64-bit Windows (x64)",
+        "macOS": "Apple Silicon，macOS 14 或更高版本" if chinese else "Apple Silicon, macOS 14 or later",
     }
     for platform in FILES:
         item = installers[platform]
@@ -88,7 +87,7 @@ def render(text, installers, chinese):
         badges.append(f'  <a href="{page}"><img src="https://img.shields.io/badge/'
                       f'{platform}-v{item.version}-5268d9?style=flat-square" alt="{label}" /></a>')
         extension = item.name.rsplit(".", 1)[1].upper()
-        download = tr("下载") if chinese else "Download"
+        download = "下载" if chinese else "Download"
         rows.append(f"| [{label}]({page}) | [{download} {extension}]({item.url}) | "
                     f"{item.size / (1024 ** 2):.1f} MiB | {requirements[platform]} |")
         if platform == "Windows":
