@@ -5,7 +5,7 @@ import numpy as np,tifffile,hashlib,io
 from PIL import ImageCms,Image
 from meteor_align.panorama_encoding import _profile
 from .seam22 import group, apply
-from .stage22 import checked, size
+from .star_verification import checked, size
 @lru_cache(16)
 def verified(icc):
     p=ImageCms.ImageCmsProfile(io.BytesIO(icc))

@@ -7,23 +7,23 @@ import cv2,numpy as np
 cv2.setNumThreads(bounded(3))
 cv2.setRNGSeed(16)
 clock=time.perf_counter
-from . import read6 as read13; from . import kernels
+from . import read6 as read13; from . import preview_renderer
 
-kernels.image=read13.read
+preview_renderer.image=read13.read
 from . import cpfast as cp
 cp._read_gray=read13.gray
 focal=None
-from . import cpfast as cp; from . import preselect6 as preselect; from . import rayba
+from . import cpfast as cp; from . import parallel_pair_selection; from . import rayba
 from PIL import Image
 from concurrent.futures import ProcessPoolExecutor
 
 
 
 P2=os.getenv("P2")=="1"
-if P2:from . import p2hybrid
+if P2:from . import feature_matching
 
 P3=os.getenv('P3')=='1'
-if P3:from . import p3; from . import verified4 as p4
+if P3:from . import spherical_matching; from . import overlap_validation
 def ray(mat,xy,spec,size):
  p=(np.array(xy)-(np.array(size)-1)*.5)/spec['f']
  norm=np.linalg.norm(p,axis=1)
@@ -43,7 +43,7 @@ def classic_edges(sizes,pairs,s):
     if (err<2.5).sum()>=8 and (err<2.5).mean()>=.35:edges.append((i,j))
  return edges
 def accepted(sizes,pairs,s):
- from .native5 import accepted as native
+ from .camera_solver import accepted as native
  edges=native(sizes,pairs,s,focal)
  if edges is None:return classic_edges(sizes,pairs,s)
  if os.getenv('CHECK5'):assert edges==classic_edges(sizes,pairs,s)
@@ -75,7 +75,7 @@ def graph(sizes,pairs,s):
     if left is None or right is None:return True,0
     count=np.add.reduceat((np.linalg.norm(left-right,axis=1)*focal<2.5).astype(int),np.cumsum(ix)-ix)
     edges=[(i,j) for i,j,m,n in zip(ia,ib,count,ix) if m>=8 and m>=0.35*n]
-    components=preselect._Components(len(sizes))
+    components=parallel_pair_selection._Components(len(sizes))
     return sum(components.join(i,j) for i,j in edges)!=len(sizes)-1,len(edges)
 
 def raw_neighbors(descriptors,index):
@@ -96,9 +96,9 @@ def raw_prepare(frames):
                 frame.sift_index=cv2.flann_Index()
                 if not frame.sift_index.load(frame.descriptors,frame.tree_path):raise RuntimeError('invalid index')
             else:frame.sift_index=cv2.flann_Index(frame.descriptors,dict(algorithm=1,trees=4))
-    from . import lookup12
-    cp._sift_neighbors=lookup12.raw_neighbors
-    lookup12.install(bool(os.getenv('VERIFY')))
+    from . import sift_search
+    cp._sift_neighbors=sift_search.raw_neighbors
+    sift_search.install(bool(os.getenv('VERIFY')))
     if os.getenv('THREADS'):
         from threading import Lock
         locks={id(a.sift_index):Lock() for a in frames}
@@ -126,13 +126,13 @@ def attach(job):
         init(frames)
     from . import fastcp
     if item is None:return os.getpid()
-    from . import lookup12
-    lookup12.stats[:]=[0,0,0]
+    from . import sift_search
+    sift_search.stats[:]=[0,0,0]
     i,j,fo,promising=item
     cp._imgs[i].idx=i;cp._imgs[j].idx=j
     cp._imgs[i].eligible={(i,j):True} if promising else {}
-    points,counts,evidence,hit=p4.joint(i,j,fo,promising)
-    return points,counts+lookup12.stats,evidence,hit
+    points,counts,evidence,hit=overlap_validation.joint(i,j,fo,promising)
+    return points,counts+sift_search.stats,evidence,hit
 def share(frames):
     import copy
     items=[copy.copy(f) for f in frames]
@@ -175,8 +175,8 @@ def run(k,request,on_preview=None,*,inputs,completed):
  workers_pool=None
  sizes=[tuple(i//5 for i in Image.open(x).size) for x in ps]
  from .parallel import preview_pool
- from . import rough6 as rough; from . import guarded_ba as accelerated; from . import optics
- from .compare import fit, native, mapview
+ from . import lens_refinement as rough; from . import guarded_ba as accelerated; from . import lens_model
+ from .compare import fit, ray_projection, mapview
  pool0=preview_pool(max_workers=3)
  workers=[];segjob=None;zone_job=None
  early={};future=None
@@ -203,7 +203,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
         meta['frame']=frame
         meta['rotation']=rot.tolist()
     else:early['view']=frame['view']
-    from . import kernels
+    from . import preview_renderer
     zones=(masks,rot@sky,rot@ground) if len(ps)>8 else None
     camera=rot@R
     if ratio==1 and zones is not None and 'check' in meta.get('bridge16',{}):
@@ -211,7 +211,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
         from .weak16 import check_ground
         camera,zones=align(ps,sizes,camera,view,s,zones,pairs,meta['bridge16'])
         check_ground(meta['bridge16'],camera,s,sizes)
-    result=kernels.preview(ps,camera,s['f'],s['k1'],s['k2'],*view,zones=zones,record=(ratio==1),sources=sources)
+    result=preview_renderer.preview(ps,camera,s['f'],s['k1'],s['k2'],*view,zones=zones,record=(ratio==1),sources=sources)
     if ratio==1:
         result,records=result;early['layers']=records[:h]
         early['current']=([ps,camera,s['f'],s['k1'],s['k2'],*view],zones)
@@ -281,7 +281,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
      return len(x) >= 20 and spatial(x, sizes[i]) and spatial(y, sizes[j])
 
  def spanning(pairs):
-     components = preselect._Components(len(ps))
+     components = parallel_pair_selection._Components(len(ps))
      return [p for p in pairs if components.join(*p[:2])]
 
  def split_layout(sift):
@@ -395,9 +395,9 @@ def run(k,request,on_preview=None,*,inputs,completed):
             seed=early.get('seed')
             poses=[]
             protect=[p[:2] for p,h,c in aux['rows']]+[p[:2] for p in out if len(p[2])>=20]
-            skip=p4.exclusions(rest,sizes,seed,poses,protect)
+            skip=overlap_validation.exclusions(rest,sizes,seed,poses,protect)
             meta.update(deferred=sorted(skip),standby=[],tail=len(rest),scoutSeconds=0.)
-            ratios=p4.overlap(rest,sizes,seed,poses) if seed is not None else {}
+            ratios=overlap_validation.overlap(rest,sizes,seed,poses) if seed is not None else {}
             order=sorted((e for e in rest if e not in skip),key=lambda e:not (0<ratios.get(e,0)<=.25))
             yield from submit(pool,order,fo,set())
         results=schedule()
@@ -418,7 +418,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
 
         if trigger and i==trigger and future is None:
             aux['core']=sorted(out,key=lambda x:x[:2])
-            meta['firstAux']=p4.overview(aux['rows'],len(ps))
+            meta['firstAux']=overlap_validation.overview(aux['rows'],len(ps))
             future=pool0.submit(propose,aux['core'])
     return out
  def rescue(indices,jobs):
@@ -428,11 +428,11 @@ def run(k,request,on_preview=None,*,inputs,completed):
     t0=clock()
     try:
         info={}
-        poses=p4.zone_init(sizes,focal,seed,aux['core'],aux['holdout'],segjob.result(),info)
+        poses=overlap_validation.zone_init(sizes,focal,seed,aux['core'],aux['holdout'],segjob.result(),info)
         meta['zoneInit']=info
         eligible=set(jobs)
         rest=[e for e in aux['reserve'] if e in eligible]
-        ranked=p4.proposals(aux['frames'],focal,rest,sizes,seed,poses,set(),meta) if rest else []
+        ranked=overlap_validation.proposals(aux['frames'],focal,rest,sizes,seed,poses,set(),meta) if rest else []
         meta.setdefault('scouts',[]).append(dict(weak=sorted(indices),tested=len(rest),approved=ranked))
         return ranked
     except (ValueError,RuntimeError,np.linalg.LinAlgError) as error:
@@ -449,12 +449,12 @@ def run(k,request,on_preview=None,*,inputs,completed):
             count=int(os.getenv("IPC"))
             if workers_pool is None:workers_pool=ProcessPoolExecutor(max_workers=count)
             meta['packedStart']=clock()-start
-            def sign(frame):frame.signature4=p3.prepare(frame,fo)[1]
+            def sign(frame):frame.signature4=spherical_matching.prepare(frame,fo)[1]
             with preview_pool(3) as prep:list(prep.map(sign,frames))
             mem=share(frames)
             startup=[workers_pool.submit(attach,(mem.name,None)) for _ in range(count)]
         meta['votingStart']=clock()-start
-        ordered,other=preselect.select(frames,fo)
+        ordered,other=parallel_pair_selection.select(frames,fo)
         meta['precise_start']=clock()-start
         ahead=(submit(workers_pool,ordered,fo,set(ordered)),len(ordered))
         segjob=pool0.submit(segment)
@@ -528,7 +528,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
                 weak,edges=audit(sizes,pairs,result)
                 if not rounds and meta.get('deferred'):
                     deferred=list(map(tuple,meta['deferred']))
-                    still=p4.exclusions(deferred,sizes,(R,f,k1,k2,stats),[],[])
+                    still=overlap_validation.exclusions(deferred,sizes,(R,f,k1,k2,stats),[],[])
                     review=set(deferred)-still if not weak else set(deferred)
                     while review-checked:
                         more=sorted(review-checked)
@@ -542,7 +542,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
                         if not (stats['optimizer_success'] and stats['inliers_stable'] and not stats['lens_at_bound']):raise RuntimeError('invalid recheck')
                         result=dict(R=R,f=f,k1=k1,k2=k2,stats=stats)
                         weak,edges=audit(sizes,pairs,result)
-                        review=set(deferred)-p4.exclusions(deferred,sizes,(R,f,k1,k2,stats),[],[]) if not weak else set(deferred)
+                        review=set(deferred)-overlap_validation.exclusions(deferred,sizes,(R,f,k1,k2,stats),[],[]) if not weak else set(deferred)
             except ValueError as issue:
                 if type(issue).__name__!='DisconnectedGraphError':raise
 
@@ -568,7 +568,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
         workers.append(pool0.submit(retire,executor,mem))
         workers_pool=None;mem=None
     else:executor.shutdown(wait=True)
-    meta['sphere']=p4.overview(aux['rows'],n)
+    meta['sphere']=overlap_validation.overview(aux['rows'],n)
     meta['reuse']=aux['reused']
     meta.update(rounds=rounds,paircount=len(pairs),attempted=len(checked),checked=sorted(checked))
     return pairs,result
@@ -580,7 +580,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
     candidates=list(combinations(range(len(ps)),2))
     memo={}
     def rank(frames):
-        rows,indices,order=p4.compact_plan(frames,focal,sizes,candidates,meta)
+        rows,indices,order=overlap_validation.compact_plan(frames,focal,sizes,candidates,meta)
         aux['rows']=rows
         memo.update(indices)
         return order
@@ -590,7 +590,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
     skip=set(meta['deferred'])
     try:
         R,f,k1,k2,stats=exact(pairs)
-        if audit(sizes,pairs,dict(R=R,f=f,k1=k1,k2=k2))[0] or p4.exclusions(list(skip),sizes,(R,f,k1,k2,stats),[],[])!=skip:
+        if audit(sizes,pairs,dict(R=R,f=f,k1=k1,k2=k2))[0] or overlap_validation.exclusions(list(skip),sizes,(R,f,k1,k2,stats),[],[])!=skip:
             raise RuntimeError('compact geometry changed')
     except (RuntimeError,ValueError,np.linalg.LinAlgError):
         if not skip:raise
@@ -657,7 +657,7 @@ def run(k,request,on_preview=None,*,inputs,completed):
     return cp.match(ps,focal)
  prepared=None
  if not smallmode and len(ps)>8:
-    if P2:nativepairs=p2hybrid;nativepairs.image=read13.read
+    if P2:nativepairs=feature_matching;nativepairs.image=read13.read
     else:from . import orb_fast as nativepairs
     if sources is not None:
         from threading import Lock
@@ -708,13 +708,13 @@ def run(k,request,on_preview=None,*,inputs,completed):
             and np.isfinite(s['R']).all() and np.isfinite([s['f'],s['k1'],s['k2']]).all() and s['f']>0):
         raise RuntimeError('invalid final camera')
     verified=accepted(sizes,pairs,s)
-    if not p2hybrid.verify(len(ps),verified):raise RuntimeError('disconnected residual graph')
+    if not feature_matching.verify(len(ps),verified):raise RuntimeError('disconnected residual graph')
     meta['verified13']=verified
     if len(ps)>8 and segjob is not None:
         from .saferefine import refine as final_zones
         final_masks=segjob.result()
         zone_job=pool0.submit(final_zones,sizes,focal,pairs,s['R'].copy(),s['f'],s['k1'],s['k2'],final_masks)
-    if P3:meta['confirmation']=p3.assess(aux['rows'],(s['R'],s['f'],s['k1'],s['k2']),sizes,focal)
+    if P3:meta['confirmation']=spherical_matching.assess(aux['rows'],(s['R'],s['f'],s['k1'],s['k2']),sizes,focal)
  meta['aligned']=clock()-start
  t=clock()
  if len(ps)<=8:

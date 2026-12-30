@@ -3,7 +3,7 @@ import sys,os
 from pathlib import Path
 import time,json,cv2,numpy as np
 from PIL import Image
-from . import map13; from . import read6 as read13; from . import kernels as K
+from . import coordinates; from . import read6 as read13; from . import preview_renderer as K
 from meteor_align.automatic_seams import optimize
 from meteor_align.viewport_blend import blend_window
 clock=time.perf_counter
@@ -17,7 +17,7 @@ def ordered_layers(ps,R,lens,zones,cut,h,w,field=None,proxy=None):
     path=ps[j]
     zz=tuple(v[j:j+1] for v in zones) if zones else None
     start=clock()
-    a,coords=map13.preview([path],R[j:j+1],*lens,zones=zz,record=True,sources=read13.store if field is None else proxy)
+    a,coords=coordinates.preview([path],R[j:j+1],*lens,zones=zz,record=True,sources=read13.store if field is None else proxy)
     img=a[:h]; img[cut[:h]]=0
     mask=img[:,:,3]>0
     if os.getenv('MC5_SHADOW'):

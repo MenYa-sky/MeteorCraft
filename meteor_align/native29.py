@@ -24,7 +24,7 @@ def read_image(path):
     return QImage(raw,w,h,4*w,QImage.Format.Format_RGBA8888).copy()
 
 def encode(b,sources,pixels):
-    from .sky_engine.stage22 import size
+    from .sky_engine.star_verification import size
     ps,R,*geometry=b['args']
     stream=io.BytesIO()
     extras={}
@@ -47,7 +47,7 @@ def head(data):
             and 2<=max(w,h)<=8192 and min(w,h)>1 and n*w*h<=360_000_000 and 0<hf<=720
             and np.isfinite([f,k1,k2,hf]).all() and f>0 and max(abs(k1),abs(k2))<=10):
         raise ValueError('不支持的原生画布')
-    from .sky_engine.stage22 import size
+    from .sky_engine.star_verification import size
     expected=size((None,None,*meta['geometry']))[:2]
     if tuple(meta['native'])!=expected or min(expected)<2 or max(expected)>500_000:
         raise ValueError('成片尺寸与解算不一致')
@@ -96,7 +96,7 @@ def _decode(data):
     m=head(data)
     from .sky_engine.guards7 import validate_solution
     from .sky_engine.order18 import for_render
-    from .sky_engine.stage22 import checked
+    from .sky_engine.star_verification import checked
     from .sky_engine.local19 import readfield
     f,k1,k2,mode,w,h,hf=m['geometry']
     paths=tuple(Path(row[0]) for row in m['sources'])

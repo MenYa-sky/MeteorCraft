@@ -151,7 +151,7 @@ def application_files(root):
     yield manifest
     for name, expected in libraries.items():
         source = engine / name
-        if (not re.fullmatch(r"[a-zA-Z0-9_]+\.dll", name)
+        if (not re.fullmatch(r"mc_[a-z0-9_]+\.dll", name)
                 or not source.resolve().is_relative_to(root.resolve())
                 or source.is_symlink() or not source.is_file() or digest(source) != expected):
             raise ValueError(f"Missing or modified native stitch library: {name}")

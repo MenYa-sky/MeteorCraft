@@ -32,7 +32,7 @@ def match(paths, focal, order=None, memo=None):
     cv2.setNumThreads(1)
     try:
         from . import cpfast as cp
-        from . import lookup12 as lookup
+        from . import sift_search as lookup
         global counters
         counters=np.zeros(3,dtype=int)
         cv2.setRNGSeed(16)

@@ -10,7 +10,7 @@ from .seam22 import blocks, measure, propose, preflight, check, raw_grid, mono, 
 from . import read6
 clock=time.perf_counter
 here=Path(__file__).resolve().parent
-dll=C.CDLL(str(here/'check22.dll'))
+dll=C.CDLL(str(here/'mc_star_verify.dll'))
 ptr=C.c_void_p
 dll.refine.argtypes=[ptr,ptr,C.c_int,ptr,ptr]
 dll.star.argtypes=[ptr,C.c_int,ptr]

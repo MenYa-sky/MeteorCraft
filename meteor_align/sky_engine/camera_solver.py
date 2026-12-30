@@ -1,7 +1,7 @@
 import ctypes as ct
 import numpy as np
 from pathlib import Path
-lib=ct.CDLL(str(Path(__file__).with_name('camera5.dll')))
+lib=ct.CDLL(str(Path(__file__).with_name('mc_camera_solver.dll')))
 P,I,D=ct.c_void_p,ct.c_int,ct.c_double
 lib.linearize.argtypes=[I,P,P,P,P,P,D,P,P]
 lib.linearize.restype=None

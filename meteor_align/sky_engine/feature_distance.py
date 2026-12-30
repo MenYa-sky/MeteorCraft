@@ -2,7 +2,7 @@ import sys,os
 from pathlib import Path
 import ctypes as ct
 import numpy as np,cv2,os
-fun=ct.CDLL(str(Path(__file__).with_name("metric.dll"))).best2
+fun=ct.CDLL(str(Path(__file__).with_name("mc_feature_distance.dll"))).best2
 fun.argtypes=[ct.c_void_p,ct.c_int,ct.c_void_p,ct.c_int,ct.c_void_p]
 fun.restype=None
 def native(a,b):

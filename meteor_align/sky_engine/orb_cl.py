@@ -5,7 +5,7 @@ import os
 
 import numpy as np
 
-from .metric import hits as cpu_hits, native
+from .feature_distance import hits as cpu_hits, native
 
 
 P = ct.c_void_p

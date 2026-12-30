@@ -258,9 +258,9 @@ def _left_jacobian(rotvec):
     return np.eye(3) + a * skew + b * (skew @ skew)
 
 
-from . import bindings
+from . import pair_fit
 def _fit(*args):
-    value=bindings.fit(*args)
+    value=pair_fit.fit(*args)
     return _reference_fit(*args) if value is None else value
 def _reference_fit(a, b, candidates, rows, rotation, distortion, focal, extent, scale):
     pa = a.points[candidates.ia[rows]]
@@ -424,17 +424,17 @@ def prepare(frames):
 
     # Use the original matching and audit code in private namespaces.
     from .precise_fast import make_refine, proposals
-    refine=make_refine(_fit,bindings.pick)
-    output_points = _with_globals(cp._output_points, _pick=bindings.pick, _guided_stars=_guided_stars)
+    refine=make_refine(_fit,pair_fit.pick)
+    output_points = _with_globals(cp._output_points, _pick=pair_fit.pick, _guided_stars=_guided_stars)
     match_pair = _with_globals(cp._match_pair, _proposals=proposals, _refine=refine, _output_points=output_points)
     _WORKER = _with_globals(cp._do, _match_pair=match_pair)
 
 
 def do(item):
     """Match one (i, j, focal) job with the original cpfast result contract."""
-    bindings.calls.counter=[0,0,0]
+    pair_fit.calls.counter=[0,0,0]
     worker = cp._do if _WORKER is None else _WORKER
     return worker(item)
 
 def counted(item):
-    return do(item),bindings.calls.counter
+    return do(item),pair_fit.calls.counter

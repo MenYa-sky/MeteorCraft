@@ -1,11 +1,12 @@
 from .orb_cl import BatchBest2
 
-from .kernels import I, P, ThreadPoolExecutor, ct, cv2, image, lib, now, np
+from .parallel import preview_pool
+from .preview_renderer import I, P, ct, cv2, image, lib, now, np
 
 
 def hybrid(ps, edges,prepared=None,prime=False,*,extract_workers=3,sources=None):
     ps, edges = list(ps), list(edges)
-    dll = lib("orb")
+    dll = lib("mc_orb_features.dll")
     dll.extract.argtypes, dll.extract.restype = [P, I, I, I, ct.POINTER(I)], P
     dll.points.argtypes, dll.points.restype = [P, P, I], I
     dll.verify.argtypes, dll.verify.restype = [P, P, P, I, P], I
@@ -196,7 +197,7 @@ def discard_prepared(prepared):
     _, handles, batch, _ = prepared.result()
     batch.__exit__()
     if any(handles):
-        dll = lib("orb")
+        dll = lib("mc_orb_features.dll")
         dll.release.argtypes, dll.release.restype = [P], None
         _release_handles(dll, handles)
 

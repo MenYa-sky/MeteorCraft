@@ -4,11 +4,11 @@ import copy, time
 from pathlib import Path
 from .parallel import preview_pool
 import numpy as np
-from . import p3; from . import cpfast; from . import fastcp; from . import p2hybrid
+from . import spherical_matching; from . import cpfast; from . import fastcp; from . import feature_matching
 from .overlap4 import screen_overlap
 from scipy.spatial import cKDTree
 
-coverage=C.CDLL(str(Path(__file__).with_name("p4bridge.dll"))).coverage
+coverage=C.CDLL(str(Path(__file__).with_name("mc_overlap_check.dll"))).coverage
 coverage.argtypes=[C.c_int,C.c_void_p,C.c_void_p]+[C.c_double]*5
 coverage.restype=C.c_int
 
@@ -38,7 +38,7 @@ def pack(a,f):
     if not hasattr(a,'_p4'):
         s=a.stars
         if not hasattr(a,'signature4'):
-            a.signature4=p3.prepare(a,f)[1]
+            a.signature4=spherical_matching.prepare(a,f)[1]
         a._p4=(a.signature4,a.rays,s,cKDTree(a.rays[s]) if len(s) else None,
                np.setdiff1d(s,np.unique(a.triangles)))
     return (a,*a._p4)
@@ -51,14 +51,14 @@ def joint(i,j,f,primary):
     try:
         if old is not None:b.pattern_index=proxy
         points,counts=fastcp.counted((i,j,f))
-        aux=p3.match((i,j,pack(a,f),pack(b,f),f)) if primary or points is not None else None
+        aux=spherical_matching.match((i,j,pack(a,f),pack(b,f),f)) if primary or points is not None else None
         return points,counts,aux,proxy.used
     finally:
         b.pattern_index=old
 
 def overview(rows,n):
     edges=[r[0][:2] for r in rows]
-    return dict(support=len(rows),components=p3.group(n,edges),full_graph=p2hybrid.verify(n,edges),
+    return dict(support=len(rows),components=spherical_matching.group(n,edges),full_graph=feature_matching.verify(n,edges),
         points=sum(len(x) for (i,j,x,y),h,c in rows),held=sum(len(h) for p,h,c in rows),
         aux_edges=[[i,j,len(x),len(h)] for (i,j,x,y),h,c in rows])
 
@@ -82,9 +82,9 @@ def zone_init(sizes,nominal,seed,pairs,held,masks,record):
         moved=set(np.flatnonzero(np.linalg.norm(model-R,axis=(1,2))>1e-8))
         # An alternate path through known, precise core pairs must exist for the held edge.
         if not moved or len(obs[key])<3 or not info.get('weight'):continue
-        comp=p3.preselect._Components(len(sizes))
+        comp=spherical_matching.pair_selection._Components(len(sizes))
         for i,j,x,y in pairs:
-            r=p3.residual(x,y,i,j,(np.asarray(sizes)-1)*.5,seed,nominal)
+            r=spherical_matching.residual(x,y,i,j,(np.asarray(sizes)-1)*.5,seed,nominal)
             if (r<2.5).sum()>=8 and (r<2.5).mean()>=.35:comp.join(i,j)
         rng=np.random.default_rng(281)
         witnesses=set()
@@ -123,7 +123,7 @@ def overlap(jobs,sizes,seed,poses):
     samples={}
     for size in set(map(tuple,sizes)):
         grid=np.stack(np.meshgrid(*[(np.arange(n)+.5)*d/n-.5 for n,d in zip((30,20),size)]),-1).reshape(-1,2)
-        samples[size]=p3.lift(grid,(np.array(size)-1)*.5,f,a,b)
+        samples[size]=spherical_matching.lift(grid,(np.array(size)-1)*.5,f,a,b)
     def one(i,j,M):
         rays=samples[tuple(sizes[i])]
         t=np.ascontiguousarray(M[j].T@M[i],np.float64)
@@ -152,12 +152,12 @@ def proposals(frames,focal,rest,sizes,seed,poses,observed,meta):
     for i in set(j for pair in chosen for j in pair):pack(frames[i],focal)
     def one(ij):
         i,j=ij
-        return p3.match((i,j,pack(frames[i],focal),pack(frames[j],focal),focal))
+        return spherical_matching.match((i,j,pack(frames[i],focal),pack(frames[j],focal),focal))
     with preview_pool(3) as pool:
         candidates=[q for q in pool.map(one,chosen) if q is not None]
     accepted=set()
     for M in [seed[0],*poses]:
-        check=p3.assess(candidates,(M,*seed[1:4]),sizes,focal)
+        check=spherical_matching.assess(candidates,(M,*seed[1:4]),sizes,focal)
         accepted.update((i,j) for i,j,n,ok,h,g in check['pairs'] if ok>=10 and ok>=.6*n)
     meta.update(low_candidates=[[i,j,ratios[i,j]] for i,j in chosen],low_proposed=len(candidates),low_approved=sorted(accepted))
     return [e for e in chosen if e in accepted and e not in observed]
@@ -170,12 +170,12 @@ def compact_plan(frames,f,sizes,candidates,record):
         a,b=frames[i],copy.copy(frames[j])
         if b.pattern_index is not None:
             matches[e]=b.pattern_index=Lookup(b.pattern_index)
-        return p3.match((i,j,pack(a,f),pack(b,f),f))
+        return spherical_matching.match((i,j,pack(a,f),pack(b,f),f))
     for frame in frames:pack(frame,f)
     with preview_pool(4) as pool:
         rows=[r for r in pool.map(one,candidates) if r is not None]
     info=overview(rows,len(frames))
-    seed=p3.seed(rows,sizes,f,info)
+    seed=spherical_matching.seed(rows,sizes,f,info)
     protected=[p[:2] for p,h,c in rows]
     skip=exclusions(candidates,sizes,seed,[],protected)
     info.update(eligibleSeed=seed is not None,tried=len(candidates))

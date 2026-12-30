@@ -1,4 +1,5 @@
 """Regression checks at the native panorama / desktop boundaries."""
+import ast
 from contextlib import ExitStack
 import json
 import os
@@ -19,19 +20,38 @@ from meteor_align.sky_engine.parallel import bounded, preview_pool
 
 
 class DesktopBoundaryTests(unittest.TestCase):
+    def test_native_library_names_match_python_bindings(self):
+        engine = Path(native29.__file__).parent / 'sky_engine'
+        manifest = json.loads((engine / 'windows-x64.json').read_bytes())
+        self.assertEqual(len(manifest), 22)
+        referenced = set()
+        for path in engine.glob('*.py'):
+            for node in ast.walk(ast.parse(path.read_bytes())):
+                if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+                    continue
+                name = node.value
+                if name.endswith('.dll') and name != 'OpenCL.dll':
+                    self.assertRegex(name, r'^mc_[a-z0-9_]+\.dll$', path.name)
+                    referenced.add(name)
+        self.assertEqual(referenced, set(manifest))
+
+    def test_orb_fallback_uses_bounded_preview_pool(self):
+        from meteor_align.sky_engine import orb_fast
+        self.assertIs(orb_fast.preview_pool, preview_pool)
+
     def test_release_inventory_and_tampered_library(self):
         root = Path(__file__).resolve().parents[2]
         collect = runpy.run_path(str(root / 'packaging/windows/freeze.py'))['application_files']
         files = set(collect(root))
         libs = set((root / 'meteor_align/sky_engine').glob('*.dll'))
-        self.assertIn(root / 'meteor_align/sky_engine/mc_box5.dll', libs)
+        self.assertIn(root / 'meteor_align/sky_engine/mc_image_sampling.dll', libs)
         self.assertEqual({p for p in files if p.suffix == '.dll'}, libs)
         with TemporaryDirectory() as tmp:
             folder = Path(tmp) / 'meteor_align/sky_engine'
             folder.mkdir(parents=True)
-            (folder / 'windows-x64.json').write_text(json.dumps({'mc_box5.dll': 'bad'}))
-            (folder / 'mc_box5.dll').write_bytes(b'bad')
-            with self.assertRaisesRegex(ValueError, 'mc_box5'):
+            (folder / 'windows-x64.json').write_text(json.dumps({'mc_image_sampling.dll': 'bad'}))
+            (folder / 'mc_image_sampling.dll').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError, 'mc_image_sampling'):
                 list(collect(Path(tmp)))
 
     def test_preview_limit_never_enlarges_a_pool(self):
@@ -76,7 +96,7 @@ class DesktopBoundaryTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "Windows native panorama libraries")
 class NativeRelinkTests(unittest.TestCase):
     def setUp(self):
-        from meteor_align.sky_engine.stage22 import key
+        from meteor_align.sky_engine.star_verification import key
         from meteorcraft_ui.application.reference_actions import _save_preview_asset
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -1,8 +1,8 @@
 import numpy as np,cv2,os,time,tifffile,threading
-from .box import reduce5
+from .image_sampling import reduce5
 from functools import lru_cache
 import ctypes as ct
-from .box import _dll
+from .image_sampling import _dll
 store={};metrics={};tiles={}
 @lru_cache(None)
 def lock(p):return threading.Lock()

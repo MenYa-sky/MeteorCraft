@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 from .seam22 import T
 try:
-    _lib=C.CDLL(str(Path(__file__).resolve().parent/'centers25.dll'))
+    _lib=C.CDLL(str(Path(__file__).resolve().parent/'mc_point_mapping.dll'))
     _points=_lib.centers25
     _points.argtypes=[C.c_int]*6+[C.c_double]*4+[C.c_void_p]*6
     _points.restype=C.c_int

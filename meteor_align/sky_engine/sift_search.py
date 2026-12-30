@@ -25,7 +25,7 @@ def _array_arg(dtype):
     )
 
 
-_dll = C.CDLL(str(Path(__file__).resolve().parent / "nnops.dll"))
+_dll = C.CDLL(str(Path(__file__).resolve().parent / "mc_sift_search.dll"))
 _rank = _dll.mc_sift_rank
 _index = _array_arg(np.intp)
 _ratio = _array_arg(np.float64)
@@ -170,6 +170,6 @@ def raw_neighbors(descriptors, index):
 
 stats=[0,0,0]
 
-_order=C.CDLL(str(Path(__file__).with_name('reverse.dll'))).order
+_order=C.CDLL(str(Path(__file__).with_name('mc_match_order.dll'))).order
 _order.argtypes=[C.c_int,C.c_int,_index,_ratio,_index,_ratio]
 _order.restype=C.c_int

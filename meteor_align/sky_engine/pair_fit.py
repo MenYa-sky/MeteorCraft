@@ -2,7 +2,7 @@ import ctypes as ct
 import numpy as np
 from pathlib import Path
 import threading
-dll=ct.CDLL(str(Path(__file__).with_name('pairs.dll')))
+dll=ct.CDLL(str(Path(__file__).with_name('mc_pair_fit.dll')))
 P=ct.c_void_p
 D=ct.c_double
 I=ct.c_int

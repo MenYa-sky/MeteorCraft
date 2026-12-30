@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import sys
 from . import mapview
-dll=ct.CDLL(str(Path(__file__).resolve().with_name('bridge.dll')))
+dll=ct.CDLL(str(Path(__file__).resolve().with_name('mc_ray_projection.dll')))
 dll.project.argtypes=[ct.c_void_p]*2+[ct.c_int]*4+[ct.c_double]*4+[ct.c_void_p]*3
 dll.project.restype=ct.c_int
 rays_count=0

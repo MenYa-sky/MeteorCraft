@@ -445,7 +445,7 @@ def solve(sizes, focal, pairs, initial=None, preview=None, preview_gate=None):
     ]
 
     def evaluate(poses, params, project=None):
-        model = optics.invert(params, rho0, direction, corner0, False)
+        model = lens_model.invert(params, rho0, direction, corner0, False)
         if model is None:
             return None
         rays, _, _, min_slope = model
@@ -522,9 +522,9 @@ def solve(sizes, focal, pairs, initial=None, preview=None, preview_gate=None):
 
     if mode != "numpy":
         if __package__:
-            from .ba_native import NativeBA
+            from .bundle_adjustment import NativeBA
         else:
-            from .ba_native import NativeBA
+            from .bundle_adjustment import NativeBA
 
         backend = NativeBA(n, count, work_edges, focal, direction, rho0)
         evaluate_numpy, linearize_numpy = evaluate, linearize
@@ -565,7 +565,7 @@ def solve(sizes, focal, pairs, initial=None, preview=None, preview_gate=None):
         if mode in {"native", "check"}:
             evaluate = evaluate_checked if mode == "check" else evaluate_native
 
-    from . import optics
+    from . import lens_model
     damping = 1e-3
     accepted = unchanged = 0
     last_changes = None
@@ -593,7 +593,7 @@ def solve(sizes, focal, pairs, initial=None, preview=None, preview_gate=None):
         for attempt in range(8):
             gain = 1.25 if damping < 1e-4 and attempt == 0 else 1.0
             normal[diagonal] = normalized_diagonal + damping
-            step = gain * optics.update(normal,-g) / scale
+            step = gain * lens_model.update(normal,-g) / scale
             rotation_step = np.zeros((n, 3))
             rotation_step[1:] = step[:-3].reshape(-1, 3)
             trial_rotations = Rotation.from_rotvec(rotation_step).as_matrix() @ rotations

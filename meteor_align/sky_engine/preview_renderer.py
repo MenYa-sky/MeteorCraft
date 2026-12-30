@@ -8,11 +8,11 @@ here=Path(__file__).resolve().parent
 P=ct.c_void_p;I=ct.c_int;D=ct.c_double
 now=time.perf_counter
 def lib(name):
-    return ct.CDLL(str(here/('mc_'+name+'.dll')))
+    return ct.CDLL(str(here / name))
 def image(p):
     with Image.open(p) as im:return np.array(im.convert('RGB'))
 def align(ps,edges,limit=900,method='match'):
-    dll=lib('orb')
+    dll=lib('mc_orb_features.dll')
     dll.extract.argtypes=[P,I,I,I,ct.POINTER(I)];dll.extract.restype=P
     m=getattr(dll,method)
     m.argtypes=[P,P,P,I];m.restype=I
@@ -59,7 +59,7 @@ def preview(ps,R,f,k1,k2,mode,W,H,fov,zones=None,record=False,sources=None):
     ptrs=(P*len(ps))(*(im.ctypes.data for im in imgs))
     mats=np.ascontiguousarray(R.transpose(0,2,1),np.float64)
     out=np.zeros((H,W,4),np.uint8)
-    dll=lib('coordinates13')
+    dll=lib('mc_mercator_unrolled.dll' if mode=='unrolled' else ('mc_mercator.dll' if mode=='merc' else 'mc_preview_renderer.dll'))
     render=dll.render
     render.argtypes=[P,P,P,I,D,D,D,I,I,I,D,P,P,P,P];render.restype=I
     alts=masks=None

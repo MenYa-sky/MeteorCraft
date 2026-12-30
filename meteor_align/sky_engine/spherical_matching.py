@@ -3,8 +3,8 @@ import numpy as np, ctypes as C, time, os
 from pathlib import Path
 from scipy.spatial import cKDTree
 from .parallel import preview_pool
-from . import p2hybrid; from . import preselect; from . import rough
-dll=C.CDLL(str(Path(__file__).with_name('p3bridge.dll')))
+from . import feature_matching; from . import pair_selection; from . import rough
+dll=C.CDLL(str(Path(__file__).with_name('mc_spherical_match.dll')))
 P=C.c_void_p;I=C.c_int;D=C.c_double
 dll.binary.argtypes=[I,P,I,P,P]
 dll.consensus.argtypes=[I,I,P,P,D,P]
@@ -90,7 +90,7 @@ def match(args):
  return (i,j,x,y),hold,added
 
 def group(n,edges):
- c=preselect._Components(n)
+ c=pair_selection._Components(n)
  for i,j in edges:c.join(i,j)
  return [sorted(g) for g in ({i for i in range(n) if c.find(i)==r} for r in sorted(set(c.find(i) for i in range(n))))]
 def scan(frames,f,edges,reserve):
@@ -102,14 +102,14 @@ def scan(frames,f,edges,reserve):
     def measure(todo):
         return [r for r in pool.map(match,[(i,j,pack[i],pack[j],f)for i,j in todo]) if r is not None]
     rows=measure(edges)
-    extra=preselect.rescue(n,[p[:2] for p,h,c in rows],reserve)
+    extra=pair_selection.rescue(n,[p[:2] for p,h,c in rows],reserve)
     rescued=measure(extra)
  rows+=rescued
  pairs=[r[0] for r in rows]
  ids=[p[:2] for p in pairs]
  groups=group(n,ids)
  info=dict(engine='13-sphere',extract=t-start,match=time.perf_counter()-t,tried=len(edges)+len(extra),support=len(rows),
-    points=sum(len(p[2]) for p in pairs),components=groups,full_graph=p2hybrid.verify(n,ids),
+    points=sum(len(p[2]) for p in pairs),components=groups,full_graph=feature_matching.verify(n,ids),
     aux_edges=[[i,j,len(x),len(h)] for (i,j,x,y),h,c in rows],rescued=[p[:2] for p,h,c in rescued],
     rescueTried=len(extra),held=sum(len(h)for p,h,c in rows))
  return rows,info

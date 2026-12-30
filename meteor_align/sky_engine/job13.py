@@ -43,7 +43,7 @@ def raw_grid(xy, raw):
 
 def install_reader(module):
     import numpy as np,cv2
-    from .box import reduce5 as standard
+    from .image_sampling import reduce5 as standard
     def load(path):
         with tifffile.TiffFile(path) as tf:
             row=tf.pages[0]

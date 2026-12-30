@@ -1,5 +1,5 @@
-"""Equidistant longitude/latitude ROI, with the same calibrated lens branch and coverage as warp7."""
-from .warp7 import Mapper as Standard
+"""Equidistant longitude/latitude ROI, with the same calibrated lens branch and coverage as projection_mapper."""
+from .projection_mapper import Mapper as Standard
 import numpy as np
 
 class Mapper(Standard):

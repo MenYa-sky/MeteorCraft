@@ -1,4 +1,4 @@
-from .native5 import lib
+from .camera_solver import lib
 """供临时构图使用的纯旋转相机初解，最终状态用全部有效对应点回查。"""
 
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ _SAMPLE_CAP = 80
 _PAIR_DRAWS = 192
 import ctypes as ct
 from pathlib import Path
-native=ct.CDLL(str(Path(__file__).with_name('camera6.dll')))
+native=ct.CDLL(str(Path(__file__).with_name('mc_lens_refine.dll')))
 I,D,P=ct.c_int,ct.c_double,ct.c_void_p
 native.radial6.argtypes=[I,P,P,D,D,D,D,P,P]
 native.radial6.restype=None

@@ -1,7 +1,7 @@
 import ctypes as C, os
 from pathlib import Path
 import cv2,numpy as np
-_dll=C.CDLL(str(Path(__file__).with_name("map7.dll")))
+_dll=C.CDLL(str(Path(__file__).with_name("mc_projection_map.dll")))
 fun=_dll.render7
 fun.argtypes=[C.c_int]*9+[C.c_double]*4+[C.c_void_p]*5+[C.c_int]
 fun.restype=C.c_int

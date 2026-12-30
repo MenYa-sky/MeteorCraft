@@ -1,6 +1,6 @@
 import numpy as np; import ctypes as C; from . import rayba
 from pathlib import Path
-dll=C.CDLL(str(Path(__file__).with_name("optics.dll")))
+dll=C.CDLL(str(Path(__file__).with_name("mc_lens_model.dll")))
 dll.rays.argtypes=[C.c_int,C.c_double,C.c_double]+[C.c_void_p]*4
 dll.step.argtypes=[C.c_int,C.c_void_p,C.c_void_p]
 counts=[0,0,0]

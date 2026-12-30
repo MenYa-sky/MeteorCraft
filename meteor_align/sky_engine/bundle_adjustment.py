@@ -11,7 +11,7 @@ def _float64(value):
 
 @lru_cache(maxsize=1)
 def _dll():
-    lib = C.CDLL(str(Path(__file__).resolve().parent / "ba_v10.dll"))
+    lib = C.CDLL(str(Path(__file__).resolve().parent / "mc_bundle_adjustment.dll"))
     flags = ("C_CONTIGUOUS", "ALIGNED")
     doubles = np.ctypeslib.ndpointer(dtype=np.float64, flags=flags)
     indices = np.ctypeslib.ndpointer(dtype=np.uintp, flags=flags)

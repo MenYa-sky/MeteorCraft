@@ -3,8 +3,8 @@ from pathlib import Path
 os.environ['OMP_NUM_THREADS']='2';os.environ['OPENBLAS_NUM_THREADS']='1'
 
 import cv2,numpy as np
-from . import mapview; from . import native
-mapview._camera_map=native.native_map
+from . import mapview; from . import ray_projection
+mapview._camera_map=ray_projection.native_map
 from PIL import Image
 
 cv2.setNumThreads(3)

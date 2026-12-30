@@ -6,7 +6,7 @@ from pathlib import Path
 from .parallel import preview_pool
 import numpy as np, cv2
 from .read13 import read as image
-lib=C.CDLL(str(Path(__file__).with_name('p2bridge.dll')))
+lib=C.CDLL(str(Path(__file__).with_name('mc_feature_match.dll')))
 P,I=C.c_void_p,C.c_int
 lib.extract13.argtypes=[P,I,I,I,P,P]
 lib.match13.argtypes=[I,P,P,I,P,P,I,P]

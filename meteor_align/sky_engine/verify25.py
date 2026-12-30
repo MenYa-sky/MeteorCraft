@@ -2,10 +2,10 @@
 from .parallel import preview_pool
 import os,time
 import numpy as np
-from .stage22 import Job, key, compact, checked, read6, Mapper
+from .star_verification import Job, key, compact, checked, read6, Mapper
 from .seam22 import propose, preflight
 from .find25 import blocks, batch, groups
-from .centers25 import viable
+from .point_mapping import viable
 from .gates25 import Trial, check
 from meteor_align.performance import workers
 clock=time.perf_counter

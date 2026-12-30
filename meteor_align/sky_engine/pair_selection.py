@@ -48,7 +48,7 @@ def _sift_votes(frames):
     from pathlib import Path
     codes=np.ascontiguousarray([(projected[:, start:start + 14] > 0) @ bits for start in range(0,56,14)],dtype=np.int32)
     owner=np.ascontiguousarray(owner,np.int64)
-    func=ct.CDLL(str(Path(__file__).with_name('buckets.dll'))).buckets
+    func=ct.CDLL(str(Path(__file__).with_name('mc_feature_index.dll'))).buckets
     func.argtypes=[ct.c_int,ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int]
     # at most four slices of n*27/2 usable candidates before deduplication
     dest=np.empty(size*54,np.int64)

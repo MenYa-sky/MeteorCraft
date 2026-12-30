@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-_dll = ct.CDLL(str(Path(__file__).resolve().with_name("mc_box5.dll")))
+_dll = ct.CDLL(str(Path(__file__).resolve().with_name("mc_image_sampling.dll")))
 _dll.mc_box5_u16.argtypes = [
     ct.c_void_p, ct.c_int, ct.c_int, ct.c_int, ct.c_void_p,
 ]

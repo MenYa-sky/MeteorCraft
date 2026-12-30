@@ -13,7 +13,7 @@ def measure(luma,alpha):
     keep=(smooth[y-14,x]>18)&(smooth[y+14,x]>2)&(smooth[y-14,x]-smooth[y+14,x]>12)&(v[y,x]>0)
     return y,keep
 def test(files,sizes,pose,view,model,zones,q,diagnostics=False):
-    from .warp7 import Mapper
+    from .projection_mapper import Mapper
     what,w,h,angle=view
     f,a,b=(model[k] for k in ('f','k1','k2'))
     sc=round(10*np.pi*f)/round(w*360/angle)

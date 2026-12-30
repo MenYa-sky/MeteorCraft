@@ -6,7 +6,7 @@ from scipy.ndimage import median_filter,gaussian_filter1d
 from scipy.spatial.transform import Rotation
 from .job13 import raw_grid
 def collect(files,sizes,pose,frame,f,a,b,zones,left,right,verbose=False):
-    from .warp7 import Mapper
+    from .projection_mapper import Mapper
     model,w,h,hf=frame
     if model!='unrolled':return []
     inputs=[np.empty(wh[::-1],dtype='u1') for wh in sizes]
