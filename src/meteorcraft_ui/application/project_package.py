@@ -10,12 +10,12 @@ from pathlib import Path, PureWindowsPath
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
-from .. import __version__
+# This codec writes only the legacy interchange format.
 from .ha import remap_bindings as remap_ha_bindings
 from .package_checkpoint import CheckpointKeys
 
 
-_MANIFEST = {"format": "meteorcraft-project", "format_version": 1, "app_version": __version__}
+_MANIFEST = {"format": "meteorcraft-project", "format_version": 1, "app_version": "1.3.1"}
 _LEGACY = "当前版本使用专属 .mcproj 工程文件，不再支持旧版 .json 工程。"
 _HISTORY = re.compile(r"[0-9a-f]{32}\.json")
 _OUTPUT = re.compile(r"[a-z_]+-[0-9a-f]{32}")

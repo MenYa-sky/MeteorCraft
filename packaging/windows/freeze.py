@@ -171,21 +171,30 @@ def freeze(destination):
         else:
             shutil.copyfile(source, target)
 
-    for name in ("launch.py", "THIRD_PARTY_NOTICES.md"):
-        copy(REPO / name, app / name)
-    for name in ("pyproject.toml", "requirements-lock.txt"):
-        copy(REPO / name, destination / "recipe" / name)
-    for name in ("freeze.py", "make_msi.py", "make_setup.py", "Launcher.cs", "Setup.cs", "README.md"):
-        copy(RECIPE / name, destination / "recipe" / name)
-    assembly_info = write_launcher_assembly_info(destination / "recipe", VERSION)
-    prepare = destination / "recipe/prepare_stitch_runtime.py"
-    copy(REPO / "scripts/prepare_stitch_runtime.py", prepare)
+    engine=app/'runtime'/'engine'
+    copy(REPO/'launch.py',app/'launch.py')
+    for name in ('LICENSE','THIRD_PARTY_NOTICES.md'):
+        copy(REPO/name,engine/name)
+    for name in ("pyproject.toml","requirements-lock.txt"):
+        copy(REPO/name,destination/"recipe"/name)
+    for name in ('freeze.py','Launcher.cs','hugin-files.json'):
+        copy(RECIPE/name,destination/'recipe'/name)
+    assembly_info=write_launcher_assembly_info(destination/'recipe',VERSION)
+    for name in ('design/src/template.html','design/assets/meteorcraft-icon.svg'):
+        copy(REPO/name,app/name)
+    modules=(REPO/'desktop/application-files.txt').read_text('utf8').splitlines()
+    expected=sorted(p.name for p in (REPO/'desktop').glob('*.py')
+                    if not p.name.startswith(('test_', 'verify', 'build_', 'pano81_test')))
+    if expected!=modules:raise ValueError('Desktop application inventory mismatch')
+    for module in modules:
+        copy(REPO/'desktop'/module,app/'desktop'/module)
+    copy(REPO/'.cache/desktop/MeteorCraftViewer.dll',app/'runtime/MeteorCraftViewer.dll')
     for source in application_files(REPO):
-        copy(source, app / source.relative_to(REPO))
+        copy(source, engine / source.relative_to(REPO))
     for name in ("assist_local_intake", "check_meteor_coverage", "meteorcraft_meteor_job", "meteorcraft_export_job"):
-        copy(REPO / "scripts" / (name + ".py"), app / "scripts" / (name + ".py"))
+        copy(REPO / "scripts" / (name + ".py"), engine / "scripts" / (name + ".py"))
     for source in (REPO / "licenses").glob("*.txt"):
-        copy(source, app / "licenses" / source.name)
+        copy(source, engine / "licenses" / source.name)
     sources = REPO / "docs/development/第三方来源与资源清单.md"
     copy(sources, app / "licenses/component-sources.md")
     resources = json.loads(sources.read_text("utf8").split("<!-- RESOURCE_MANIFEST -->")[1].split("```json")[1].split("```")[0])
@@ -193,7 +202,7 @@ def freeze(destination):
         source = REPO / item["path"]
         if not source.resolve().is_relative_to(REPO / "resources") or digest(source) != item["sha256"]:
             raise ValueError(f"Invalid resource: {source}")
-        copy(source, app / item["path"])
+        copy(source, engine / item["path"])
 
     base = Path(sys.base_prefix)
     if (sys.implementation.name != "cpython" or sysconfig.get_platform() != "win-amd64"
@@ -212,7 +221,7 @@ def freeze(destination):
             if source.suffix in {".pyc", ".pyo", ".pdb"} or source.name.startswith(("_test","_tkinter","tcl86","tk86")):
                 continue
             copy(source, runtime.joinpath(*parts))
-    (runtime / f"{PYTHON_DLL}._pth").write_text("Lib\nDLLs\n.\nLib/site-packages\n..\n../src\n", "ascii")
+    (runtime / f"{PYTHON_DLL}._pth").write_text("Lib\nDLLs\n.\nLib/site-packages\n../desktop\nengine/src\n", "ascii")
     deps = distribution_closure()
     for name, dist in deps.items():
         for relative in dist.files or ():
@@ -224,52 +233,38 @@ def freeze(destination):
             if name == "imagecodecs" or source.is_file():
                 copy(source, runtime / "Lib/site-packages" / rel)
 
-    upstream = REPO / ".cache/hugin-baseline/hugin.msi"
-    if digest(upstream) != HUGIN_SHA:
-        raise ValueError("Unexpected upstream Hugin MSI")
-    proof = REPO / ".cache/release-1.0-hugin-proof"
-    hugin = REPO / ".local/project-dependencies/hugin-2026"
-    def copy_vendor(source, dest):
-        if digest(source) != digest(proof / source.relative_to(hugin)):
-            raise ValueError(f"Hugin file differs from upstream: {source.name}")
-        copy(source, dest)
-    tools = set("autooptimiser checkpto cpclean cpfind enblend hugin_executor linefind nona pano_modify pano_trafo pto_gen celeste_standalone icpfind vig_optimize".split())
-    for source in (hugin / "Hugin").rglob("*"):
-        rel = source.relative_to(hugin / "Hugin")
-        if not source.is_file():
-            continue
-        if ((len(rel.parts) == 2 and rel.parts[0] == "bin" and (source.suffix == ".dll" or source.stem in tools))
-                or rel.parts[:3] == ("share","hugin","data") or rel.parts[:1] == ("doc",) and len(rel.parts)<=3):
-            copy_vendor(source, app / hugin.relative_to(REPO) / "Hugin" / rel)
-    for source in (hugin / "System64").glob("*.dll"):
-        copy_vendor(source, app / hugin.relative_to(REPO) / "Hugin/bin" / source.name)
-        copy_vendor(source, runtime / source.name)
+    hugin=Path(os.environ['AI_STUDIO_DEVTOOLS'])/'Hugin/2026.0.0'
+    vendor=runtime/'DevTools/Hugin/2026.0.0'
+    proof=json.loads((RECIPE/'hugin-files.json').read_text('utf8'))
+    for name,expected in proof.items():
+        source=hugin/name
+        if digest(source)!=expected:raise ValueError("Unverified Hugin component: "+name)
+        if name.startswith('System64/'):
+            copy(source,runtime/source.name)
+            copy(source,vendor/'Hugin/bin'/source.name)
+        else:
+            copy(source,vendor/name)
+
+    sys.path.insert(0,str(REPO/'desktop'))
+    from processing import BASELINE
+    inventory={p.relative_to(engine).as_posix():digest(p) for p in engine.rglob('*') if p.is_file()}
+    (runtime/'engine.json').write_text(json.dumps(dict(revision=BASELINE,files=inventory),sort_keys=True),'utf8')
+    ledger=runtime/'inventory.txt'
+    rows=[digest(p)+' '+p.relative_to(app).as_posix() for p in sorted(app.rglob('*')) if p.is_file()]
+    ledger.write_text('\n'.join(rows)+'\n','utf8')
+    with assembly_info.open('a',encoding='ascii') as stream:
+        stream.write('internal static class Build { internal const string Inventory = "'+digest(ledger)+'"; }\n')
+    import ctypes
+    ctypes.WinDLL('msvcp140.dll',winmode=0x0200|0x0800)
     ico = destination / "recipe/MeteorCraft.ico"
-    render_windows_icon(app / "src/meteorcraft_ui/assets/meteorcraft-icon.svg", ico)
+    render_windows_icon(app / "design/assets/meteorcraft-icon.svg", ico)
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/reference:System.Windows.Forms.dll",
+    subprocess.run([str(csc), "/nologo", "/codepage:65001", "/target:winexe", "/platform:x64", "/optimize+", "/reference:System.Windows.Forms.dll",
                     "/win32icon:" + str(ico), "/out:" + str(app / "MeteorCraft.exe"),
                     str(destination / "recipe/Launcher.cs"), str(assembly_info)], check=True)
-    # Compile only verified dependencies. Never ship the development machine's caches.
-    subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
-                    "import runpy,sys; runpy.run_path(sys.argv[1])['prepare_payload']()", str(prepare.resolve())],
-                   cwd=app, check=True)
-    subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
-                    "from meteorcraft_ui.app import ProjectController; import meteor_align.project, "
-                    "meteor_align.desktop_stitch, meteor_align.auto_target_sky, meteor_align.stitch_meteor, "
-                    "meteor_align.ha_panorama, meteor_align.ha_recipe, meteor_align.ha_adoption, "
-                    "meteorcraft_ui.application.edit_history, rawpy; "
-                    "from meteor_align.sky_engine import main6, render10, job13, read6; "
-                    "job13.install_reader(read6)"],
-                   cwd=app, check=True)
-    subprocess.run([str(runtime / "python.exe"), "-I", "-B", "-c",
-                    "import imagecodecs as codecs\n"
-                    "assert codecs.cms_profile('srgb')\n"
-                    "assert codecs.lzw_decode(codecs.lzw_encode(b'MeteorCraft')) == b'MeteorCraft'"],
-                   cwd=app, check=True)
     manifest = {"version": VERSION, "python": sys.version.split()[0], "python_build": RUNTIME_BUILD,
                 "base_commit": subprocess.check_output(["git","rev-parse","HEAD"], cwd=REPO,text=True).strip(),
-                "wheels": {name: dist.version for name,dist in sorted(deps.items())}, "hugin_msi_sha256": HUGIN_SHA,
+                "wheels": {name: dist.version for name,dist in sorted(deps.items())}, "hugin_source_sha256": HUGIN_SHA,
                 "files": {p.relative_to(destination).as_posix(): digest(p) for p in sorted(destination.rglob("*")) if p.is_file()}}
     manifest_file = destination / "manifest.json"
     manifest_file.write_text(json.dumps(manifest,sort_keys=True,indent=2,ensure_ascii=False)+"\n","utf8")

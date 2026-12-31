@@ -1,0 +1,13 @@
+{
+  "platform": "Windows 11 x64",
+  "powershell": "7.2+",
+  "dotnet": "10.0.405",
+  "windowsAppSDK": "2.7.2",
+  "compiler": "19.44.35230",
+  "msvc": "MSVC/14.44.35207/Contents/VC/Tools/MSVC/14.44.35207",
+  "winSdk": "WindowsSDK/10.0.26100.0",
+  "winSdkVersion": "10.0.26100.0",
+  "winSdkNuget": "10.0.26100.9457",
+  "qt": "Qt/6.9.2/msvc2022_64",
+  "qtVersion": "6.9.2"
+}

@@ -12,6 +12,7 @@ venv/
 node_modules/
 /build/
 /dist/
+/artifacts/
 *.egg-info/
 
 # Temporary files and machine-local credentials

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+     width="256" height="256" viewBox="0 0 256 256" role="img"
+     aria-labelledby="title description">
+  <title id="title">MeteorCraft · 火流星</title>
+  <desc id="description">两张黑金全景底片以星点对齐。象牙白的火流星掠过暗天空，山尖遮住一小段金色尾迹。</desc>
+  <defs>
+    <!-- Both photographic plates register against this same mountain contour. -->
+    <path id="mountain-contour"
+          d="M61 134 Q75 131 86 124 Q91 121 96 121
+             Q101 122 105 119 L117 110 Q120 108 124 109
+             Q128 110 132 106 L139 99 Q141.5 96 144 96
+             Q146 96 148 100 L153 105 Q156 108 159 109
+             Q163 110 167 116 Q171 123 177 125
+             Q183 127 189 130 L194 134 L139 167 Q129 173 118 167 Z"/>
+    <linearGradient id="tile-ink" x1="60" y1="12" x2="182" y2="248" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22201F"/>
+      <stop offset="1" stop-color="#100F10"/>
+    </linearGradient>
+    <linearGradient id="sky-ink" x1="126" y1="38" x2="120" y2="165" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#201F20"/>
+      <stop offset="0.62" stop-color="#302D2B"/>
+      <stop offset="1" stop-color="#453E37"/>
+    </linearGradient>
+    <linearGradient id="print-edge" x1="37" y1="113" x2="209" y2="177" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B09871"/>
+      <stop offset="0.47" stop-color="#8B7351"/>
+      <stop offset="1" stop-color="#554A3E"/>
+    </linearGradient>
+    <linearGradient id="ridge-gold" x1="74" y1="103" x2="155" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D9C19A"/>
+      <stop offset="0.5" stop-color="#BCA17A"/>
+      <stop offset="1" stop-color="#92785C"/>
+    </linearGradient>
+    <linearGradient id="meteor-gold" x1="56" y1="87" x2="203" y2="108" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A87439"/>
+      <stop offset="0.38" stop-color="#D89843"/>
+      <stop offset="0.76" stop-color="#FFC66A"/>
+      <stop offset="1" stop-color="#FFE9A8"/>
+    </linearGradient>
+    <radialGradient id="head-light">
+      <stop stop-color="#FEBA57" stop-opacity="0.36"/>
+      <stop offset="0.45" stop-color="#F0AD4F" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#E8A957" stop-opacity="0"/>
+    </radialGradient>
+    <g id="registration-stars">
+      <circle cx="48" cy="106" r="1.35"/>
+      <circle cx="201" cy="98" r="1.05"/>
+    </g>
+  </defs>
+
+  <g id="tile" inkscape:groupmode="layer" inkscape:label="01 · 炭黑底座">
+    <rect x="5" y="5" width="246" height="246" rx="51" fill="url(#tile-ink)"
+          stroke="#393633" stroke-width="1.2"/>
+  </g>
+
+  <g id="back-print" inkscape:groupmode="layer" inkscape:label="02 · 下层全景底片"
+     transform="translate(-7.68 -6) scale(1.06 1.08)">
+    <path id="back-face" fill="#514B44"
+          d="M34 149 L119 99 Q128 93 138 99 L221 147
+             Q235 155 222 164 L139 214 Q129 220 118 214 L34 165 Q21 157 34 149 Z"/>
+    <use id="base-landscape" xlink:href="#mountain-contour" transform="translate(0 47)" fill="url(#print-edge)"/>
+    <use id="lower-stars" xlink:href="#registration-stars" transform="translate(0 47)" fill="#B5A991"/>
+    <path id="back-edge" fill="#6E5843"
+          d="M27.5 157 Q28 161 34 165 L118 214 Q129 220 139 214 L222 164
+             Q227 161 228.2 157 Q230 164 223 169 L140 219 Q129 226 117 219
+             L33 170 Q26 166 27.5 157 Z"/>
+  </g>
+
+  <g id="upper-plate" transform="translate(-7.68 -22) scale(1.06 1.13)">
+  <g id="sky-print" inkscape:groupmode="layer" inkscape:label="03 · 上层天空底片">
+    <path id="front-edge" fill="#5B5044"
+          d="M27 109 L125 57 L229 109 L229 116 Q229 121 222 126
+             L139 176 Q129 182 118 176 L34 126 Q27 122 27 116 Z"/>
+    <path id="sky-face" fill="url(#sky-ink)" stroke="#766957" stroke-width="1.3"
+          d="M34 100 L118 50 Q128 44 138 50 L222 100 Q236 108 222 117
+             L139 167 Q129 173 118 167 L34 118 Q20 109 34 100 Z"/>
+    <g id="upper-stars" fill="#CCBFA7">
+      <use xlink:href="#registration-stars"/>
+      <circle cx="126" cy="66" r="1.65"/>
+      <circle cx="111" cy="77" r="0.8"/>
+    </g>
+  </g>
+
+  <g id="meteor" inkscape:groupmode="layer" inkscape:label="04 · 火流星亮核与尾迹">
+    <ellipse id="meteor-aureole" cx="191" cy="106" rx="25" ry="12"
+             transform="rotate(10 191 106)" fill="url(#head-light)"/>
+    <path id="meteor-trail" fill="url(#meteor-gold)"
+          d="M56 87 C96 90 146 94 185 98
+             C196 99 205 102 205 107
+             C205 113 197 115 187 112
+             C152 102 99 93 56 87 Z"/>
+    <path id="meteor-core" fill="#FFF4D2"
+          d="M145 97 C161 99 178 100 190 101
+             C198 102 203 104 203 107
+             C203 110 198 111 193 109.5
+             C179 105.5 164 101.5 145 97 Z"/>
+  </g>
+
+  <!-- The panorama is painted over the single continuous trail.
+       Moving the summit changes the occlusion without editing the meteor. -->
+  <g id="panorama" inkscape:groupmode="layer" inkscape:label="05 · 连续山脊与前景遮挡">
+    <path id="far-ridge" fill="#736757"
+          d="M52 128.5 Q59 125 66 119 Q70 115 73 116
+             Q77 118 80 115 L94 103 Q96 101 99 104
+             Q105 110 113 112 Q122 113 132 121
+             Q141 125 154 123 Q165 121 178 126
+             Q186 128 198 131.5 L139 167 Q129 173 118 167 Z"/>
+    <use id="near-ridge" xlink:href="#mountain-contour" fill="url(#ridge-gold)"/>
+  </g>
+  </g>
+</svg>

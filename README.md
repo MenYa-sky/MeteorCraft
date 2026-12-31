@@ -4,6 +4,8 @@
 
 <h1 align="center">MeteorCraft</h1>
 
+> 本分支为 1.4.0 桌面集成版。构建与验证请使用 [Windows 集成说明](packaging/windows/README.md)。下文 1.3.1 的安装及启动命令仅适用于 v1.3.1 标签。
+
 <p align="center"><strong>银河全景拼接、Hα 星云叠加与流星合成工具</strong></p>
 <p align="center">原片只读，照片留在本机，离线完成拼接与合成</p>
 
